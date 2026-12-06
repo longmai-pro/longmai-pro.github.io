@@ -35,6 +35,10 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.recap_date == ''
         run: python3 scripts/update_history.py
 
+      - name: Fetch & update 8-platform hot stock rankings snapshot
+        continue-on-error: true
+        run: python3 scripts/update_hot_ranks.py
+
       - name: Generate Gemini closing recap
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '30 8 * * 1-5'
         continue-on-error: true
@@ -47,7 +51,7 @@ jobs:
         run: |
           git config user.name "LongMai Bot"
           git config user.email "bot@longmai-pro.github.io"
-          git add data/daily_history.json docs/data/daily_history.json
+          git add data/daily_history.json docs/data/daily_history.json data/hot_ranks.json
           shopt -s nullglob
           recaps=(data/ai-recaps/*.json)
           if (( ${#recaps[@]} )); then
@@ -56,6 +60,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "No new trading day data or AI recap to commit."
           else
-            git commit -m "auto: update A-share archive and recaps ($(date -u +'%Y-%m-%d'))"
+            git commit -m "auto: update A-share archive, hot ranks and recaps ($(date -u +'%Y-%m-%d'))"
             git push
           fi

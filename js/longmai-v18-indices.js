@@ -12,7 +12,7 @@
   if (window.__LM18_BOOTED) return;
   window.__LM18_BOOTED = true;
 
-  const VERSION = "v20.0";
+  const VERSION = "v21.0";
   const SEEN_KEY = "longmai_seen_version";
   const PREFS_KEY = "longmai_v19_prefs";
 
@@ -1266,6 +1266,7 @@
               <button type="button" class="v18-cat-btn ${LM18.cat === "equity" ? "active" : ""}" data-v18-cat="equity">权益风格 (国证A指/沪深300/中证1000/国证2000/北证50)</button>
               <button type="button" class="v18-cat-btn ${LM18.cat === "basket" ? "active" : ""}" data-v18-cat="basket">🔥 同花顺热股前十 &amp; 今/昨成交前十</button>
               <button type="button" class="v18-cat-btn ${LM18.cat === "touch" ? "active" : ""}" data-v18-cat="touch">🎯 仅看触及 5/10 日线 (${touchCount})</button>
+              <button type="button" class="v18-cat-btn" data-tab-go="p05" style="border-color:rgba(217,56,62,0.38);color:var(--red);font-weight:800;">🌐 8平台全网人气聚合 →</button>
             </div>
             <span style="font-size:10.5px;color:var(--ink-3);">${isIntra ? "全 12 锚实时分时轨迹（含热股/成交前十合成）· 点击卡片切入主图" : "点击任意卡片（含热股前十/昨今成交前十）→ 切入下方主图放大K线 + 展开前十个股"}</span>
           </div>
@@ -1486,7 +1487,23 @@
         <div class="v18-log-body">
           <div class="v18-log-ver current">
             <div class="v18-log-vh">
-              <b>${VERSION}（最新）· 极简职业作战版 · 全站大瘦身（删 12 个冗余文件 / 砍 ~5,600 行代码）</b>
+              <b>${VERSION}（最新）· 全网 8 平台人气热度聚合雷达（热门聚合 TOP 10 × 4 列全网人气矩阵）</b>
+              <span>2026-12-06</span>
+            </div>
+            <ul>
+              <li><b>新增「05 全网人气」作战区</b>：顶部「热门聚合 TOP 10」自动计算全网跨平台人气加权交集（含金/银/铜牌与各平台精确名次徽章，如东财/同花顺/淘股吧/财联社），下方 4 列卡片直出 8 大平台人气榜。</li>
+              <li><b>5 大平台浏览器直连实时抓取 + 3 大平台快照与实时行情独立补齐</b>：东方财富人气榜、同花顺人气榜、百度股市通热搜、同花顺飙升榜、选股宝异动热榜均零跨域直连；淘股吧、财联社、雪球热股通过云端快照 + 腾讯实时行情毫秒补齐现价/涨跌幅/成交额。</li>
+              <li><b>无缝联动全站看盘与自选</b>：点击任意聚合卡或榜单行即滑出个股抽屉直看 160 日 K 线 + 实时量价分时；支持单榜紧凑/详细切换、多平台共振 (≥2榜) / 涨停连板 / 反包多板一键筛选，以及一键 ☆ 加入左侧自选盯盘。</li>
+            </ul>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              <button type="button" class="zbtn on" data-v18-jump="hot-radar">🔥 立即体验 05 全网人气聚合 →</button>
+              <button type="button" class="zbtn" data-v18-jump="cycle">查看周期龙再龙 →</button>
+            </div>
+          </div>
+
+          <div class="v18-log-ver">
+            <div class="v18-log-vh">
+              <b>v20.0 · 极简职业作战版 · 全站大瘦身（删 12 个冗余文件 / 砍 ~5,600 行代码）</b>
               <span>2026-12-02</span>
             </div>
             <ul>
@@ -1496,10 +1513,6 @@
               <li><b>龙头周期 &amp; 异动雷达零噪点</b>：原样保留「周期龙再龙」经典红底阶梯×森林绿视觉，砍掉旧 3 套重复天梯/5日折线/炸板条/板块卡片/可转债与无涨跌幅的断板左表；异动雷达砍掉笨重展开卡片视图，0 只停牌时自动收为单行状态条。</li>
               <li><b>底层再提速</b>：删除全局 <code>pointerdown</code> 水波纹强制回流引擎、停止盘中哨兵默认 60s 后台静默扫盘（改为手动点铃铛或主动开启自动盯盘）、停复牌按需拉取，并彻底清除 12 个废弃 JS/CSS 外链文件。</li>
             </ul>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-              <button type="button" class="zbtn on" data-v18-jump="cycle">查看周期龙再龙 →</button>
-              <button type="button" class="zbtn" data-v18-jump="hero-hot">100% 全宽主图看热股前十 →</button>
-            </div>
           </div>
 
           <div class="v18-log-ver">
@@ -1577,7 +1590,9 @@
         const act = btn.dataset.v18Jump;
         modal.classList.remove("open");
         const lm = getLM();
-        if (act === "cycle") {
+        if (act === "hot-radar") {
+          lm?.switchTab?.("p05");
+        } else if (act === "cycle") {
           lm?.switchTab?.("p03");
           setTimeout(() => document.querySelector('#p03SubNav [data-p03-sub="ladder"]')?.click(), 80);
         } else if (act === "hero-hot" || act === "hero-yday") {

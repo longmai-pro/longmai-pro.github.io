@@ -1249,7 +1249,7 @@
 
     const md = [
       `# A股短线复盘日报 · ${sseB?.full || LM.ST.selectedYmd}`,
-      `> **自动归档位置**：Google Drive \`木子 / AI保存/\` ｜ **生成终端**：龙脉 LongMai v10.0`,
+      `> **自动归档位置**：Google Drive \`木子 / AI保存/\` ｜ **生成终端**：龙脉 LongMai v21.0`,
       ``,
       `## 一、定“道”仪表盘`,
       `- **周期象限**：${qVal} ｜ **建议总仓上限**：${posT}`,
@@ -1267,7 +1267,7 @@
         ? anomHigh.map(x => `- **${x.s.name} (${x.s.code})**：10日偏离 ${x.w10.dev}%（剩余约 **${x.w10.remBoards} 板**，明日触发价 ${x.w10.trigPrice}元）｜ MA5 生命线 ${x.ma5 ? x.ma5.toFixed(2) + "元" : "--"}`)
         : [`- 当前 2B+ 梯队均处于监管安全绿灯区。`]),
       ``,
-      `*(免责声明：本复盘日报由龙脉 LongMai v10.0 自动导出，仅用于短线方法论复盘与纪律训练，不构成投资建议。)*`
+      `*(免责声明：本复盘日报由龙脉 LongMai v21.0 自动导出，仅用于短线方法论复盘与纪律训练，不构成投资建议。)*`
     ].filter(Boolean).join("\n");
 
     const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
@@ -1350,7 +1350,7 @@
     // Export Daily Review MD
     document.getElementById("btnExportReview")?.addEventListener("click", exportDailyReviewMarkdown);
 
-    // Pro Trader Keyboard Shortcuts (1-4, [/], D, S, ?, Esc)
+    // Pro Trader Keyboard Shortcuts (1-5, [/], D, S, ?, Esc)
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (document.getElementById("heroFsModal")?.classList.contains("open")) { closeHeroFullscreen(); return; }
@@ -1359,8 +1359,8 @@
       const tag = (document.activeElement?.tagName || "").toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key >= "1" && e.key <= "4") {
-        const order = LM.TAB_ORDER || ["p01", "p03", "p04", "p02"];
+      if (e.key >= "1" && e.key <= "5") {
+        const order = LM.TAB_ORDER || ["p01", "p03", "p04", "p02", "p05"];
         const targetTab = order[+e.key - 1];
         if (targetTab) LM.switchTab(targetTab);
         return;
