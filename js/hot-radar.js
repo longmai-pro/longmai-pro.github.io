@@ -160,9 +160,21 @@
     return `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
   }
 
-  function pctCls(v) {
-    if (!Number.isFinite(v)) return "hr-flat";
-    return v > 0 ? "hr-up" : v < 0 ? "hr-dn" : "hr-flat";
+  function pctBadgeCls(v, st, code = "") {
+    if (!Number.isFinite(v)) return "flat";
+    const is20 = /^(30|68)/.test(code);
+    const isLimitUp = st?.isZT || (is20 ? v >= 19.6 : v >= 9.75);
+    if (isLimitUp) return "zt";
+    if (v > 0) return "up";
+    if (v < 0) return "dn";
+    return "flat";
+  }
+
+  function platColor(id) {
+    return ({
+      em: "#DC2626", ths: "#E11D48", tgb: "#2563EB", cls: "#0D9488",
+      baidu: "#6366F1", ths_soar: "#EA580C", xgb: "#16A34A", xueqiu: "#0284C7"
+    })[id] || "#64748B";
   }
 
   // --- Batch Tencent qt.gtimg.cn Zero-CORS Live Quotes ---
@@ -505,42 +517,52 @@
     const poolMap = getStockPoolMap();
     const isStar = (code) => !!getLM()?.isWatchlisted?.(code);
     const qTerm = HR.query.trim().toLowerCase();
+    const maxScore = top10[0]?.score || 1;
+    const isDark = document.documentElement.classList.contains("dark");
 
     updateSidebarSub(top10, activeCount);
 
-    // 1. Top Consensus Bar HTML
+    // 1. Top Consensus Podium Bar HTML (热门聚合 TOP 10)
     const aggCardsHtml = top10.length
       ? top10.map((it, idx) => {
           const rk = idx + 1;
           const medalCls = rk === 1 ? "m1" : rk === 2 ? "m2" : rk === 3 ? "m3" : "";
+          const rkCardCls = rk <= 3 ? `rk-${rk}` : "";
+          const st = poolMap.get(it.code);
           const shownHits = it.hits.slice(0, 2);
           const extraCnt = it.hits.length - shownHits.length;
           const tip = it.hits.map((h) => `${h.short}#${h.rank}`).join(" · ");
+          const heatPct = Math.max(24, Math.min(100, Math.round((it.score / maxScore) * 100)));
+          const pCls = pctBadgeCls(it.pct, st, it.code);
           return `
-            <div class="hr-agg-card" data-open-code="${it.code}" title="${esc(it.name)} (${it.code}) · 共登上 ${it.platCount} 个平台：${esc(tip)}（点击看日K与分时）">
+            <div class="hr-agg-card ${rkCardCls}" data-open-code="${it.code}" data-hr-sync="${it.code}" title="${esc(it.name)} (${it.code}) · 共登上 ${it.platCount}/${activePlatforms.length} 个平台：${esc(tip)}（点击看日K与分时）">
               <div class="hr-agg-card-top">
                 <div class="hr-agg-left">
                   <span class="hr-medal ${medalCls}">${rk}</span>
                   <div class="hr-agg-name-wrap">
                     <span class="hr-agg-name">${esc(it.name)}</span>
-                    <span class="hr-agg-code">${it.code}</span>
+                    <div class="hr-agg-code-row">
+                      <span class="hr-agg-code">${it.code}</span>
+                      <span class="hr-agg-cov">${it.platCount}榜</span>
+                    </div>
                   </div>
                 </div>
                 <div class="hr-agg-right">
-                  <div class="hr-agg-pct ${pctCls(it.pct)}">${fmtPct(it.pct)}</div>
+                  <div class="hr-agg-pct ${pCls}">${fmtPct(it.pct)}</div>
                   <div class="hr-agg-px">${it.px != null ? it.px.toFixed(2) : "--"}</div>
                 </div>
               </div>
               <div class="hr-agg-plats">
-                ${shownHits.map((h) => `<span class="hr-plat-chip">${esc(h.short)} <b>${h.rank}</b></span>`).join("")}
+                ${shownHits.map((h) => `<span class="hr-plat-chip" data-p="${h.platId}">${esc(h.short)} <b>${h.rank}</b></span>`).join("")}
                 ${extraCnt > 0 ? `<span class="hr-plat-more">+${extraCnt}</span>` : ""}
               </div>
+              <span class="hr-agg-heatbar"><i style="width:${heatPct}%"></i></span>
             </div>
           `;
         }).join("")
       : `<div style="padding:14px 12px;font-size:12px;color:var(--ink-3);">正在同步全网多平台实时人气榜并计算共识交集…</div>`;
 
-    // 2. Platform Matrix HTML
+    // 2. Platform Matrix HTML (4-Column Signature Cards)
     const colsHtml = activePlatforms.map((p) => {
       const rawList = HR.data[p.id] || [];
       const isLive = HR.mode[p.id] === "live";
@@ -558,9 +580,10 @@
         return true;
       });
 
-      const statusLabel = isLive
-        ? (p.id === "baidu" ? "实时 JSONP" : "实时 API")
-        : "快照+实时价";
+      const statusLabel = isLive ? "实时" : "快照";
+      const statusTitle = isLive
+        ? (p.id === "baidu" ? "浏览器 JSONP 直连实时榜单" : "浏览器直连官方实时 API")
+        : "云端定时快照 + 浏览器实时行情补齐";
       const subText = `${isLive ? p.descLive : p.descSnap}${HR.updatedAt[p.id] ? ` · ${HR.updatedAt[p.id]}` : ""}`;
 
       const rowsHtml = filtered.length
@@ -569,9 +592,12 @@
             const st = poolMap.get(it.code);
             const resCnt = resCountMap.get(it.code) || 1;
             const rkCls = it.rank === 1 ? "r1" : it.rank === 2 ? "r2" : it.rank === 3 ? "r3" : "";
-            const deltaHtml = it.delta > 0
-              ? `<span class="hr-delta up">+${it.delta}</span>`
-              : (it.delta < 0 ? `<span class="hr-delta dn">${it.delta}</span>` : "");
+            const top3Cls = it.rank <= 3 ? "top3-row" : "";
+            const deltaHtml = it.delta >= 10
+              ? `<span class="hr-delta surge" title="排名大幅跃升">▲+${it.delta}</span>`
+              : it.delta > 0
+                ? `<span class="hr-delta up" title="排名上升">▲+${it.delta}</span>`
+                : (it.delta < 0 ? `<span class="hr-delta dn" title="排名回落">▼${it.delta}</span>` : "");
 
             let boardHtml = "";
             if (st?.isFanbao && st.boardBadge) {
@@ -586,13 +612,24 @@
               boardHtml = `<span class="hr-board-pill fb">${esc(it.board)}</span>`;
             }
 
+            let resHtml = "";
+            if (resCnt >= 6) {
+              resHtml = `<span class="hr-res-cnt king" title="全网 ${resCnt} 个平台同步霸榜">🔥 ${resCnt}榜霸榜</span>`;
+            } else if (resCnt >= 4) {
+              resHtml = `<span class="hr-res-cnt strong" title="全网 ${resCnt} 个平台强共振">⚡ ${resCnt}榜共振</span>`;
+            } else if (resCnt >= 2) {
+              resHtml = `<span class="hr-res-cnt mid" title="跨 ${resCnt} 平台上榜">${resCnt}榜共振</span>`;
+            }
+
             const metricTxt = (p.id === "em" && q.amtYi > 0)
               ? `${q.amtYi.toFixed(1)}亿`
               : (it.metric || (q.amtYi > 0 ? `${q.amtYi.toFixed(1)}亿` : ""));
 
             const starred = isStar(it.code);
+            const pCls = pctBadgeCls(q.pct, st, it.code);
+            const barW = Math.max(18, Math.round(100 - (Math.min(it.rank, 25) - 1) * 3.3));
             return `
-              <div class="hr-row" data-open-code="${it.code}" title="点击打开 ${esc(q.name)} (${it.code}) 完整日K与分时图">
+              <div class="hr-row ${top3Cls}" data-open-code="${it.code}" data-hr-sync="${it.code}" title="悬停全网联动高亮 · 点击打开 ${esc(q.name)} (${it.code}) 完整日K与分时图">
                 <span class="hr-rk ${rkCls}">${it.rank}</span>
                 <div class="hr-row-mid">
                   <div class="hr-row-top">
@@ -604,13 +641,14 @@
                   <div class="hr-row-meta">
                     <span class="hr-tag-pill">${esc(it.tag || p.badge)}</span>
                     ${metricTxt ? `<span class="hr-metric">${esc(metricTxt)}</span>` : ""}
-                    ${resCnt >= 3 ? `<span class="hr-res-cnt">${resCnt}榜共振</span>` : ""}
+                    ${resHtml}
                   </div>
                   ${it.reason ? `<div class="hr-reason">${esc(it.reason)}</div>` : ""}
+                  <div class="hr-heat-line"><i style="width:${barW}%"></i></div>
                 </div>
                 <div class="hr-row-right">
                   <button class="hr-row-star ${starred ? "starred" : ""}" data-star-code="${it.code}" type="button" title="${starred ? "移出自选盯盘" : "加入自选盯盘"}">${starred ? "★" : "☆"}</button>
-                  <span class="hr-row-pct ${pctCls(q.pct)}">${fmtPct(q.pct)}</span>
+                  <span class="hr-row-pct ${pCls}">${fmtPct(q.pct)}</span>
                   ${q.px != null ? `<span class="hr-row-px">${q.px.toFixed(2)}</span>` : ""}
                 </div>
               </div>
@@ -619,7 +657,7 @@
         : `<div class="hr-empty">${HR.loading ? "正在拉取实时人气榜单…" : "当前筛选条件下无匹配标的"}</div>`;
 
       return `
-        <article class="hr-col ${isCompact ? "compact" : ""}" data-plat="${p.id}">
+        <article class="hr-col ${isCompact ? "compact" : ""}" data-plat="${p.id}" id="hrCol-${p.id}">
           <div class="hr-col-head">
             <div class="hr-col-head-top">
               <div class="hr-col-brand">
@@ -627,7 +665,7 @@
                 <div class="hr-col-title-wrap">
                   <span class="hr-col-name">${p.name}</span>
                   <span class="hr-col-tag">${p.badge}</span>
-                  <span class="hr-col-status ${isLive ? "live" : "snap"}">${statusLabel}</span>
+                  <span class="hr-col-status ${isLive ? "live" : "snap"}" title="${statusTitle}">${statusLabel}</span>
                 </div>
               </div>
               <div class="hr-col-actions">
@@ -642,6 +680,11 @@
       `;
     }).join("");
 
+    // 3. Platform Color Legend Pills (Clickable -> jump & highlight column!)
+    const platLegendHtml = activePlatforms.map((p) =>
+      `<button type="button" class="hr-plat-leg-btn" data-hr-jump-plat="${p.id}" style="--pc:${platColor(p.id)};" title="定位并高亮 ${p.name}"><i></i>${p.short}</button>`
+    ).join("");
+
     root.innerHTML = `
       <div class="hr-wrap">
         <section class="hr-agg-bar">
@@ -651,35 +694,55 @@
                 <span>热门聚合</span>
                 <span class="hr-agg-top-pill">TOP 10</span>
               </div>
-              <div class="hr-agg-sub">${activeCount}/${activePlatforms.length} 个平台 · 人气交集</div>
+              <div class="hr-agg-sub"><strong>${activeCount}/${activePlatforms.length}</strong> 平台交集 · 悬停联动</div>
             </div>
             <div class="hr-agg-nav">
-              <span class="hr-agg-nav-lbl">共识前十</span>
+              <span class="hr-agg-nav-lbl">共识榜单</span>
               <div class="hr-agg-arrow-grp">
-                <button class="hr-agg-arrow" data-hr-scroll="-340" type="button" aria-label="向左滚动">‹</button>
-                <button class="hr-agg-arrow" data-hr-scroll="340" type="button" aria-label="向右滚动">›</button>
+                <button class="hr-agg-arrow" data-hr-scroll="-380" type="button" aria-label="向左滚动">‹</button>
+                <button class="hr-agg-arrow" data-hr-scroll="380" type="button" aria-label="向右滚动">›</button>
               </div>
             </div>
           </div>
           <div class="hr-agg-track" id="hrAggTrack">${aggCardsHtml}</div>
         </section>
 
-        <section class="hr-toolbar">
-          <div class="hr-tb-left">
-            <div class="hr-seg">
-              <button class="hr-seg-btn ${HR.preset === "all" ? "active" : ""}" data-hr-preset="all" type="button">全部 8 平台</button>
-              <button class="hr-seg-btn ${HR.preset === "core4" ? "active" : ""}" data-hr-preset="core4" type="button">核心 4 榜</button>
-              <button class="hr-seg-btn ${HR.preset === "live5" ? "active" : ""}" data-hr-preset="live5" type="button">直连实时 5 榜</button>
+        <section class="hr-controls-card">
+          <div class="hr-toolbar">
+            <div class="hr-tb-left">
+              <div class="hr-seg">
+                <button class="hr-seg-btn ${HR.preset === "all" ? "active" : ""}" data-hr-preset="all" type="button">全部 8 平台</button>
+                <button class="hr-seg-btn ${HR.preset === "core4" ? "active" : ""}" data-hr-preset="core4" type="button">核心 4 榜</button>
+                <button class="hr-seg-btn ${HR.preset === "live5" ? "active" : ""}" data-hr-preset="live5" type="button">直连实时 5 榜</button>
+              </div>
+              <button class="hr-filter-pill ${HR.filter === "all" ? "active" : ""}" data-hr-filter="all" type="button">全部</button>
+              <button class="hr-filter-pill f-multi ${HR.filter === "multi" ? "active" : ""}" data-hr-filter="multi" type="button">⚡ 多平台共振 (≥2榜)</button>
+              <button class="hr-filter-pill f-zt ${HR.filter === "zt" ? "active" : ""}" data-hr-filter="zt" type="button">🔴 涨停/连板</button>
+              <button class="hr-filter-pill f-fb ${HR.filter === "fb" ? "active" : ""}" data-hr-filter="fb" type="button">🟠 反包/多板</button>
             </div>
-            <button class="hr-filter-pill ${HR.filter === "all" ? "active" : ""}" data-hr-filter="all" type="button">全部</button>
-            <button class="hr-filter-pill ${HR.filter === "multi" ? "active" : ""}" data-hr-filter="multi" type="button">🔥 多平台共振 (≥2榜)</button>
-            <button class="hr-filter-pill ${HR.filter === "zt" ? "active" : ""}" data-hr-filter="zt" type="button">🔴 涨停/连板</button>
-            <button class="hr-filter-pill ${HR.filter === "fb" ? "active" : ""}" data-hr-filter="fb" type="button">🟠 反包/多板</button>
+            <div class="hr-tb-right">
+              <input class="hr-search" id="hrSearchInp" type="search" value="${esc(HR.query)}" placeholder="筛股名/代码/概念..." />
+              <span class="hr-sync-txt">${HR.loading ? "同步中…" : (HR.lastSyncStr ? `更新 ${HR.lastSyncStr}` : "")}</span>
+              <button class="zbtn" data-hr-theme="1" type="button" title="切换暗黑深色看盘 / 浅色清爽模式">${isDark ? "☀ 浅色" : "🌙 暗黑看盘"}</button>
+              <button class="zbtn on" data-hr-refresh-all="1" type="button">↻ 刷新热度</button>
+            </div>
           </div>
-          <div class="hr-tb-right">
-            <input class="hr-search" id="hrSearchInp" type="search" value="${esc(HR.query)}" placeholder="筛股名/代码/概念..." />
-            <span class="hr-sync-txt">${HR.loading ? "同步中…" : (HR.lastSyncStr ? `更新 ${HR.lastSyncStr}` : "")}</span>
-            <button class="zbtn on" data-hr-refresh-all="1" type="button">↻ 刷新热度</button>
+
+          <div class="hr-legend-bar">
+            <div class="hr-legend-grp">
+              <span class="hr-legend-lbl">色标说明</span>
+              <span class="hr-leg-item"><span class="hr-leg-swatch sw-zt">涨停 / 连板</span></span>
+              <span class="hr-leg-item"><span class="hr-leg-swatch sw-fb">反包 / N天M板</span></span>
+              <span class="hr-leg-item"><span class="hr-leg-swatch sw-b1">首板</span></span>
+              <span class="hr-leg-item"><span class="hr-leg-swatch sw-king">🔥 6+榜霸榜</span></span>
+              <span class="hr-leg-item"><span class="hr-leg-swatch sw-res">⚡ 4–5榜共振</span></span>
+              <span class="hr-leg-item" style="color:#DC2626;">▲ 排名飙升</span>
+              <span class="hr-leg-item" style="color:#059669;">▼ 排名回落</span>
+            </div>
+            <div class="hr-legend-grp">
+              <span class="hr-legend-lbl">平台色系</span>
+              ${platLegendHtml}
+            </div>
           </div>
         </section>
 
@@ -758,11 +821,29 @@
     if (!root || root._hrBound) return;
     root._hrBound = true;
 
+    let activeSyncCode = "";
+    const setSyncHighlight = (code) => {
+      if (code === activeSyncCode) return;
+      if (activeSyncCode) {
+        root.querySelectorAll(".hr-hl").forEach((el) => el.classList.remove("hr-hl"));
+      }
+      activeSyncCode = code || "";
+      if (activeSyncCode) {
+        root.querySelectorAll(`[data-hr-sync="${activeSyncCode}"]`).forEach((el) => el.classList.add("hr-hl"));
+      }
+    };
+
+    root.addEventListener("mouseover", (e) => {
+      const node = e.target.closest("[data-hr-sync]");
+      setSyncHighlight(node ? node.dataset.hrSync : "");
+    });
+    root.addEventListener("mouseleave", () => setSyncHighlight(""));
+
     root.addEventListener("click", (e) => {
       const scr = e.target.closest("[data-hr-scroll]");
       if (scr) {
         const track = document.getElementById("hrAggTrack");
-        if (track) track.scrollBy({ left: Number(scr.dataset.hrScroll) || 340, behavior: "smooth" });
+        if (track) track.scrollBy({ left: Number(scr.dataset.hrScroll) || 380, behavior: "smooth" });
         return;
       }
       const preset = e.target.closest("[data-hr-preset]");
@@ -775,6 +856,22 @@
       if (flt) {
         HR.filter = flt.dataset.hrFilter;
         render();
+        return;
+      }
+      const jumpPlat = e.target.closest("[data-hr-jump-plat]");
+      if (jumpPlat) {
+        const col = document.getElementById(`hrCol-${jumpPlat.dataset.hrJumpPlat}`);
+        if (col) {
+          col.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          col.classList.add("hr-col-flash");
+          setTimeout(() => col.classList.remove("hr-col-flash"), 950);
+        }
+        return;
+      }
+      const themeBtn = e.target.closest("[data-hr-theme]");
+      if (themeBtn) {
+        document.getElementById("btnTheme")?.click();
+        setTimeout(render, 40);
         return;
       }
       const cmp = e.target.closest("[data-hr-compact]");
