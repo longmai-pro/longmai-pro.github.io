@@ -37,7 +37,7 @@
   :is(#usShell,#tvChanShell) .tv-topbar .tv-tb-grp { flex-wrap: wrap !important; }
   :is(#usShell,#tvChanShell) .tv-tf-group { order: 1; flex: 1 1 190px; width: auto !important; flex-wrap: wrap; }
   :is(#usShell,#tvChanShell) .tv-tf-btn { padding-inline: 5px; min-height: 30px; }
-  .chart-settings { order: 2; display: block; padding: 6px 9px; background: transparent; border: 1px solid var(--tv-border); color: var(--tv-ink-1); border-radius: 6px; }
+  .chart-settings { order: 2; display: block; font: 600 12px/1.2 var(--font-sans); min-height: 34px; padding: 6px; background: transparent; border: 1px solid var(--tv-border); color: var(--tv-ink-1); border-radius: 6px; }
   .chart-settings[aria-expanded=true], .chart-labels[aria-pressed=true] { text-decoration: underline; text-underline-offset: 3px; }
   .chart-labels { display: inline-flex; }
   :is(#usShell,#tvChanShell):not(.settings-open) :is(.tv-topbar .tv-tb-grp:last-child,.tv-sym-wrap,.tv-idx-pill,.tv-rail,.tv-chip-bar,.tv-hud,.tv-subbar) { display: none !important; }
@@ -325,8 +325,8 @@ body:is([data-workspace="p05"],[data-workspace="p06"],[data-workspace="p07"],[da
   .consensus-table tr > :nth-child(2) { width: 40%; }
   .consensus-table tr > :last-child { width: 27%; }
   .consensus-table thead th { font-size: 11px; }
-  :is(#usShell,#tvChanShell) .tv-tf-group { flex-wrap: nowrap; min-width: 0; }
-  :is(#usShell,#tvChanShell) .tv-tf-btn { flex: 0 0 auto; }
+  :is(#usShell,#tvChanShell) .tv-tf-group { flex-wrap: nowrap; min-width: 0; gap: 1px; }
+  :is(#usShell,#tvChanShell) .tv-tf-btn { flex: 0 0 auto; padding-inline: 4px; }
   .mobile-bottom-nav {
     --slot: 0; --dock-solid: #eef0f5; --dock-tint: rgba(244,246,251,.58);
     --dock-text: #293446; --dock-active: #121b2b; --rim-light: rgba(255,255,255,.93);
@@ -440,4 +440,10 @@ body:is([data-workspace="p05"],[data-workspace="p06"],[data-workspace="p07"],[da
   #v18IndexHub .v18-hub-title .module-title { font-size: 16px; }
   #panel-p02 .if-tabs { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
   #panel-p02 .if-tab { flex: none; }
+}
+
+@media (max-width: 380px) {
+  #tvChanShell .tv-tf-group { flex-wrap: wrap; }
+  #usShell .tv-tf-group { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #usShell .tv-tf-btn { padding-inline: 0; }
 }
