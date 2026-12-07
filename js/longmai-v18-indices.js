@@ -1449,14 +1449,14 @@
       <div class="v18-hub-head">
         <div class="v18-hub-title">
           <span class="sig-dot" style="background:#E11D48;"></span>
-          <span style="font-size:13.5px;font-weight:900;color:var(--ink-1);">全市场 12 指数 × 热股前十 × 今/昨成交前十 · MA5/MA10 看盘台</span>
+          <span style="font-size:13.5px;font-weight:900;color:var(--ink-1);">指数与热门组合</span>
           <span class="badge ${upCount >= 6 ? "b-err" : "b-ok"}">${upCount}/${allItems.length} 收红</span>
-          ${touchCount ? `<span class="badge b-warn">🔥 ${touchCount} 触5/10日线</span>` : ""}
+          ${touchCount ? `<span class="badge b-warn">${touchCount} 项触及均线</span>` : ""}
           ${histMode ? `<span class="v19-hist-pill">🕒 历史切片 ${histLbl}</span>` : ""}
         </div>
         <div class="v18-hub-actions">
           <div class="v18-mode-seg" role="tablist">
-            <button type="button" class="v18-mode-btn ${LM18.mode === "list" ? "active" : ""}" data-v18-mode="list" title="高密度一眼看尽列表（上证/全A/创业/科创50/昨成交前十/同花顺热股一屏尽览）">📋 列表</button>
+            <button type="button" class="v18-mode-btn ${LM18.mode === "list" ? "active" : ""}" data-v18-mode="list" title="高密度一眼看尽列表（上证/全A/创业/科创50/昨成交前十/同花顺热股一屏尽览）">列表</button>
             <button type="button" class="v18-mode-btn ${LM18.mode === "compact" ? "active" : ""}" data-v18-mode="compact" title="单排紧凑条">紧凑条</button>
             <button type="button" class="v18-mode-btn ${LM18.mode === "split" ? "active" : ""}" data-v18-mode="split">日K卡片</button>
             <button type="button" class="v18-mode-btn ${LM18.mode === "intraday" ? "active" : ""}" data-v18-mode="intraday">盘中分时</button>

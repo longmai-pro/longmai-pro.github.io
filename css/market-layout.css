@@ -45,3 +45,97 @@
   :is(#usShell,#tvChanShell).settings-open .tv-sym-wrap { flex-basis: 100% !important; }
   :is(#usShell,#tvChanShell) .tv-ind-sticky-btn { position: static !important; }
 }
+
+/* Shared typography and surfaces follow the timing review's system type. */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: var(--font-sans);
+  --ui-accent: #405684;
+  --ui-selected: #e9edf5;
+  --bg: #f5f6f8;
+  --ink-1: #181b22;
+  --ink-2: #475161;
+  --ink-3: #626c79;
+  --border: #dfe3e9;
+}
+html.dark {
+  --ui-accent: #bfcced;
+  --ui-selected: #282e3d;
+  --ink-3: #a2abb7;
+}
+body, .stock-drawer, .tv-shell { font-variant-numeric: tabular-nums; }
+.app-sidebar .sb-nav-btn.active, .sub-seg-nav .sub-seg-btn.active {
+  color: var(--ui-accent); background: var(--ui-selected); box-shadow: none;
+}
+.app-sidebar .sb-nav-title { font-size: 14px; font-weight: 620; }
+.app-sidebar .sb-nav-sub { font-size: 11px; color: var(--ink-3); }
+.app-content .sec-h { flex-direction: column; align-items: start; gap: 4px; margin: 8px 0; }
+.app-content .sec-t { font: 650 clamp(21px, 2.4vw, 30px)/1.22 var(--font-sans); letter-spacing: -.025em; }
+.app-content .sec-sub { color: var(--ink-3); font: 400 12px/1.55 var(--font-sans); }
+.app-content :is(.glass-card,.v18-idx-hub,.lm13-catchup-panel,.v18-idx-card,.plan-st-card,.anom-st-card,.hr-agg-card) {
+  background: var(--card); border-color: var(--border); border-radius: 12px; box-shadow: var(--shadow-sm);
+}
+.app-content :is(.v18-idx-card,.hr-agg-card):is(:hover,:focus-visible),
+.app-content .v18-idx-card.active { border-color: var(--ui-accent); }
+.app-content :is(.card-h,.lm13-title,.v18-hub-title,.hr-agg-title,.halt-panel-head h3) {
+  font-family: var(--font-sans); font-weight: 650; letter-spacing: -.015em;
+}
+.app-content :is(.kpi .v,.hr-row-pct,.v29-px,.v29-pct-pill), .quote-heading, .tv-cur-badge {
+  font-family: var(--font-sans); font-variant-numeric: tabular-nums;
+}
+.app-content .kpi .v { font-weight: 630; }
+.quote-heading, .quote-context { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.quote-context { flex-basis: 100%; }
+#dCode, #dContext { font-size: 12px; color: var(--ink-3); }
+.drawer-head .zbtn:is(#btnDrawerChan,#btnDrawerTiming,#btnDrawerReplay) {
+  background: var(--surface) !important; color: var(--ink-2) !important;
+  border-color: var(--border) !important; font-weight: 550 !important;
+}
+:where(.app-shell,.mobile-bottom-nav,.stock-drawer) button:focus-visible {
+  outline: 2px solid var(--ui-accent); outline-offset: 2px;
+}
+@media (max-width: 768px) {
+  .mobile-bottom-nav {
+    --slot: 0; --nav-solid: #f1f3f7; --nav-ink: #424b5c; --nav-active: #202b40;
+    --capsule: rgba(255,255,255,.9); --edge: rgba(94,109,134,.24);
+    isolation: isolate; left: 8px; right: 8px; bottom: max(5px, env(safe-area-inset-bottom));
+    height: 54px; border: 1px solid var(--edge); border-radius: 19px;
+    padding: 4px !important; background: var(--nav-solid);
+    box-shadow: 0 3px 16px rgba(19,26,40,.12);
+  }
+  html.dark .mobile-bottom-nav, body[data-workspace="p07"] .mobile-bottom-nav,
+  body:has(:is(#panel-p06,#panel-p08).active .tv-shell:not(.tv-light)) .mobile-bottom-nav {
+    --nav-solid: #252831; --nav-ink: #bbc2cf; --nav-active: #fff;
+    --capsule: rgba(255,255,255,.13); --edge: rgba(255,255,255,.19);
+  }
+  .mobile-bottom-nav::before {
+    content: ""; position: absolute; left: 4px; top: 4px; bottom: 4px;
+    width: calc((100% - 8px)/6); border-radius: 15px; background: var(--capsule);
+    box-shadow: inset 0 1px 0 var(--edge), 0 1px 4px rgba(0,0,0,.08);
+    transform: translateX(calc(var(--slot) * 100%)); transition: transform .28s cubic-bezier(.2,.8,.22,1.06);
+    pointer-events: none;
+  }
+  .mobile-bottom-nav .mb-btn { position: relative; color: var(--nav-ink); }
+  .mobile-bottom-nav .mb-btn.active { color: var(--nav-active); background: transparent; }
+  .foot { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  @supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+    .mobile-bottom-nav {
+      background: color-mix(in srgb, var(--nav-solid) 86%, transparent);
+      -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-bottom-nav::before { transition: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mobile-bottom-nav { background: var(--nav-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+.app-content :is(.v18-mode-btn,.hr-seg-btn).active {
+  background: var(--ui-selected); color: var(--ui-accent); box-shadow: none;
+}
+.app-content :is(.hr-controls-card,.hr-agg-bar,.v18-hub-head,.plan-st-head,.anom-st-head) {
+  background: var(--card); border-color: var(--border);
+}
+.app-content :is(.v18-hub-title,.hr-agg-title) { gap: 8px; }
+#stockDrawer #dPx { font-family: var(--font-sans) !important; }
