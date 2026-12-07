@@ -1,20 +1,20 @@
 /* ==========================================================================
-   LongMai v23.0 · Official TradingView LightweightCharts Chan Theory Studio
+   LongMai v24.0 · Official TradingView Pro Chan Theory & 16-Indicator Studio
    --------------------------------------------------------------------------
-   Core Architecture:
-     - Official TradingView LightweightCharts v4.2.3 (Hardware-Accelerated Canvas)
-     - 2-Pane 1:1 Synchronized Layout: Main Price+Volume Pane + MACD(12,26,9) Pane
-     - Native TradingView Kinetic Wheel-Zoom, Momentum Drag-Pan, Draggable Price/Time Axes
-     - Zero-DOM 2x DPR Synchronized Chan Theory Overlay (60-120fps):
-       包含K / 顶底分型 / 笔(新·老·灵敏) / 线段 / 中枢(ZG·ZD·GG·DD) / 趋势线 /
-       中枢趋势箭头 / 拐点价位与波段% / 一二三类买卖点 / 风险与机会战术标注 / 手动画线
-     - Default to 上证指数 (sh000001) + Direct Inline Search + 1m-Week Multi-Source Feed
+   - Official TradingView LightweightCharts v4.2.3 Dual-Pane Hardware Canvas
+   - Ultra-Long Historical Depth: 1,600+ Daily (~7 yrs) / 800 Weekly (15 yrs) / 800 Min
+   - 100% Authentic 缠中说禅 108-Lesson Engine + 16 Main/Sub Quantitative Indicators
+   - 4 One-Click Presets + 2 Checkable Popover Panels (Every Item Has ⓘ Guide)
+   - Interactive On-Chart Hover Trace Tooltip + 4-TF Interval-Nesting Resonance Scanner
+   - 3-Tab Right Dock: 缠论诊断 (完全分类/4维背驰/机会风险) | 快速选股 | 指标与缠论百科
    ========================================================================== */
 (() => {
   "use strict";
 
   const LWC = () => window.LightweightCharts;
   const TVC = () => window.LongMaiTVCore;
+  const IND_LIB = () => window.LongMaiChanIndicators;
+  const PREF_KEY = "longmai_chan_prefs_v24";
 
   const TF_LIST = [
     { id: "m1",   label: "1分" },
@@ -26,6 +26,15 @@
     { id: "week", label: "周线" }
   ];
 
+  const SUBPANE_LIST = [
+    { id: "macd", label: "MACD背驰" },
+    { id: "vol",  label: "VOL量能" },
+    { id: "obv",  label: "OBV能量" },
+    { id: "kdj",  label: "KDJ" },
+    { id: "rsi",  label: "RSI" },
+    { id: "bias", label: "BIAS乖离" }
+  ];
+
   const DEFAULT_INDICES = [
     { code: "000001", sym: "sh000001", name: "上证指数", short: "上证",   isIdx: true },
     { code: "399001", sym: "sz399001", name: "深证成指", short: "深成",   isIdx: true },
@@ -33,17 +42,116 @@
     { code: "000688", sym: "sh000688", name: "科创50",   short: "科创50", isIdx: true }
   ];
 
-  const LAYERS_META = [
-    { id: "fractals", label: "分型",      col: "#F23645" },
-    { id: "strokes",  label: "笔",        col: "#F59E0B" },
-    { id: "segments", label: "线段",      col: "#C084FC" },
-    { id: "hubs",     label: "中枢",      col: "#38BDF8" },
-    { id: "signals",  label: "买卖点",    col: "#10B981" },
-    { id: "callouts", label: "风险/机会", col: "#F97316" },
-    { id: "trends",   label: "趋势/价位", col: "#2DD4BF" },
-    { id: "ma",       label: "均线",      col: "#EC4899" },
-    { id: "merged",   label: "包含K",     col: "#818CF8" }
-  ];
+  const DEFAULT_LAYERS = {
+    // Chan Structure
+    merged: false,
+    fractals: true,
+    strongFxOnly: false,
+    pauseConfirm: true,
+    strokes: true,
+    allowGapBi: true,
+    segments: true,
+    sameLevel: false,
+    // Triple-Tier ZhongShu
+    hubs: true,
+    segHubs: false,
+    quasiHubs: true,
+    // Signals & Classification
+    signals: true,
+    callouts: true,
+    futurePaths: true,
+    // Trend Geometry
+    trends: true,
+    channel: false,
+    keyLevels: false,
+    fib: false,
+    // Main Indicators (9)
+    ma: true,
+    ema: false,
+    boll: false,
+    supertrend: false,
+    bbi: false,
+    chips: false,
+    ztGaps: true,
+    volPatterns: true,
+    anomaly: true
+  };
+
+  const PRESETS = {
+    pure: {
+      label: "🎯 缠论纯净",
+      subPane: "macd",
+      layers: {
+        merged: false, fractals: true, strongFxOnly: true, pauseConfirm: false,
+        strokes: true, allowGapBi: true, segments: true, sameLevel: false,
+        hubs: true, segHubs: false, quasiHubs: false,
+        signals: true, callouts: false, futurePaths: false,
+        trends: false, channel: false, keyLevels: false, fib: false,
+        ma: true, ema: false, boll: false, supertrend: false, bbi: false, chips: false,
+        ztGaps: false, volPatterns: false, anomaly: false
+      }
+    },
+    short: {
+      label: "🔥 短线龙头",
+      subPane: "macd",
+      layers: {
+        merged: false, fractals: true, strongFxOnly: false, pauseConfirm: true,
+        strokes: true, allowGapBi: true, segments: true, sameLevel: false,
+        hubs: true, segHubs: false, quasiHubs: true,
+        signals: true, callouts: true, futurePaths: true,
+        trends: true, channel: false, keyLevels: false, fib: false,
+        ma: true, ema: false, boll: false, supertrend: false, bbi: false, chips: false,
+        ztGaps: true, volPatterns: true, anomaly: true
+      }
+    },
+    trend: {
+      label: "📐 趋势全标",
+      subPane: "macd",
+      layers: {
+        merged: false, fractals: false, strongFxOnly: true, pauseConfirm: false,
+        strokes: true, allowGapBi: true, segments: true, sameLevel: false,
+        hubs: true, segHubs: true, quasiHubs: true,
+        signals: true, callouts: true, futurePaths: true,
+        trends: true, channel: true, keyLevels: true, fib: true,
+        ma: true, ema: false, boll: true, supertrend: true, bbi: false, chips: true,
+        ztGaps: false, volPatterns: false, anomaly: false
+      }
+    },
+    teach: {
+      label: "🔬 教学解剖",
+      subPane: "macd",
+      layers: {
+        merged: true, fractals: true, strongFxOnly: false, pauseConfirm: true,
+        strokes: true, allowGapBi: true, segments: true, sameLevel: true,
+        hubs: true, segHubs: true, quasiHubs: true,
+        signals: true, callouts: true, futurePaths: true,
+        trends: true, channel: false, keyLevels: false, fib: false,
+        ma: true, ema: false, boll: false, supertrend: false, bbi: false, chips: false,
+        ztGaps: false, volPatterns: false, anomaly: false
+      }
+    }
+  };
+
+  function loadSavedPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(PREF_KEY) || "null");
+      if (raw && typeof raw === "object") return raw;
+    } catch {}
+    return null;
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify({
+        preset: ST.preset,
+        biMode: ST.biMode,
+        subPane: ST.subPane,
+        layers: ST.layers
+      }));
+    } catch {}
+  }
+
+  const saved = loadSavedPrefs();
 
   const ST = {
     mounted: false,
@@ -53,44 +161,38 @@
     name: "上证指数",
     isIdx: true,
     tf: "day",
-    biMode: "new",       // "new" | "old" | "loose"
-    lightCanvas: false,  // Iconic TradingView Obsidian (#131722)
+    biMode: saved?.biMode || "new",
+    preset: saved?.preset || "short",
+    subPane: saved?.subPane || "macd",
+    lightCanvas: false,
     dockOpen: true,
-    dockTab: "diag",     // "diag" | "stocks"
+    dockTab: "diag",      // "diag" | "stocks" | "wiki"
+    wikiQuery: "",
+    openMenu: null,       // null | "chan" | "ind"
+    activeInfoId: null,   // id shown in inline info card inside dropdown
     fullscreen: false,
-    tool: "pan",         // "pan" | "trendline" | "hline" | "box" | "measure"
-    layers: {
-      fractals: true,
-      strokes: true,
-      segments: true,
-      hubs: true,
-      signals: true,
-      callouts: true,
-      trends: true,
-      ma: true,
-      merged: false
-    },
-    cache: new Map(),    // `${sym}_${tf}` -> { bars, qt }
-    result: null,        // LongMaiChanEngine.analyze() output
-    tvBars: [],          // bars with _tvTime
+    tool: "pan",
+    layers: { ...DEFAULT_LAYERS, ...(saved?.layers || {}) },
+    cache: new Map(),     // `${sym}_${tf}` -> { bars, qt }
+    mtfCache: new Map(),  // `${sym}` -> { scanning, items }
+    result: null,
+    tvBars: [],
     qt: null,
     hoverIdx: -1,
+    hitTargets: [],       // interactive hover zones on canvas overlay
     drawingsMap: new Map(),
     draft: null,
     loading: false,
     rafId: 0
   };
 
-  // Persistent Official TradingView LightweightCharts instances
   const TV = {
     mainChart: null,
-    macdChart: null,
+    subChart: null,
     candleSeries: null,
-    volSeries: null,
-    maSeries: {},
-    macdHist: null,
-    difSeries: null,
-    deaSeries: null,
+    volBgSeries: null,
+    mainLines: {},        // ma5/10/20/60/120/250, ema12/26/50, bollU/M/L, bbi
+    subSeries: {},        // macdHist, dif, dea, volHist, mv5, mv10, obv, maObv, k, d, j, r6, r12, r24, b5, b10, b20
     hubLines: [],
     ro: null
   };
@@ -137,10 +239,18 @@
     ctx.closePath();
   }
 
+  function findEncyclopediaEntry(id) {
+    const enc = IND_LIB()?.ENCYCLOPEDIA;
+    if (!enc) return null;
+    return enc.chan.find((x) => x.id === id) || enc.indicators.find((x) => x.id === id) || null;
+  }
+
   // -------------------------------------------------------------------------
-  // 1. Multi-Source Zero-CORS K-Line Fetcher (Tencent + Eastmoney Fallback)
+  // 1. Ultra-Long Multi-Source Zero-CORS K-Line Fetcher
+  //    Daily: 1,600-1,900 bars (~7 yrs up to LIVE today!)
+  //    Weekly: 800 bars (~15.6 yrs) | Minute (m1..m60): 800 bars each!
   // -------------------------------------------------------------------------
-  async function fetchJsonTimeout(url, ms = 7500) {
+  async function fetchJsonTimeout(url, ms = 8000) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), ms);
     try {
@@ -154,11 +264,38 @@
     }
   }
 
-  async function fetchFromEastmoney(sym, tf, count) {
+  function parseQqPayload(d, sym, tf) {
+    const sub = d?.data?.[sym];
+    if (!sub) return { bars: [], qt: null };
+    const raw = sub[`qfq${tf}`] || sub[tf] || sub.qfqday || sub.day || [];
+    const bars = raw
+      .map((row) => ({
+        t: String(row[0] || ""),
+        o: parseFloat(row[1]),
+        c: parseFloat(row[2]),
+        h: parseFloat(row[3]),
+        l: parseFloat(row[4]),
+        v: parseFloat(row[5]) || 0
+      }))
+      .filter((b) => Number.isFinite(b.o) && Number.isFinite(b.c) && Number.isFinite(b.h) && Number.isFinite(b.l) && b.h > 0);
+
+    let qt = null;
+    const qtArr = sub.qt?.[sym];
+    if (Array.isArray(qtArr) && qtArr.length > 32) {
+      const px = parseFloat(qtArr[3]) || 0;
+      const prev = parseFloat(qtArr[4]) || 0;
+      const pct = Number.isFinite(parseFloat(qtArr[32]))
+        ? parseFloat(qtArr[32])
+        : (prev > 0 ? +(((px / prev) - 1) * 100).toFixed(2) : 0);
+      qt = { name: (qtArr[1] || "").trim(), px, prev, pct };
+    }
+    return { bars, qt };
+  }
+
+  async function fetchFromEastmoney(sym, tf, count = 800) {
     const secid = (sym.startsWith("sh") ? "1." : "0.") + sym.slice(2);
     const kltMap = { m1: 1, m5: 5, m15: 15, m30: 30, m60: 60, day: 101, week: 102 };
-    const klt = kltMap[tf] || 101;
-    const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58&klt=${klt}&fqt=1&end=20500101&lmt=${count}`;
+    const url = `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58&klt=${kltMap[tf] || 101}&fqt=1&end=20500101&lmt=${count}`;
     const d = await fetchJsonTimeout(url, 8000);
     const klines = d?.data?.klines;
     if (!Array.isArray(klines) || !klines.length) throw new Error("em empty");
@@ -166,23 +303,14 @@
     const bars = klines.map((line) => {
       const p = String(line).split(",");
       const rawT = p[0] || "";
-      const normT = isMin ? rawT.replace(/[- :]/g, "").slice(0, 12) : rawT.slice(0, 10);
       return {
-        t: normT,
-        o: parseFloat(p[1]),
-        c: parseFloat(p[2]),
-        h: parseFloat(p[3]),
-        l: parseFloat(p[4]),
-        v: parseFloat(p[5]) || 0
+        t: isMin ? rawT.replace(/[- :]/g, "").slice(0, 12) : rawT.slice(0, 10),
+        o: parseFloat(p[1]), c: parseFloat(p[2]), h: parseFloat(p[3]), l: parseFloat(p[4]), v: parseFloat(p[5]) || 0
       };
-    }).filter((b) => Number.isFinite(b.o) && Number.isFinite(b.c) && Number.isFinite(b.h) && Number.isFinite(b.l) && b.h > 0);
-
-    const last = bars[bars.length - 1];
-    const prev = bars.length > 1 ? bars[bars.length - 2].c : (parseFloat(d?.data?.preKPrice) || last?.o || 0);
-    const px = last?.c || 0;
-    const pct = prev > 0 ? +(((px / prev) - 1) * 100).toFixed(2) : 0;
-    const qt = { name: (d?.data?.name || "").trim(), px, prev, pct };
-    return { bars, qt };
+    }).filter((b) => Number.isFinite(b.o) && Number.isFinite(b.c) && b.h > 0);
+    const last = bars[bars.length - 1], prev = bars.length > 1 ? bars[bars.length - 2].c : (parseFloat(d?.data?.preKPrice) || last?.o || 0);
+    const px = last?.c || 0, pct = prev > 0 ? +(((px / prev) - 1) * 100).toFixed(2) : 0;
+    return { bars, qt: { name: (d?.data?.name || "").trim(), px, prev, pct } };
   }
 
   async function fetchKlines(sym, tf, force = false) {
@@ -190,101 +318,93 @@
     if (!force && ST.cache.has(key)) return ST.cache.get(key);
 
     const isMin = tf.startsWith("m");
-    const count = tf === "week" ? 200 : 320;
-    const qqUrls = isMin
-      ? [`https://ifzq.gtimg.cn/appstock/app/kline/mkline?param=${sym},${tf},,${count}`]
-      : [
-          `https://ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${tf},,,${count},qfq`,
-          `https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=${sym},${tf},,,${count},qfq`
-        ];
-
-    for (const url of qqUrls) {
-      try {
-        const d = await fetchJsonTimeout(url, 7000);
-        const sub = d?.data?.[sym];
-        if (!sub) continue;
-        const raw = sub[`qfq${tf}`] || sub[tf] || sub.qfqday || sub.day || [];
-        const bars = raw
-          .map((row) => ({
-            t: String(row[0] || ""),
-            o: parseFloat(row[1]),
-            c: parseFloat(row[2]),
-            h: parseFloat(row[3]),
-            l: parseFloat(row[4]),
-            v: parseFloat(row[5]) || 0
-          }))
-          .filter((b) => Number.isFinite(b.o) && Number.isFinite(b.c) && Number.isFinite(b.h) && Number.isFinite(b.l) && b.h > 0);
-        if (!bars.length) continue;
-
-        let qt = null;
-        const qtArr = sub.qt?.[sym];
-        if (Array.isArray(qtArr) && qtArr.length > 32) {
-          const px = parseFloat(qtArr[3]) || 0;
-          const prev = parseFloat(qtArr[4]) || 0;
-          const pct = Number.isFinite(parseFloat(qtArr[32]))
-            ? parseFloat(qtArr[32])
-            : (prev > 0 ? +(((px / prev) - 1) * 100).toFixed(2) : 0);
-          qt = { name: (qtArr[1] || "").trim(), px, prev, pct };
-        }
-
-        const payload = { bars, qt };
-        ST.cache.set(key, payload);
-        return payload;
-      } catch (err) {
-        console.warn("[ChanStudio] Tencent K-line attempt failed, trying fallback:", err?.message || err);
-      }
-    }
 
     try {
-      const payload = await fetchFromEastmoney(sym, tf, count);
-      if (payload.bars.length) {
-        ST.cache.set(key, payload);
-        return payload;
+      if (tf === "day") {
+        // Stitch 2 parallel windows: 2019-06..2024-06 (old 1000) + latest 800 (incl. LIVE today bar & qt!)
+        const uOld = `https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=${sym},day,2019-06-01,2024-06-30,1000,qfq`;
+        const uNew = `https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=${sym},day,,,800,qfq`;
+        const [rOld, rNew] = await Promise.allSettled([fetchJsonTimeout(uOld, 7500), fetchJsonTimeout(uNew, 7500)]);
+        const map = new Map();
+        let qt = null;
+        if (rOld.status === "fulfilled") {
+          const p1 = parseQqPayload(rOld.value, sym, "day");
+          p1.bars.forEach((b) => map.set(b.t, b));
+        }
+        if (rNew.status === "fulfilled") {
+          const p2 = parseQqPayload(rNew.value, sym, "day");
+          p2.bars.forEach((b) => map.set(b.t, b));
+          if (p2.qt) qt = p2.qt;
+        }
+        const bars = Array.from(map.values()).sort((a, b) => a.t.localeCompare(b.t));
+        if (bars.length) {
+          const payload = { bars, qt };
+          ST.cache.set(key, payload);
+          return payload;
+        }
+      } else if (tf === "week") {
+        const u = `https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=${sym},week,,,800,qfq`;
+        const p = parseQqPayload(await fetchJsonTimeout(u, 7500), sym, "week");
+        if (p.bars.length) {
+          ST.cache.set(key, p);
+          return p;
+        }
+      } else if (isMin) {
+        const u = `https://ifzq.gtimg.cn/appstock/app/kline/mkline?param=${sym},${tf},,800`;
+        const p = parseQqPayload(await fetchJsonTimeout(u, 7500), sym, tf);
+        if (p.bars.length) {
+          ST.cache.set(key, p);
+          return p;
+        }
       }
     } catch (err) {
-      console.warn("[ChanStudio] Eastmoney fallback failed:", err?.message || err);
+      console.warn("[ChanStudio] Tencent fetch warning, falling back:", err?.message || err);
     }
+
+    // Fallback 1: Tencent standard endpoint
+    try {
+      const u2 = isMin
+        ? `https://ifzq.gtimg.cn/appstock/app/kline/mkline?param=${sym},${tf},,320`
+        : `https://ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${tf},,,640,qfq`;
+      const p = parseQqPayload(await fetchJsonTimeout(u2, 7000), sym, tf);
+      if (p.bars.length) {
+        ST.cache.set(key, p);
+        return p;
+      }
+    } catch {}
+
+    // Fallback 2: Eastmoney
+    try {
+      const p = await fetchFromEastmoney(sym, tf, 800);
+      if (p.bars.length) {
+        ST.cache.set(key, p);
+        return p;
+      }
+    } catch {}
 
     return { bars: [], qt: null };
   }
 
   // -------------------------------------------------------------------------
-  // 2. Official TradingView LightweightCharts Persistent Dual-Pane Engine
+  // 2. Persistent Dual-Pane TradingView LightweightCharts Engine
   // -------------------------------------------------------------------------
   function getTvPalette() {
-    const isLight = ST.lightCanvas;
-    return isLight
-      ? {
-          bg: "#FFFFFF",
-          text: "#64748B",
-          grid: "rgba(15, 23, 42, 0.06)",
-          border: "#E2E8F0",
-          cross: "rgba(15, 23, 42, 0.40)",
-          labelBg: "#1E293B"
-        }
-      : {
-          bg: "#131722",
-          text: "#868D9E",
-          grid: "rgba(42, 46, 57, 0.72)",
-          border: "#2A2E39",
-          cross: "rgba(209, 212, 220, 0.45)",
-          labelBg: "#363A45"
-        };
+    return ST.lightCanvas
+      ? { bg: "#FFFFFF", text: "#64748B", grid: "rgba(15, 23, 42, 0.06)", border: "#E2E8F0", cross: "rgba(15, 23, 42, 0.40)", labelBg: "#1E293B" }
+      : { bg: "#131722", text: "#868D9E", grid: "rgba(42, 46, 57, 0.72)", border: "#2A2E39", cross: "rgba(209, 212, 220, 0.45)", labelBg: "#363A45" };
   }
 
   function initTradingViewCharts() {
     const lwc = LWC();
     const mainMount = document.getElementById("tvMainMount");
-    const macdMount = document.getElementById("tvMacdMount");
+    const subMount = document.getElementById("tvMacdMount");
     const stage = document.getElementById("tvChanStage");
-    if (!lwc || !mainMount || !macdMount || !stage) return;
-
-    if (TV.mainChart) return; // Already mounted!
+    if (!lwc || !mainMount || !subMount || !stage || TV.mainChart) return;
 
     const pal = getTvPalette();
     const W = Math.max(320, mainMount.clientWidth || stage.clientWidth || 800);
     const H1 = Math.max(240, mainMount.clientHeight || 420);
-    const H2 = Math.max(100, macdMount.clientHeight || 145);
+    const H2 = Math.max(110, subMount.clientHeight || 150);
 
     const baseOpts = {
       layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 10.5 },
@@ -294,122 +414,170 @@
         vertLine: { color: pal.cross, width: 1, style: lwc.LineStyle.Dashed, labelBackgroundColor: pal.labelBg },
         horzLine: { color: pal.cross, width: 1, style: lwc.LineStyle.Dashed, labelBackgroundColor: pal.labelBg }
       },
-      rightPriceScale: { borderColor: pal.border, minimumWidth: 66 },
+      rightPriceScale: { borderColor: pal.border, minimumWidth: 68 },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
       handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true }
     };
 
     const mainChart = lwc.createChart(mainMount, {
-      ...baseOpts,
-      width: W,
-      height: H1,
+      ...baseOpts, width: W, height: H1,
       rightPriceScale: { ...baseOpts.rightPriceScale, scaleMargins: { top: 0.14, bottom: 0.18 } },
-      timeScale: { borderColor: pal.border, visible: false, rightOffset: 8, barSpacing: 8, minBarSpacing: 2.5 }
+      timeScale: { borderColor: pal.border, visible: false, rightOffset: 22, barSpacing: 8, minBarSpacing: 0.4 }
     });
 
-    const macdChart = lwc.createChart(macdMount, {
-      ...baseOpts,
-      width: W,
-      height: H2,
-      rightPriceScale: { ...baseOpts.rightPriceScale, scaleMargins: { top: 0.14, bottom: 0.10 } },
-      timeScale: { borderColor: pal.border, visible: true, rightOffset: 8, barSpacing: 8, minBarSpacing: 2.5, timeVisible: true, secondsVisible: false }
+    const subChart = lwc.createChart(subMount, {
+      ...baseOpts, width: W, height: H2,
+      rightPriceScale: { ...baseOpts.rightPriceScale, scaleMargins: { top: 0.22, bottom: 0.08 } },
+      timeScale: { borderColor: pal.border, visible: true, rightOffset: 22, barSpacing: 8, minBarSpacing: 0.4, timeVisible: true, secondsVisible: false }
     });
 
     const candleSeries = mainChart.addCandlestickSeries({
-      upColor: "#F23645",
-      downColor: "#089981",
-      borderVisible: false,
-      wickUpColor: "#F23645",
-      wickDownColor: "#089981"
+      upColor: "#F23645", downColor: "#089981", borderVisible: false, wickUpColor: "#F23645", wickDownColor: "#089981"
     });
-
-    const volSeries = mainChart.addHistogramSeries({
-      priceFormat: { type: "volume" },
-      priceScaleId: "",
-      priceLineVisible: false,
-      lastValueVisible: false
+    const volBgSeries = mainChart.addHistogramSeries({
+      priceFormat: { type: "volume" }, priceScaleId: "", priceLineVisible: false, lastValueVisible: false
     });
     mainChart.priceScale("").applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
 
-    const maColors = { ma5: "#F59E0B", ma10: "#38BDF8", ma20: "#A855F7", ma60: "#EC4899" };
-    const maSeries = {};
-    for (const [k, col] of Object.entries(maColors)) {
-      maSeries[k] = mainChart.addLineSeries({
-        color: col,
-        lineWidth: 1.25,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false
-      });
-    }
+    const mkLine = (chart, color, lw = 1.2, dashed = false) => chart.addLineSeries({
+      color, lineWidth: lw, lineStyle: dashed ? lwc.LineStyle.Dashed : lwc.LineStyle.Solid,
+      priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false
+    });
 
-    const macdHist = macdChart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false });
-    const difSeries = macdChart.addLineSeries({ color: "#F59E0B", lineWidth: 1.35, priceLineVisible: false, lastValueVisible: false });
-    const deaSeries = macdChart.addLineSeries({ color: "#38BDF8", lineWidth: 1.35, priceLineVisible: false, lastValueVisible: false });
-    difSeries.createPriceLine({ price: 0, color: "rgba(148,163,184,0.35)", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: false, title: "" });
+    // Main Overlay Series (pre-created for zero-flicker instant toggling!)
+    TV.mainLines = {
+      ma5:   mkLine(mainChart, "#F59E0B", 1.5),
+      ma10:  mkLine(mainChart, "#38BDF8", 1.35),
+      ma20:  mkLine(mainChart, "#A855F7", 1.25),
+      ma60:  mkLine(mainChart, "#EC4899", 1.15),
+      ma120: mkLine(mainChart, "#94A3B8", 1.0, true),
+      ma250: mkLine(mainChart, "#64748B", 1.0, true),
+      ema12: mkLine(mainChart, "#2DD4BF", 1.4),
+      ema26: mkLine(mainChart, "#FB923C", 1.4),
+      ema50: mkLine(mainChart, "#818CF8", 1.2),
+      bollU: mkLine(mainChart, "rgba(244, 114, 182, 0.82)", 1.15, true),
+      bollM: mkLine(mainChart, "rgba(251, 191, 36, 0.82)", 1.15),
+      bollL: mkLine(mainChart, "rgba(56, 189, 248, 0.82)", 1.15, true),
+      bbi:   mkLine(mainChart, "#E879F9", 2.0)
+    };
 
-    // 1:1 Bidirectional Time-Scale Lock + 60fps Chan Overlay Redraw
+    // Sub-Pane Series (6 switchable indicators on 1 persistent chart!)
+    TV.subSeries = {
+      macdHist: subChart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }),
+      dif:      mkLine(subChart, "#F59E0B", 1.35),
+      dea:      mkLine(subChart, "#38BDF8", 1.35),
+      volHist:  subChart.addHistogramSeries({ priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false }),
+      mv5:      mkLine(subChart, "#F59E0B", 1.3),
+      mv10:     mkLine(subChart, "#38BDF8", 1.3),
+      obv:      mkLine(subChart, "#38BDF8", 1.6),
+      maObv:    mkLine(subChart, "#F59E0B", 1.25, true),
+      kdjK:     mkLine(subChart, "#F59E0B", 1.35),
+      kdjD:     mkLine(subChart, "#38BDF8", 1.35),
+      kdjJ:     mkLine(subChart, "#E879F9", 1.45),
+      rsi6:     mkLine(subChart, "#F59E0B", 1.4),
+      rsi12:    mkLine(subChart, "#38BDF8", 1.25),
+      rsi24:    mkLine(subChart, "#A855F7", 1.15),
+      bias5:    mkLine(subChart, "#F23645", 1.45),
+      bias10:   mkLine(subChart, "#F59E0B", 1.25),
+      bias20:   mkLine(subChart, "#38BDF8", 1.15)
+    };
+
+    // 1:1 Bidirectional Time-Scale Sync + 60fps Chan Overlay
     if (TVC()?.linkTimeScales) {
-      TVC().linkTimeScales(mainChart, macdChart, () => scheduleOverlayDraw());
-    } else {
-      mainChart.timeScale().subscribeVisibleLogicalRangeChange((r) => {
-        if (r) try { macdChart.timeScale().setVisibleLogicalRange(r); } catch {}
-        scheduleOverlayDraw();
-      });
+      TVC().linkTimeScales(mainChart, subChart, () => scheduleOverlayDraw());
     }
 
-    // 1:1 Crosshair Sync + Live HUD & MACD Readout
-    const onCross = (src, dst, dstSer, isMain) => (param) => {
+    // 1:1 Crosshair Sync + HUD + On-Chart Hover Trace Card Hit-Test
+    const onCross = (src, dst, isMain) => (param) => {
       const bars = ST.tvBars;
       if (!bars.length) return;
       if (!param || param.logical == null || !param.point || param.point.x < 0) {
         ST.hoverIdx = -1;
         try { dst.clearCrosshairPosition(); } catch {}
         updateHud(bars.length - 1);
-        updateMacdHud(bars.length - 1);
+        updateSubPaneHud(bars.length - 1);
+        hideHoverCard();
         return;
       }
       const idx = Math.max(0, Math.min(bars.length - 1, Math.round(param.logical)));
       ST.hoverIdx = idx;
       const b = bars[idx];
       try {
-        const val = isMain ? (ST.result?.ind?.dif?.[idx] ?? 0) : b.c;
-        dst.setCrosshairPosition(val, b._tvTime, dstSer);
+        if (isMain) {
+          const refSer = getPrimarySubSeries();
+          if (refSer) dst.setCrosshairPosition(getSubPrimaryVal(idx), b._tvTime, refSer);
+        } else {
+          dst.setCrosshairPosition(b.c, b._tvTime, candleSeries);
+        }
       } catch {}
       updateHud(idx);
-      updateMacdHud(idx);
+      updateSubPaneHud(idx);
+      if (isMain) checkHoverTargets(param.point.x, param.point.y);
+      else hideHoverCard();
     };
-    mainChart.subscribeCrosshairMove(onCross(mainChart, macdChart, difSeries, true));
-    macdChart.subscribeCrosshairMove(onCross(macdChart, mainChart, candleSeries, false));
+    mainChart.subscribeCrosshairMove(onCross(mainChart, subChart, true));
+    subChart.subscribeCrosshairMove(onCross(subChart, mainChart, false));
 
-    // Responsive ResizeObserver
     const ro = new ResizeObserver(() => {
-      const mw = mainMount.clientWidth;
-      const mh = mainMount.clientHeight;
-      const dh = macdMount.clientHeight;
+      const mw = mainMount.clientWidth, mh = mainMount.clientHeight, dh = subMount.clientHeight;
       if (mw > 60 && mh > 80) {
         mainChart.applyOptions({ width: mw, height: mh });
-        macdChart.applyOptions({ width: mw, height: Math.max(80, dh) });
+        subChart.applyOptions({ width: mw, height: Math.max(85, dh) });
         scheduleOverlayDraw();
       }
     });
     ro.observe(stage);
 
     TV.mainChart = mainChart;
-    TV.macdChart = macdChart;
+    TV.subChart = subChart;
     TV.candleSeries = candleSeries;
-    TV.volSeries = volSeries;
-    TV.maSeries = maSeries;
-    TV.macdHist = macdHist;
-    TV.difSeries = difSeries;
-    TV.deaSeries = deaSeries;
+    TV.volBgSeries = volBgSeries;
     TV.ro = ro;
 
     bindOverlayDrawingEvents();
   }
 
+  function getPrimarySubSeries() {
+    const map = { macd: TV.subSeries.dif, vol: TV.subSeries.volHist, obv: TV.subSeries.obv, kdj: TV.subSeries.kdjJ, rsi: TV.subSeries.rsi6, bias: TV.subSeries.bias5 };
+    return map[ST.subPane] || TV.subSeries.dif;
+  }
+
+  function getSubPrimaryVal(idx) {
+    const ind = ST.result?.ind;
+    if (!ind) return 0;
+    if (ST.subPane === "macd") return ind.dif?.[idx] || 0;
+    if (ST.subPane === "vol") return ST.tvBars[idx]?.v || 0;
+    if (ST.subPane === "obv") return ind.obv?.[idx] || 0;
+    if (ST.subPane === "kdj") return ind.kdj?.j?.[idx] || 50;
+    if (ST.subPane === "rsi") return ind.rsi?.r6?.[idx] || 50;
+    if (ST.subPane === "bias") return ind.bias?.b5?.[idx] || 0;
+    return 0;
+  }
+
+  function applySeriesVisibility() {
+    if (!TV.mainChart) return;
+    const L = ST.layers;
+    for (const k of ["ma5", "ma10", "ma20", "ma60", "ma120", "ma250"]) TV.mainLines[k]?.applyOptions({ visible: !!L.ma });
+    for (const k of ["ema12", "ema26", "ema50"]) TV.mainLines[k]?.applyOptions({ visible: !!L.ema });
+    for (const k of ["bollU", "bollM", "bollL"]) TV.mainLines[k]?.applyOptions({ visible: !!L.boll });
+    TV.mainLines.bbi?.applyOptions({ visible: !!L.bbi });
+
+    const sp = ST.subPane;
+    const vis = {
+      macdHist: sp === "macd", dif: sp === "macd", dea: sp === "macd",
+      volHist: sp === "vol", mv5: sp === "vol", mv10: sp === "vol",
+      obv: sp === "obv", maObv: sp === "obv",
+      kdjK: sp === "kdj", kdjD: sp === "kdj", kdjJ: sp === "kdj",
+      rsi6: sp === "rsi", rsi12: sp === "rsi", rsi24: sp === "rsi",
+      bias5: sp === "bias", bias10: sp === "bias", bias20: sp === "bias"
+    };
+    for (const [k, v] of Object.entries(vis)) TV.subSeries[k]?.applyOptions({ visible: v });
+    TV.subChart?.priceScale("right")?.applyOptions({ autoScale: true });
+    updateSubPaneHud(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, ST.tvBars.length - 1));
+  }
+
   function applyChartTheme() {
-    if (!TV.mainChart || !TV.macdChart) return;
+    if (!TV.mainChart || !TV.subChart) return;
     const pal = getTvPalette();
     const opts = {
       layout: { background: { color: pal.bg }, textColor: pal.text },
@@ -422,8 +590,18 @@
       timeScale: { borderColor: pal.border }
     };
     TV.mainChart.applyOptions(opts);
-    TV.macdChart.applyOptions(opts);
+    TV.subChart.applyOptions(opts);
     scheduleOverlayDraw();
+  }
+
+  function pushLineData(series, tvBars, values) {
+    if (!series || !values) return;
+    const pts = [];
+    for (let i = 0; i < tvBars.length; i++) {
+      const v = values[i];
+      if (v != null && Number.isFinite(v)) pts.push({ time: tvBars[i]._tvTime, value: v });
+    }
+    series.setData(pts);
   }
 
   function runAnalysis(keepView = false) {
@@ -438,52 +616,82 @@
     const isMin = ST.tf.startsWith("m");
     const tvBars = TVC()?.normalizeBars ? TVC().normalizeBars(rawBars, isMin) : rawBars;
     ST.tvBars = tvBars;
-    ST.result = window.LongMaiChanEngine.analyze(tvBars, { biMode: ST.biMode });
+    ST.result = window.LongMaiChanEngine.analyze(tvBars, {
+      biMode: ST.biMode,
+      allowGapBi: !!ST.layers.allowGapBi,
+      code: ST.code,
+      isIdx: ST.isIdx,
+      tf: ST.tf
+    });
 
     initTradingViewCharts();
     if (TV.mainChart && TV.candleSeries) {
-      TV.macdChart.applyOptions({
-        timeScale: { timeVisible: isMin, secondsVisible: false }
-      });
-
+      TV.subChart.applyOptions({ timeScale: { timeVisible: isMin, secondsVisible: false } });
       TV.candleSeries.setData(tvBars.map((b) => ({ time: b._tvTime, open: b.o, high: b.h, low: b.l, close: b.c })));
-      TV.volSeries.setData(tvBars.map((b) => ({
-        time: b._tvTime,
-        value: b.v || 0,
-        color: b.c >= b.o ? "rgba(242, 54, 69, 0.45)" : "rgba(8, 153, 129, 0.45)"
+      TV.volBgSeries.setData(tvBars.map((b) => ({
+        time: b._tvTime, value: b.v || 0,
+        color: b.c >= b.o ? "rgba(242, 54, 69, 0.36)" : "rgba(8, 153, 129, 0.36)"
       })));
 
       const ind = ST.result.ind;
-      for (const k of ["ma5", "ma10", "ma20", "ma60"]) {
-        const pts = [];
-        for (let i = 0; i < tvBars.length; i++) {
-          if (ind[k][i] != null && Number.isFinite(ind[k][i])) pts.push({ time: tvBars[i]._tvTime, value: ind[k][i] });
-        }
-        TV.maSeries[k].setData(pts);
-        TV.maSeries[k].applyOptions({ visible: !!ST.layers.ma });
+      // Main overlay lines
+      for (const k of ["ma5", "ma10", "ma20", "ma60", "ma120", "ma250", "ema12", "ema26", "ema50", "bbi"]) {
+        pushLineData(TV.mainLines[k], tvBars, ind[k]);
+      }
+      if (ind.boll) {
+        pushLineData(TV.mainLines.bollU, tvBars, ind.boll.upper);
+        pushLineData(TV.mainLines.bollM, tvBars, ind.boll.mid);
+        pushLineData(TV.mainLines.bollL, tvBars, ind.boll.lower);
       }
 
-      TV.macdHist.setData(tvBars.map((b, i) => ({
-        time: b._tvTime,
-        value: ind.hist[i] || 0,
-        color: (ind.hist[i] || 0) >= 0 ? "rgba(242, 54, 69, 0.78)" : "rgba(8, 153, 129, 0.78)"
+      // All 6 sub-pane indicators populated ONCE (0ms switching!)
+      TV.subSeries.macdHist.setData(tvBars.map((b, i) => ({
+        time: b._tvTime, value: ind.hist?.[i] || 0,
+        color: (ind.hist?.[i] || 0) >= 0 ? "rgba(242, 54, 69, 0.78)" : "rgba(8, 153, 129, 0.78)"
       })));
-      TV.difSeries.setData(tvBars.map((b, i) => ({ time: b._tvTime, value: ind.dif[i] || 0 })));
-      TV.deaSeries.setData(tvBars.map((b, i) => ({ time: b._tvTime, value: ind.dea[i] || 0 })));
+      pushLineData(TV.subSeries.dif, tvBars, ind.dif);
+      pushLineData(TV.subSeries.dea, tvBars, ind.dea);
 
+      TV.subSeries.volHist.setData(tvBars.map((b) => ({
+        time: b._tvTime, value: b.v || 0,
+        color: b.c >= b.o ? "rgba(242, 54, 69, 0.75)" : "rgba(8, 153, 129, 0.75)"
+      })));
+      pushLineData(TV.subSeries.mv5, tvBars, ind.mv5);
+      pushLineData(TV.subSeries.mv10, tvBars, ind.mv10);
+
+      pushLineData(TV.subSeries.obv, tvBars, ind.obv);
+      pushLineData(TV.subSeries.maObv, tvBars, ind.maObv);
+
+      if (ind.kdj) {
+        pushLineData(TV.subSeries.kdjK, tvBars, ind.kdj.k);
+        pushLineData(TV.subSeries.kdjD, tvBars, ind.kdj.d);
+        pushLineData(TV.subSeries.kdjJ, tvBars, ind.kdj.j);
+      }
+      if (ind.rsi) {
+        pushLineData(TV.subSeries.rsi6, tvBars, ind.rsi.r6);
+        pushLineData(TV.subSeries.rsi12, tvBars, ind.rsi.r12);
+        pushLineData(TV.subSeries.rsi24, tvBars, ind.rsi.r24);
+      }
+      if (ind.bias) {
+        pushLineData(TV.subSeries.bias5, tvBars, ind.bias.b5);
+        pushLineData(TV.subSeries.bias10, tvBars, ind.bias.b10);
+        pushLineData(TV.subSeries.bias20, tvBars, ind.bias.b20);
+      }
+
+      applySeriesVisibility();
       syncHubPriceLines();
 
       if (!keepView) {
         const total = tvBars.length;
-        const win = Math.min(total, ST.tf === "week" ? 105 : 115);
-        const range = { from: Math.max(-0.5, total - win), to: total + 6 };
+        const win = Math.min(total, ST.tf === "week" ? 110 : 125);
+        const range = { from: Math.max(-0.5, total - win), to: total + 22 };
         TV.mainChart.timeScale().setVisibleLogicalRange(range);
-        TV.macdChart.timeScale().setVisibleLogicalRange(range);
+        TV.subChart.timeScale().setVisibleLogicalRange(range);
       }
     }
 
     updateHud(tvBars.length - 1);
-    updateMacdHud(tvBars.length - 1);
+    updateSubPaneHud(tvBars.length - 1);
     updateSidebarSub();
     renderDock();
     scheduleOverlayDraw();
@@ -493,25 +701,16 @@
     if (!TV.candleSeries || !LWC()) return;
     TV.hubLines.forEach((pl) => { try { TV.candleSeries.removePriceLine(pl); } catch {} });
     TV.hubLines = [];
-    const hub = ST.result?.diag?.lastHub;
-    if (!hub || (!ST.layers.hubs && !ST.layers.trends)) return;
     const lwc = LWC();
-    TV.hubLines.push(TV.candleSeries.createPriceLine({
-      price: hub.zg,
-      color: "#F59E0B",
-      lineWidth: 1,
-      lineStyle: lwc.LineStyle.Dashed,
-      axisLabelVisible: true,
-      title: "ZG压力"
-    }));
-    TV.hubLines.push(TV.candleSeries.createPriceLine({
-      price: hub.zd,
-      color: "#38BDF8",
-      lineWidth: 1,
-      lineStyle: lwc.LineStyle.Dashed,
-      axisLabelVisible: true,
-      title: "ZD支撑"
-    }));
+    const hub = ST.result?.diag?.lastHub;
+    if (hub && (ST.layers.hubs || ST.layers.trends)) {
+      TV.hubLines.push(TV.candleSeries.createPriceLine({ price: hub.zg, color: "#F59E0B", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZG压力" }));
+      TV.hubLines.push(TV.candleSeries.createPriceLine({ price: hub.zd, color: "#38BDF8", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZD支撑" }));
+    }
+    const anom = ST.result?.ind?.anomaly;
+    if (ST.layers.anomaly && anom?.active) {
+      TV.hubLines.push(TV.candleSeries.createPriceLine({ price: anom.trig10, color: "#EF4444", lineWidth: 1.4, lineStyle: lwc.LineStyle.Dotted, axisLabelVisible: true, title: `10日异动红线(${anom.gain10}%)` }));
+    }
   }
 
   function updateSidebarSub() {
@@ -519,14 +718,14 @@
     if (!sub) return;
     if (ST.result?.diag) {
       const c = ST.result.diag.counts;
-      sub.textContent = `${ST.name} · ${c.hubs}中枢/${c.signals}买卖点`;
+      sub.textContent = `${ST.name} · ${c.bars}K/${c.hubs}中枢`;
     } else {
-      sub.textContent = "TradingView · 笔/段/中枢/买卖点";
+      sub.textContent = "TradingView · 缠论×16指标";
     }
   }
 
   // -------------------------------------------------------------------------
-  // 3. Synchronized 2x DPR Chan Theory Canvas Overlay (60-120fps on top of TV)
+  // 3. 60-120fps Viewport-Clipped Chan & Indicator Canvas Overlay + Hit Targets
   // -------------------------------------------------------------------------
   function scheduleOverlayDraw() {
     if (ST.rafId) return;
@@ -541,8 +740,7 @@
     const mainMount = document.getElementById("tvMainMount");
     if (!canvas || !mainMount || !TV.mainChart || !TV.candleSeries) return;
 
-    const W = mainMount.clientWidth;
-    const H = mainMount.clientHeight;
+    const W = mainMount.clientWidth, H = mainMount.clientHeight;
     if (W < 80 || H < 80) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -554,20 +752,18 @@
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+    ST.hitTargets = [];
 
-    const R = ST.result;
-    const bars = ST.tvBars;
+    const R = ST.result, bars = ST.tvBars;
     if (!R || !bars.length) return;
 
     const ts = TV.mainChart.timeScale();
     const range = ts.getVisibleLogicalRange();
     if (!range) return;
 
-    const rightAxisW = 66;
-    const padLeft = 2;
+    const rightAxisW = 68, padLeft = 2;
     const plotW = Math.max(100, W - rightAxisW - padLeft);
-    const priceTop = 44;
-    const priceBot = H - 6;
+    const priceTop = 44, priceBot = H - 6;
 
     const start = Math.max(0, Math.floor(range.from) - 2);
     const end = Math.min(bars.length - 1, Math.ceil(range.to) + 2);
@@ -575,17 +771,17 @@
     const yOf = (p) => TV.candleSeries.priceToCoordinate(p);
 
     const isLight = ST.lightCanvas;
+    const L = ST.layers;
     const C = {
-      up: "#F23645",
-      dn: "#089981",
+      up: "#F23645", dn: "#089981",
       biUp: isLight ? "#D97706" : "#F59E0B",
       biDn: isLight ? "#0284C7" : "#38BDF8",
       segUp: isLight ? "#9333EA" : "#C084FC",
       segDn: isLight ? "#0D9488" : "#2DD4BF",
       hubUpFill: isLight ? "rgba(245, 158, 11, 0.13)" : "rgba(245, 158, 11, 0.14)",
-      hubUpStroke: isLight ? "rgba(217, 119, 6, 0.72)" : "rgba(251, 191, 36, 0.78)",
+      hubUpStroke: isLight ? "rgba(217, 119, 6, 0.72)" : "rgba(251, 191, 36, 0.80)",
       hubDnFill: isLight ? "rgba(14, 165, 233, 0.12)" : "rgba(56, 189, 248, 0.13)",
-      hubDnStroke: isLight ? "rgba(2, 132, 199, 0.72)" : "rgba(56, 189, 248, 0.78)",
+      hubDnStroke: isLight ? "rgba(2, 132, 199, 0.72)" : "rgba(56, 189, 248, 0.80)",
       drawBlue: "#2962FF"
     };
 
@@ -594,13 +790,82 @@
     ctx.rect(padLeft, 0, plotW, H);
     ctx.clip();
 
-    // Estimate candle slot width for merged boxes
     const xA = xOf(Math.max(0, start)), xB = xOf(Math.min(bars.length - 1, start + 1));
     const stepX = (xA != null && xB != null && xB > xA) ? (xB - xA) : 8;
     const candleW = Math.max(2, Math.min(18, stepX * 0.68));
 
-    // --- A. Optional Merged K-Line Inclusion Boxes (包含处理透视) ---
-    if (ST.layers.merged) {
+    // --- 1. Unclosed Gap Shaded Zones (未补跳空缺口) ---
+    if (L.ztGaps && R.ind?.gaps?.length) {
+      for (const g of R.ind.gaps) {
+        if (g.idx > end) continue;
+        const x1 = xOf(g.idx), y1 = yOf(g.top), y2 = yOf(g.bot);
+        if (x1 == null || y1 == null || y2 == null) continue;
+        const rx = Math.max(padLeft, x1 - candleW * 0.5);
+        const rh = Math.max(3, Math.abs(y2 - y1));
+        const ry = Math.min(y1, y2);
+        ctx.fillStyle = g.dir === 1 ? "rgba(242, 54, 69, 0.11)" : "rgba(16, 185, 129, 0.11)";
+        ctx.fillRect(rx, ry, plotW - rx, rh);
+        ctx.strokeStyle = g.dir === 1 ? "rgba(242, 54, 69, 0.45)" : "rgba(16, 185, 129, 0.45)";
+        ctx.lineWidth = 0.8;
+        ctx.setLineDash([3, 3]);
+        ctx.strokeRect(rx, ry, plotW - rx, rh);
+        ctx.setLineDash([]);
+        ctx.font = "800 9px Inter, sans-serif";
+        ctx.fillStyle = g.dir === 1 ? "#FB7185" : "#34D399";
+        ctx.textAlign = "left";
+        const lblX = (ry > H - 48) ? Math.max(padLeft + 46, rx + 4) : (rx + 4);
+        ctx.fillText(`${g.label} ${fmtPx(g.bot)}–${fmtPx(g.top)}`, lblX, ry + Math.min(10, rh - 1));
+      }
+    }
+
+    // --- 2. SuperTrend ATR Dynamic Line ---
+    if (L.supertrend && R.ind?.supertrend?.line) {
+      const stL = R.ind.supertrend.line, stD = R.ind.supertrend.dir;
+      ctx.lineWidth = 2.0;
+      for (let i = Math.max(1, start); i <= end; i++) {
+        if (stL[i] == null || stL[i - 1] == null || stD[i] !== stD[i - 1]) continue;
+        const x1 = xOf(i - 1), y1 = yOf(stL[i - 1]), x2 = xOf(i), y2 = yOf(stL[i]);
+        if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
+        ctx.strokeStyle = stD[i] === 1 ? "#F23645" : "#10B981";
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+    }
+
+    // --- 3. 60-Day Chip Distribution Histogram on Right Edge ---
+    if (L.chips && R.ind?.chips?.bins?.length) {
+      const ch = R.ind.chips, panelW = 86, x0 = plotW - panelW - 4;
+      const lc = bars[bars.length - 1].c;
+      ctx.save();
+      ctx.fillStyle = isLight ? "rgba(248,250,252,0.75)" : "rgba(24,28,39,0.72)";
+      ctx.strokeStyle = isLight ? "rgba(148,163,184,0.35)" : "rgba(148,163,184,0.18)";
+      roundRect(ctx, x0, priceTop + 26, panelW, H - priceTop - 44, 6);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = isLight ? "#1E40AF" : "#93C5FD";
+      ctx.font = "800 9px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`60日筹码 · 获利${ch.profitPct}%`, x0 + panelW / 2, priceTop + 38);
+      for (const bin of ch.bins) {
+        const y = yOf(bin.px);
+        if (y == null || y < priceTop + 44 || y > H - 24) continue;
+        const bw = Math.max(2, bin.norm * (panelW - 10));
+        ctx.fillStyle = bin.px <= lc ? "rgba(242,54,69,0.58)" : "rgba(56,189,248,0.46)";
+        ctx.fillRect(x0 + panelW - 4 - bw, y - 1.6, bw, 3.2);
+      }
+      const ay = yOf(ch.avgCost);
+      if (ay != null && ay >= priceTop + 44 && ay <= H - 24) {
+        ctx.strokeStyle = "#F59E0B"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x0 + 2, ay); ctx.lineTo(x0 + panelW - 2, ay); ctx.stroke();
+        ctx.fillStyle = "#F59E0B"; ctx.textAlign = "left";
+        ctx.fillText(`均本 ${fmtPx(ch.avgCost)}`, x0 + 4, ay - 3);
+      }
+      ctx.restore();
+    }
+
+    // --- 4. Merged K-Line Inclusion Boxes ---
+    if (L.merged) {
       ctx.strokeStyle = isLight ? "rgba(99, 102, 241, 0.45)" : "rgba(129, 140, 248, 0.48)";
       ctx.fillStyle = isLight ? "rgba(99, 102, 241, 0.08)" : "rgba(129, 140, 248, 0.10)";
       ctx.lineWidth = 1;
@@ -614,17 +879,66 @@
       }
     }
 
-    // --- B. ZhongShu Shaded Boxes (中枢 ZG/ZD + GG/DD) ---
-    if (ST.layers.hubs) {
+    // --- 5. Triple-Tier ZhongShu: 线段大中枢 / 笔中枢 / 强势盘整类中枢 ---
+    if (L.segHubs && R.segHubs?.length) {
+      for (const sh of R.segHubs) {
+        if (sh.endRaw < start - 2 || sh.startRaw > end + 2) continue;
+        const rx1 = xOf(sh.startRaw), rx2 = xOf(sh.endRaw), yZg = yOf(sh.zg), yZd = yOf(sh.zd);
+        if (rx1 == null || rx2 == null || yZg == null || yZd == null) continue;
+        const x1 = Math.max(padLeft, rx1), x2 = Math.min(padLeft + plotW, rx2);
+        const bh = Math.max(6, yZd - yZg);
+        ctx.save();
+        ctx.fillStyle = "rgba(168, 85, 247, 0.09)";
+        ctx.strokeStyle = "rgba(192, 132, 252, 0.78)";
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([7, 4]);
+        ctx.fillRect(x1, yZg, Math.max(10, x2 - x1), bh);
+        ctx.strokeRect(x1, yZg, Math.max(10, x2 - x1), bh);
+        ctx.setLineDash([]);
+        ctx.font = "900 10.5px Inter, sans-serif";
+        ctx.fillStyle = "#C084FC";
+        ctx.textAlign = "left";
+        ctx.fillText(`★ 线段大中枢#${sh.id} (${sh.segCount}段) [${fmtPx(sh.zd)}–${fmtPx(sh.zg)}]`, x1 + 6, Math.max(priceTop + 12, yZg - 4));
+        ctx.restore();
+      }
+    }
+
+    if (L.quasiHubs && R.quasiHubs?.length) {
+      for (const qh of R.quasiHubs) {
+        if (qh.endRaw < start - 2 || qh.startRaw > end + 2) continue;
+        const rx1 = xOf(qh.startRaw), rx2 = xOf(qh.endRaw), yZg = yOf(qh.zg), yZd = yOf(qh.zd);
+        if (rx1 == null || rx2 == null || yZg == null || yZd == null) continue;
+        const x1 = Math.max(padLeft, rx1), x2 = Math.min(padLeft + plotW, rx2);
+        const bh = Math.max(5, yZd - yZg);
+        ctx.save();
+        ctx.fillStyle = "rgba(45, 212, 191, 0.11)";
+        ctx.strokeStyle = "rgba(45, 212, 191, 0.72)";
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([4, 3]);
+        ctx.fillRect(x1, yZg, Math.max(8, x2 - x1), bh);
+        ctx.strokeRect(x1, yZg, Math.max(8, x2 - x1), bh);
+        ctx.setLineDash([]);
+        ctx.font = "800 9.6px Inter, sans-serif";
+        ctx.fillStyle = "#2DD4BF";
+        ctx.textAlign = "left";
+        ctx.fillText(`类中枢·平台(${qh.span}K · 振幅${qh.ampPct}%) [${fmtPx(qh.zd)}–${fmtPx(qh.zg)}]`, x1 + 4, yZg + 11);
+        ctx.restore();
+        ST.hitTargets.push({
+          x: x1, y: yZg, w: Math.min(180, Math.max(40, x2 - x1)), h: 16,
+          title: `盘整类中枢 #${qh.id}`, lesson: qh.lesson,
+          body: `由 ${qh.span} 根 K 线构成的强势横盘蓄势平台，箱体 [${fmtPx(qh.zd)} – ${fmtPx(qh.zg)}]，振幅 ${qh.ampPct}%。`,
+          defense: `下沿支撑 ${fmtPx(qh.zd)}`
+        });
+      }
+    }
+
+    if (L.hubs) {
       for (const hub of R.hubs) {
         if (hub.endRaw < start - 2 || hub.startRaw > end + 2) continue;
-        const rx1 = xOf(hub.startRaw), rx2 = xOf(hub.endRaw);
-        const yZg = yOf(hub.zg), yZd = yOf(hub.zd);
+        const rx1 = xOf(hub.startRaw), rx2 = xOf(hub.endRaw), yZg = yOf(hub.zg), yZd = yOf(hub.zd);
         if (rx1 == null || rx2 == null || yZg == null || yZd == null) continue;
-        const x1 = Math.max(padLeft, rx1);
-        const x2 = Math.min(padLeft + plotW, rx2);
-        const boxH = Math.max(4, yZd - yZg);
-        const isUp = hub.dir >= 0;
+        const x1 = Math.max(padLeft, rx1), x2 = Math.min(padLeft + plotW, rx2);
+        const boxH = Math.max(4, yZd - yZg), isUp = hub.dir >= 0;
 
         ctx.fillStyle = isUp ? C.hubUpFill : C.hubDnFill;
         ctx.fillRect(x1, yZg, Math.max(8, x2 - x1), boxH);
@@ -635,85 +949,175 @@
         ctx.font = "800 10px Inter, sans-serif";
         ctx.fillStyle = isUp ? C.hubUpStroke : C.hubDnStroke;
         ctx.textAlign = "left";
-        const hubLbl = `中枢${hub.id} · ${hub.strokeCount}笔${hub.upgraded ? "★升级" : ""} [${fmtPx(hub.zd)}–${fmtPx(hub.zg)}]`;
+        const tag = hub.upgraded ? "★升级" : (hub.expanded ? "◆扩展" : "");
+        const hubLbl = `中枢${hub.id} · ${hub.strokeCount}笔${tag} [${fmtPx(hub.zd)}–${fmtPx(hub.zg)}]`;
         ctx.fillText(hubLbl, x1 + 5, yZg + 12);
+        ST.hitTargets.push({
+          x: x1, y: yZg, w: Math.min(220, Math.max(60, x2 - x1)), h: 18,
+          title: `笔中枢 #${hub.id}（${hub.evolution}）`, lesson: hub.lesson,
+          body: `含 ${hub.strokeCount} 笔重叠，核心区间 ZD ${fmtPx(hub.zd)} – ZG ${fmtPx(hub.zg)}（振幅 ${hub.ampPct}%），最大波动 DD ${fmtPx(hub.dd)} – GG ${fmtPx(hub.gg)}。`,
+          defense: `ZG压力 ${fmtPx(hub.zg)} / ZD支撑 ${fmtPx(hub.zd)}`
+        });
       }
     }
 
-    // --- C. Top/Bottom Fractals (顶底分型) ---
-    if (ST.layers.fractals) {
+    // --- 6. Same-Level Decomposition Vertical Splits (同级别分解线 第38/39课) ---
+    if (L.sameLevel && R.sameLevelSplits?.length) {
+      ctx.save();
+      for (const sp of R.sameLevelSplits) {
+        if (sp.rawIdx < start || sp.rawIdx > end) continue;
+        const x = xOf(sp.rawIdx);
+        if (x == null) continue;
+        ctx.strokeStyle = "rgba(192, 132, 252, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, priceTop);
+        ctx.lineTo(x, priceBot);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = "800 9px Inter, sans-serif";
+        const tw = ctx.measureText(sp.label).width + 8;
+        const bx = Math.max(padLeft + 2, Math.min(plotW - tw - 2, x - tw / 2));
+        ctx.fillStyle = "rgba(88, 28, 135, 0.88)";
+        roundRect(ctx, bx, priceTop + 2, tw, 15, 4);
+        ctx.fill();
+        ctx.fillStyle = "#E9D5FF";
+        ctx.textAlign = "center";
+        ctx.fillText(sp.label, bx + tw / 2, priceTop + 12.5);
+      }
+      ctx.restore();
+    }
+
+    // --- 7. Horizontal Key Levels & Golden Ratio Fibonacci ---
+    if (L.keyLevels && R.keyLevels?.length) {
+      ctx.save();
+      for (const kl of R.keyLevels) {
+        const y = yOf(kl.price);
+        if (y == null || y < priceTop || y > priceBot) continue;
+        const col = kl.kind === "res" ? "rgba(242, 54, 69, 0.72)" : "rgba(16, 185, 129, 0.72)";
+        ctx.strokeStyle = col; ctx.lineWidth = 1.15; ctx.setLineDash([8, 5]);
+        ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(plotW, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = "800 9.4px 'JetBrains Mono', monospace";
+        ctx.fillStyle = col; ctx.textAlign = "left";
+        ctx.fillText(kl.label, padLeft + 8, y - 4);
+      }
+      ctx.restore();
+    }
+
+    if (L.fib && R.fibRetrace?.levels?.length) {
+      const fib = R.fibRetrace;
+      const fx1 = Math.max(padLeft, xOf(fib.startRaw) ?? padLeft);
+      ctx.save();
+      for (const lv of fib.levels) {
+        const y = yOf(lv.price);
+        if (y == null || y < priceTop || y > priceBot) continue;
+        ctx.strokeStyle = lv.col; ctx.lineWidth = 1.05; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(fx1, y); ctx.lineTo(plotW, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = "800 9.2px 'JetBrains Mono', monospace";
+        ctx.fillStyle = lv.col; ctx.textAlign = "right";
+        ctx.fillText(`${lv.label} ${fmtPx(lv.price)}`, plotW - 6, y - 3);
+      }
+      ctx.restore();
+    }
+
+    // --- 8. Parallel Trend Channel ---
+    if (L.channel && R.channel) {
+      const ch = R.channel;
+      const cStart = Math.max(start, ch.i1), cEnd = Math.min(bars.length - 1, ch.i2);
+      if (cEnd > cStart) {
+        const pLo1 = ch.baseLow + ch.slope * (cStart - ch.baseIdx);
+        const pLo2 = ch.baseLow + ch.slope * (cEnd - ch.baseIdx);
+        const x1 = xOf(cStart), x2 = xOf(cEnd);
+        const yL1 = yOf(pLo1), yL2 = yOf(pLo2);
+        const yU1 = yOf(pLo1 + ch.offset), yU2 = yOf(pLo2 + ch.offset);
+        const yM1 = yOf(pLo1 + ch.offset / 2), yM2 = yOf(pLo2 + ch.offset / 2);
+        if ([x1, x2, yL1, yL2, yU1, yU2, yM1, yM2].every((v) => v != null)) {
+          ctx.save();
+          ctx.fillStyle = ch.slope >= 0 ? "rgba(242, 54, 69, 0.06)" : "rgba(16, 185, 129, 0.06)";
+          ctx.beginPath();
+          ctx.moveTo(x1, yU1); ctx.lineTo(x2, yU2); ctx.lineTo(x2, yL2); ctx.lineTo(x1, yL1); ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = ch.slope >= 0 ? "rgba(248, 113, 113, 0.65)" : "rgba(52, 211, 153, 0.65)";
+          ctx.lineWidth = 1.25;
+          ctx.beginPath(); ctx.moveTo(x1, yU1); ctx.lineTo(x2, yU2); ctx.moveTo(x1, yL1); ctx.lineTo(x2, yL2); ctx.stroke();
+          ctx.setLineDash([4, 4]); ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x1, yM1); ctx.lineTo(x2, yM2); ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    // --- 9. 3-Tier Fractals + 停顿确认法 ---
+    if (L.fractals) {
       for (const fx of R.fractals) {
         if (fx.rawIdx < start || fx.rawIdx > end) continue;
+        if (L.strongFxOnly && !fx.strong && !fx.pauseConfirmed) continue;
         const x = xOf(fx.rawIdx), y = yOf(fx.price);
         if (x == null || y == null) continue;
-        ctx.fillStyle = fx.type === "top"
-          ? (fx.strong ? "#FF4D5A" : "rgba(242, 54, 69, 0.55)")
-          : (fx.strong ? "#10B981" : "rgba(16, 185, 129, 0.55)");
+        const isTop = fx.type === "top";
+        const sz = fx.strong ? 4.5 : (fx.strength === "normal" ? 3.4 : 2.5);
+        ctx.fillStyle = isTop
+          ? (fx.strong ? "#FF3B4B" : fx.strength === "normal" ? "rgba(242,54,69,0.70)" : "rgba(242,54,69,0.34)")
+          : (fx.strong ? "#10B981" : fx.strength === "normal" ? "rgba(16,185,129,0.70)" : "rgba(16,185,129,0.34)");
         ctx.beginPath();
-        if (fx.type === "top") {
-          ctx.moveTo(x, y - 5);
-          ctx.lineTo(x - 3.5, y - 10);
-          ctx.lineTo(x + 3.5, y - 10);
+        if (isTop) {
+          ctx.moveTo(x, y - 4); ctx.lineTo(x - sz, y - 4 - sz * 1.4); ctx.lineTo(x + sz, y - 4 - sz * 1.4);
         } else {
-          ctx.moveTo(x, y + 5);
-          ctx.lineTo(x - 3.5, y + 10);
-          ctx.lineTo(x + 3.5, y + 10);
+          ctx.moveTo(x, y + 4); ctx.lineTo(x - sz, y + 4 + sz * 1.4); ctx.lineTo(x + sz, y + 4 + sz * 1.4);
         }
-        ctx.closePath();
-        ctx.fill();
+        ctx.closePath(); ctx.fill();
+
+        // Pause confirmation ring (第82/83课停顿确认)
+        if (L.pauseConfirm && fx.pauseConfirmed && fx.strong) {
+          ctx.strokeStyle = isTop ? "#FBBF24" : "#34D399";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(x, isTop ? y - 9 : y + 9, 4.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
     }
 
-    // --- D. Chan Strokes / Bi (笔 + 未完成虚线笔) ---
-    if (ST.layers.strokes) {
+    // --- 10. Chan Strokes & Segments ---
+    if (L.strokes) {
       ctx.lineWidth = 1.9;
       for (const s of R.strokes) {
         if (s.endRaw < start - 1 || s.startRaw > end + 1) continue;
         const x1 = xOf(s.startRaw), y1 = yOf(s.startPrice), x2 = xOf(s.endRaw), y2 = yOf(s.endPrice);
         if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
         ctx.strokeStyle = s.dir === 1 ? C.biUp : C.biDn;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       }
       if (R.pendingStroke) {
         const ps = R.pendingStroke;
         const x1 = xOf(ps.startRaw), y1 = yOf(ps.startPrice), x2 = xOf(ps.endRaw), y2 = yOf(ps.endPrice);
         if (x1 != null && y1 != null && x2 != null && y2 != null) {
-          ctx.save();
-          ctx.setLineDash([5, 4]);
-          ctx.lineWidth = 1.6;
+          ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.6;
           ctx.strokeStyle = ps.dir === 1 ? C.biUp : C.biDn;
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.lineTo(x2, y2);
-          ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
           ctx.restore();
         }
       }
     }
 
-    // --- E. Chan Segments / XianDuan (线段) ---
-    if (ST.layers.segments) {
+    if (L.segments) {
       for (const seg of R.segments) {
         if (seg.endRaw < start - 1 || seg.startRaw > end + 1) continue;
         const x1 = xOf(seg.startRaw), y1 = yOf(seg.startPrice), x2 = xOf(seg.endRaw), y2 = yOf(seg.endPrice);
         if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
-        ctx.save();
-        ctx.lineWidth = 2.8;
+        ctx.save(); ctx.lineWidth = 2.8;
         ctx.strokeStyle = seg.dir === 1 ? C.segUp : C.segDn;
         if (!seg.confirmed) ctx.setLineDash([7, 4]);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         ctx.restore();
       }
     }
 
-    // --- F. Automatic Trendlines & Hub-to-Hub Trend Vectors (趋势通道与中枢趋势) ---
-    if (ST.layers.trends) {
+    // --- 11. Trendlines & Hub-to-Hub Direction Arrows ---
+    if (L.trends) {
       for (const tl of (R.trendLines || [])) {
         if (tl.i2 < start - 4 || tl.i1 > end + 4) continue;
         const slope = (tl.p2 - tl.p1) / Math.max(1, tl.i2 - tl.i1);
@@ -721,39 +1125,24 @@
         const extPrice = tl.p2 + slope * (extIdx - tl.i2);
         const x1 = xOf(tl.i1), y1 = yOf(tl.p1), x2 = xOf(extIdx), y2 = yOf(extPrice);
         const ax2 = xOf(tl.i2), ay2 = yOf(tl.p2);
-        if (x1 == null || y1 == null || x2 == null || y2 == null || ax2 == null || ay2 == null) continue;
-
+        if ([x1, y1, x2, y2, ax2, ay2].some((v) => v == null)) continue;
         const isRes = tl.kind.endsWith("res");
-        const col = isRes
-          ? (isLight ? "rgba(220, 38, 38, 0.72)" : "rgba(248, 113, 113, 0.78)")
-          : (isLight ? "rgba(5, 150, 105, 0.72)" : "rgba(52, 211, 153, 0.78)");
-
+        const col = isRes ? (isLight ? "rgba(220,38,38,0.72)" : "rgba(248,113,113,0.78)") : (isLight ? "rgba(5,150,105,0.72)" : "rgba(52,211,153,0.78)");
         ctx.save();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1.45;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = 1.45; ctx.setLineDash([6, 4]);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         ctx.setLineDash([]);
-
         const midX = (x1 + ax2) / 2, midY = (y1 + ay2) / 2;
-        if (midX >= padLeft + 44 && midX <= padLeft + plotW - 44 && midY >= priceTop + 14 && midY <= priceBot - 14) {
+        if (midX >= padLeft + 44 && midX <= plotW - 44 && midY >= priceTop + 14 && midY <= priceBot - 14) {
           const lbl = `${isRes ? "↘ " : "↗ "}${tl.label}`;
           ctx.font = "800 9.4px Inter, sans-serif";
           const tw = ctx.measureText(lbl).width + 10;
-          const lx = Math.max(padLeft + 4, Math.min(padLeft + plotW - tw - 4, midX - tw / 2));
+          const lx = Math.max(padLeft + 4, Math.min(plotW - tw - 4, midX - tw / 2));
           const ly = isRes ? Math.max(priceTop + 4, midY - 19) : Math.min(priceBot - 18, midY + 5);
           ctx.fillStyle = isLight ? "rgba(255,255,255,0.90)" : "rgba(19,23,34,0.88)";
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 1;
-          roundRect(ctx, lx, ly, tw, 15, 4);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = col;
-          ctx.textAlign = "center";
-          ctx.fillText(lbl, lx + tw / 2, ly + 10.8);
+          ctx.strokeStyle = col; ctx.lineWidth = 1;
+          roundRect(ctx, lx, ly, tw, 15, 4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = col; ctx.textAlign = "center"; ctx.fillText(lbl, lx + tw / 2, ly + 10.8);
         }
         ctx.restore();
       }
@@ -761,105 +1150,87 @@
       for (const ha of (R.hubArrows || [])) {
         if (ha.x2 < start - 2 || ha.x1 > end + 2) continue;
         const x1 = xOf(ha.x1), y1 = yOf(ha.y1), x2 = xOf(ha.x2), y2 = yOf(ha.y2);
-        if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
-        const isUp = ha.type === "up" || ha.type === "up_mild";
-        const isDn = ha.type === "down" || ha.type === "down_mild";
-        const col = isUp ? "#F23645" : isDn ? "#10B981" : "#F59E0B";
-
+        if ([x1, y1, x2, y2].some((v) => v == null)) continue;
+        const col = ha.type.startsWith("up") ? "#F23645" : ha.type.startsWith("down") ? "#10B981" : "#F59E0B";
         ctx.save();
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 2.0;
-        ctx.setLineDash([5, 4]);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
         ctx.setLineDash([]);
-
         const ang = Math.atan2(y2 - y1, x2 - x1);
         ctx.fillStyle = col;
         ctx.beginPath();
         ctx.moveTo(x2, y2);
         ctx.lineTo(x2 - 8 * Math.cos(ang - 0.45), y2 - 8 * Math.sin(ang - 0.45));
         ctx.lineTo(x2 - 8 * Math.cos(ang + 0.45), y2 - 8 * Math.sin(ang + 0.45));
-        ctx.closePath();
-        ctx.fill();
-
+        ctx.closePath(); ctx.fill();
         const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-        if (mx >= padLeft + 24 && mx <= padLeft + plotW - 24) {
-          ctx.font = "900 10px Inter, sans-serif";
+        if (mx >= padLeft + 24 && mx <= plotW - 24) {
+          ctx.font = "900 9.8px Inter, sans-serif";
           const pw = ctx.measureText(ha.label).width + 12, ph = 17;
-          const px = Math.max(padLeft + 4, Math.min(padLeft + plotW - pw - 4, mx - pw / 2));
+          const px = Math.max(padLeft + 4, Math.min(plotW - pw - 4, mx - pw / 2));
           const py = Math.max(priceTop + 4, Math.min(priceBot - ph - 4, my - ph / 2));
           ctx.fillStyle = isLight ? "rgba(255,255,255,0.94)" : "rgba(19,23,34,0.92)";
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 1.2;
-          roundRect(ctx, px, py, pw, ph, 5);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = col;
-          ctx.textAlign = "center";
-          ctx.fillText(ha.label, px + pw / 2, py + 12);
+          ctx.strokeStyle = col; ctx.lineWidth = 1.2;
+          roundRect(ctx, px, py, pw, ph, 5); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = col; ctx.textAlign = "center"; ctx.fillText(ha.label, px + pw / 2, py + 12);
         }
         ctx.restore();
       }
     }
 
-    // --- G. Anti-Overlap Buy/Sell Signals + Opportunity/Risk Callouts + Pivot Prices ---
+    // --- 12. Anti-Overlap Badges: Signals + Callouts + ZT/Vol Patterns + Pivot Prices ---
     const placedBoxes = [];
     const occupiedBars = new Set();
     const overlapsBox = (x1, y1, w, h) => placedBoxes.some((b) =>
       x1 < b.x + b.w + 3 && x1 + w + 3 > b.x && y1 < b.y + b.h + 2 && y1 + h + 2 > b.y
     );
     const placePill = (centerX, idealY, pw, ph, preferBelow) => {
-      const x = Math.max(padLeft + 2, Math.min(padLeft + plotW - pw - 2, centerX - pw / 2));
+      const x = Math.max(padLeft + 2, Math.min(plotW - pw - 2, centerX - pw / 2));
       let y = Math.max(priceTop + 2, Math.min(priceBot - ph - 2, idealY));
       const step = preferBelow ? (ph + 4) : -(ph + 4);
       for (let tries = 0; tries < 4; tries++) {
         if (!overlapsBox(x, y, pw, ph)) break;
-        const nextY = y + step;
-        if (nextY >= priceTop + 2 && nextY <= priceBot - ph - 2) y = nextY;
+        const ny = y + step;
+        if (ny >= priceTop + 2 && ny <= priceBot - ph - 2) y = ny;
         else break;
       }
       placedBoxes.push({ x, y, w: pw, h: ph });
       return { x, y, cx: x + pw / 2 };
     };
 
-    if (ST.layers.signals) {
-      const sigColor = (code) => ({
-        "1B": "#10B981", "2B": "#06B6D4", "L2B": "#0D9488", "3B": "#F59E0B",
-        "1S": "#EF4444", "2S": "#F43F5E", "3S": "#EA580C"
-      })[code] || "#2962FF";
-
+    const wideView = (end - start) > 320;
+    if (L.signals) {
+      const sigColor = (code) => ({ "1B": "#10B981", "2B": "#06B6D4", "L2B": "#0D9488", "3B": "#F59E0B", "1S": "#EF4444", "2S": "#F43F5E", "3S": "#EA580C" })[code] || "#2962FF";
       ctx.font = "900 10px Inter, sans-serif";
       ctx.textAlign = "center";
       for (const sig of R.signals) {
         if (sig.rawIdx < start || sig.rawIdx > end) continue;
+        if (wideView && sig.code !== "1B" && sig.code !== "1S" && sig.code !== "3B" && sig.code !== "3S") continue;
         const x = xOf(sig.rawIdx), y = yOf(sig.price);
         if (x == null || y == null) continue;
-        occupiedBars.add(sig.rawIdx);
-        const isBuy = sig.side === "buy";
-        const col = sigColor(sig.code);
+        const isBuy = sig.side === "buy", col = sigColor(sig.code);
         const pw = Math.max(32, ctx.measureText(sig.label).width + 12), ph = 18;
+        if (wideView && overlapsBox(x - pw / 2, isBuy ? (y + 12) : (y - ph - 12), pw + 10, ph + 6)) continue;
+        occupiedBars.add(sig.rawIdx);
         const pos = placePill(x, isBuy ? (y + 14) : (y - ph - 14), pw, ph, isBuy);
 
-        ctx.strokeStyle = col;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(x, isBuy ? y + 4 : y - 4);
-        ctx.lineTo(pos.cx, isBuy ? pos.y : pos.y + ph);
-        ctx.stroke();
+        ctx.strokeStyle = col; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(x, isBuy ? y + 4 : y - 4); ctx.lineTo(pos.cx, isBuy ? pos.y : pos.y + ph); ctx.stroke();
+        ctx.fillStyle = col; roundRect(ctx, pos.x, pos.y, pw, ph, 5); ctx.fill();
+        ctx.fillStyle = "#FFFFFF"; ctx.fillText(sig.label, pos.cx, pos.y + 12.5);
 
-        ctx.fillStyle = col;
-        roundRect(ctx, pos.x, pos.y, pw, ph, 5);
-        ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillText(sig.label, pos.cx, pos.y + 12.5);
+        ST.hitTargets.push({
+          x: pos.x, y: pos.y, w: pw, h: ph,
+          title: `${sig.label} · ${fmtPx(sig.price)}`,
+          lesson: sig.lesson || "缠论核心买卖点",
+          body: sig.detail,
+          defense: sig.defensePrice ? `防守止损位 ${fmtPx(sig.defensePrice)}` : ""
+        });
       }
     }
 
-    if (ST.layers.callouts && Array.isArray(R.callouts)) {
-      ctx.font = "800 9.8px Inter, sans-serif";
+    if (L.callouts && R.callouts?.length && !wideView) {
+      ctx.font = "800 9.6px Inter, sans-serif";
       ctx.textAlign = "center";
       for (const co of R.callouts) {
         if (co.rawIdx < start || co.rawIdx > end) continue;
@@ -869,44 +1240,84 @@
         const isOpp = co.kind === "opp";
         const isBelow = co.label.includes("ZD") || co.label.includes("支撑");
         const borderCol = isOpp ? "#10B981" : "#F97316";
-        const bgCol = isOpp
-          ? (isLight ? "rgba(16, 185, 129, 0.14)" : "rgba(6, 78, 59, 0.86)")
-          : (isLight ? "rgba(249, 115, 22, 0.14)" : "rgba(124, 45, 18, 0.86)");
+        const bgCol = isOpp ? (isLight ? "rgba(16,185,129,0.14)" : "rgba(6,78,59,0.88)") : (isLight ? "rgba(249,115,22,0.14)" : "rgba(124,45,18,0.88)");
         const txtCol = isOpp ? (isLight ? "#047857" : "#6EE7B7") : (isLight ? "#C2410C" : "#FDBA74");
         const text = `${isOpp ? "⚡ " : "⚠ "}${co.label}`;
         const pw = ctx.measureText(text).width + 11, ph = 17;
         const pos = placePill(x, isBelow ? (y + 14) : (y - ph - 14), pw, ph, isBelow);
 
         ctx.save();
-        ctx.strokeStyle = borderCol;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(x, isBelow ? y + 4 : y - 4);
-        ctx.lineTo(pos.cx, isBelow ? pos.y : pos.y + ph);
-        ctx.stroke();
-
-        ctx.fillStyle = bgCol;
-        roundRect(ctx, pos.x, pos.y, pw, ph, 5);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = txtCol;
-        ctx.fillText(text, pos.cx, pos.y + 11.8);
+        ctx.strokeStyle = borderCol; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(x, isBelow ? y + 4 : y - 4); ctx.lineTo(pos.cx, isBelow ? pos.y : pos.y + ph); ctx.stroke();
+        ctx.fillStyle = bgCol; roundRect(ctx, pos.x, pos.y, pw, ph, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = txtCol; ctx.fillText(text, pos.cx, pos.y + 11.8);
         ctx.restore();
+
+        ST.hitTargets.push({
+          x: pos.x, y: pos.y, w: pw, h: ph,
+          title: `${co.label} · ${fmtPx(co.price)}`,
+          lesson: co.lesson || "中枢攻防提示",
+          body: co.detail,
+          defense: co.defensePrice ? `关键防守位 ${fmtPx(co.defensePrice)}` : ""
+        });
       }
     }
 
-    if (ST.layers.trends && ST.layers.strokes) {
-      const minPctShow = ST.tf.startsWith("m") ? 0.9 : 2.2;
+    // ZT / ZB / FB Short-Term Gene Badges (板 / 炸 / 反)
+    if (L.ztGaps && R.ind?.ztMarks?.length) {
+      ctx.font = "900 9px Inter, sans-serif";
+      ctx.textAlign = "center";
+      for (const zm of R.ind.ztMarks) {
+        if (zm.idx < start || zm.idx > end) continue;
+        const x = xOf(zm.idx), y = yOf(zm.price);
+        if (x == null || y == null) continue;
+        const isBot = zm.kind === "fb";
+        const pw = 16, ph = 14;
+        const idealY = isBot ? (y + 5) : (y - ph - 5);
+        const bx = x - pw / 2;
+        if (overlapsBox(bx, idealY, pw, ph)) continue;
+        placedBoxes.push({ x: bx, y: idealY, w: pw, h: ph });
+        ctx.fillStyle = zm.kind === "zt" ? "#E11D48" : (zm.kind === "zb" ? "#F59E0B" : "#0EA5E9");
+        roundRect(ctx, bx, idealY, pw, ph, 3.5); ctx.fill();
+        ctx.fillStyle = "#FFF"; ctx.fillText(zm.label, x, idealY + 10.5);
+        ST.hitTargets.push({ x: bx, y: idealY, w: pw, h: ph, title: `短线基因 · ${zm.label}`, lesson: "A股涨停基因", body: zm.detail, defense: "" });
+      }
+    }
+
+    // Short-Term Volume-Price Micro Badges (倍量 / 地量 / 避雷针)
+    if (L.volPatterns && R.ind?.volMarks?.length && (end - start) <= 180) {
+      ctx.font = "800 8.5px Inter, sans-serif";
+      ctx.textAlign = "center";
+      for (const vm of R.ind.volMarks) {
+        if (vm.idx < start || vm.idx > end) continue;
+        const x = xOf(vm.idx), y = yOf(vm.price);
+        if (x == null || y == null) continue;
+        const pw = ctx.measureText(vm.label).width + 6, ph = 13;
+        const idealY = vm.isTop ? (y - ph - 7) : (y + 7);
+        const bx = x - pw / 2;
+        if (overlapsBox(bx, idealY, pw, ph)) continue;
+        placedBoxes.push({ x: bx, y: idealY, w: pw, h: ph });
+        const col = vm.kind === "needle" ? "#F97316" : (vm.kind === "beiliang" ? "#F23645" : "#2DD4BF");
+        ctx.fillStyle = isLight ? "rgba(255,255,255,0.88)" : "rgba(19,23,34,0.85)";
+        ctx.strokeStyle = col; ctx.lineWidth = 0.85;
+        roundRect(ctx, bx, idealY, pw, ph, 3); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = col; ctx.fillText(vm.label, x, idealY + 9.6);
+        ST.hitTargets.push({ x: bx, y: idealY, w: pw, h: ph, title: `游资量价 · ${vm.label}`, lesson: "量价共振", body: vm.detail, defense: "" });
+      }
+    }
+
+    // Stroke Pivot Prices & Major Swing %
+    if (L.trends && L.strokes) {
+      const minPctShow = ST.tf.startsWith("m") ? 0.9 : 2.5;
       const strokeAll = [...R.strokes, ...(R.pendingStroke ? [R.pendingStroke] : [])];
       const drawnPivotIdx = new Set();
-
       ctx.save();
       for (const s of strokeAll) {
         if (s.endRaw < start - 1 || s.startRaw > end + 1) continue;
         const sx1 = xOf(s.startRaw), sy1 = yOf(s.startPrice), sx2 = xOf(s.endRaw), sy2 = yOf(s.endPrice);
         if (sx1 != null && sy1 != null && sx2 != null && sy2 != null && Math.abs(s.pct || 0) >= minPctShow) {
           const midX = (sx1 + sx2) / 2, midY = (sy1 + sy2) / 2;
-          if (Math.hypot(sx2 - sx1, sy2 - sy1) >= 46 && midX >= padLeft + 24 && midX <= padLeft + plotW - 24) {
+          if (Math.hypot(sx2 - sx1, sy2 - sy1) >= 48 && midX >= padLeft + 24 && midX <= plotW - 24) {
             const pTxt = `${s.pct >= 0 ? "+" : ""}${s.pct.toFixed(1)}%`;
             ctx.font = "800 9.2px 'JetBrains Mono', monospace";
             const tw = ctx.measureText(pTxt).width + 8, th = 14;
@@ -914,139 +1325,153 @@
             if (!overlapsBox(bx, by, tw, th)) {
               placedBoxes.push({ x: bx, y: by, w: tw, h: th });
               ctx.fillStyle = isLight ? "rgba(255,255,255,0.88)" : "rgba(19,23,34,0.82)";
-              ctx.strokeStyle = s.dir === 1 ? "rgba(245, 158, 11, 0.5)" : "rgba(56, 189, 248, 0.5)";
-              ctx.lineWidth = 0.9;
-              roundRect(ctx, bx, by, tw, th, 3.5);
-              ctx.fill();
-              ctx.stroke();
+              ctx.strokeStyle = s.dir === 1 ? "rgba(245,158,11,0.5)" : "rgba(56,189,248,0.5)";
+              ctx.lineWidth = 0.9; roundRect(ctx, bx, by, tw, th, 3.5); ctx.fill(); ctx.stroke();
               ctx.fillStyle = s.dir === 1 ? (isLight ? "#B45309" : "#FCD34D") : (isLight ? "#0369A1" : "#7DD3FC");
-              ctx.textAlign = "center";
-              ctx.fillText(pTxt, midX, by + 10.2);
+              ctx.textAlign = "center"; ctx.fillText(pTxt, midX, by + 10.2);
             }
           }
         }
-
-        const ends = [
-          { idx: s.startRaw, price: s.startPrice, isTop: s.dir === -1 },
-          { idx: s.endRaw,   price: s.endPrice,   isTop: s.dir === 1 }
-        ];
-        for (const pt of ends) {
+        for (const pt of [{ idx: s.startRaw, price: s.startPrice, isTop: s.dir === -1 }, { idx: s.endRaw, price: s.endPrice, isTop: s.dir === 1 }]) {
           if (pt.idx < start || pt.idx > end || drawnPivotIdx.has(pt.idx)) continue;
           const px = xOf(pt.idx), py = yOf(pt.price);
           if (px == null || py == null) continue;
           drawnPivotIdx.add(pt.idx);
           const pLbl = fmtPx(pt.price);
-          ctx.font = "700 9.4px 'JetBrains Mono', monospace";
+          ctx.font = "700 9.2px 'JetBrains Mono', monospace";
           const tw = ctx.measureText(pLbl).width + 6, th = 13;
-          const offset = occupiedBars.has(pt.idx) ? 2 : 12;
-          const bx = Math.max(padLeft + 2, Math.min(padLeft + plotW - tw - 2, px - tw / 2));
-          const by = pt.isTop ? Math.max(priceTop + 2, py - offset - th) : Math.min(priceBot - th - 2, py + offset);
+          const off = occupiedBars.has(pt.idx) ? 2 : 12;
+          const bx = Math.max(padLeft + 2, Math.min(plotW - tw - 2, px - tw / 2));
+          const by = pt.isTop ? Math.max(priceTop + 2, py - off - th) : Math.min(priceBot - th - 2, py + off);
           if (!overlapsBox(bx, by, tw, th)) {
             placedBoxes.push({ x: bx, y: by, w: tw, h: th });
-            ctx.fillStyle = isLight ? "rgba(15, 23, 42, 0.72)" : "rgba(226, 232, 240, 0.85)";
-            ctx.textAlign = "center";
-            ctx.fillText(pLbl, bx + tw / 2, by + 10);
+            ctx.fillStyle = isLight ? "rgba(15,23,42,0.72)" : "rgba(226,232,240,0.85)";
+            ctx.textAlign = "center"; ctx.fillText(pLbl, bx + tw / 2, by + 10);
           }
         }
       }
       ctx.restore();
     }
 
-    // --- H. User Manual Drawings (Trendlines, HLines, Boxes, Measure Ruler) ---
+    // --- 13. 走势必完美 · 当下完全分类 3条右侧未来虚线路径预演 ---
+    if (L.futurePaths && R.futurePaths?.length) {
+      const lastIdx = bars.length - 1;
+      const x0 = xOf(lastIdx), y0 = yOf(bars[lastIdx].c);
+      const safeRight = plotW - 58; // keep clean margin left of ZG/ZD price-axis title pills
+      if (x0 != null && y0 != null && x0 < safeRight - 36) {
+        const span = Math.max(36, Math.min(96, safeRight - x0));
+        const x1 = x0 + span * 0.45;
+        const x2 = x0 + span;
+        ctx.save();
+        for (const fp of R.futurePaths) {
+          const y1 = Math.max(priceTop + 16, Math.min(priceBot - 16, yOf(fp.target1) ?? y0));
+          const y2 = Math.max(priceTop + 16, Math.min(priceBot - 16, yOf(fp.target2) ?? y0));
+          ctx.strokeStyle = fp.col; ctx.lineWidth = 1.5; ctx.setLineDash([4, 3]);
+          ctx.beginPath(); ctx.moveTo(x0 + 3, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = fp.col;
+          ctx.beginPath(); ctx.arc(x2, y2, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.font = "800 9px Inter, sans-serif";
+          const tw = ctx.measureText(fp.short).width + 10, th = 14;
+          const px = Math.max(padLeft + 4, Math.min(safeRight - tw, x2 - tw + 4));
+          const py = Math.max(priceTop + 4, Math.min(priceBot - th - 4, y2 + (fp.id === "A" ? -18 : fp.id === "C" ? 5 : -7)));
+          ctx.fillStyle = isLight ? "rgba(255,255,255,0.92)" : "rgba(19,23,34,0.90)";
+          ctx.strokeStyle = fp.col; ctx.lineWidth = 0.9;
+          roundRect(ctx, px, py, tw, th, 4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = fp.col; ctx.textAlign = "center";
+          ctx.fillText(fp.short, px + tw / 2, py + 10.2);
+        }
+        ctx.restore();
+      }
+    }
+
+    // --- 14. User Manual Drawings ---
     const allDrawings = [...getDrawings(), ...(ST.draft ? [ST.draft] : [])];
     for (const dr of allDrawings) {
       ctx.save();
       if (dr.type === "hline") {
         const y = yOf(dr.p1);
         if (y != null) {
-          ctx.strokeStyle = "#F59E0B";
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([6, 4]);
-          ctx.beginPath();
-          ctx.moveTo(padLeft, y);
-          ctx.lineTo(padLeft + plotW, y);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = "#F59E0B";
-          ctx.font = "800 10px 'JetBrains Mono', monospace";
-          ctx.textAlign = "left";
-          ctx.fillText(`水平线 ${fmtPx(dr.p1)}`, padLeft + 8, y - 4);
+          ctx.strokeStyle = "#F59E0B"; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+          ctx.beginPath(); ctx.moveTo(padLeft, y); ctx.lineTo(plotW, y); ctx.stroke();
+          ctx.setLineDash([]); ctx.fillStyle = "#F59E0B"; ctx.font = "800 10px 'JetBrains Mono', monospace";
+          ctx.textAlign = "left"; ctx.fillText(`水平线 ${fmtPx(dr.p1)}`, padLeft + 8, y - 4);
         }
       } else {
         const x1 = xOf(dr.i1), y1 = yOf(dr.p1), x2 = xOf(dr.i2), y2 = yOf(dr.p2);
-        if (x1 != null && y1 != null && x2 != null && y2 != null) {
+        if ([x1, y1, x2, y2].every((v) => v != null)) {
           if (dr.type === "trendline") {
-            ctx.strokeStyle = C.drawBlue;
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(x1, y1);
-            ctx.lineTo(x2, y2);
-            ctx.stroke();
+            ctx.strokeStyle = C.drawBlue; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
             ctx.fillStyle = "#FFFFFF";
-            for (const [px, py] of [[x1, y1], [x2, y2]]) {
-              ctx.beginPath();
-              ctx.arc(px, py, 3.5, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-            }
+            for (const [px, py] of [[x1, y1], [x2, y2]]) { ctx.beginPath(); ctx.arc(px, py, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
           } else if (dr.type === "box") {
-            ctx.fillStyle = "rgba(41, 98, 255, 0.16)";
-            ctx.strokeStyle = "#2962FF";
-            ctx.lineWidth = 1.5;
+            ctx.fillStyle = "rgba(41,98,255,0.16)"; ctx.strokeStyle = "#2962FF"; ctx.lineWidth = 1.5;
             ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
             ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
           } else if (dr.type === "measure") {
             const rx = Math.min(x1, x2), ry = Math.min(y1, y2), rw = Math.abs(x2 - x1), rh = Math.abs(y2 - y1);
-            const diff = dr.p2 - dr.p1, pct = (diff / Math.max(0.0001, dr.p1)) * 100;
-            const bCnt = Math.abs(dr.i2 - dr.i1), up = diff >= 0;
-            ctx.fillStyle = up ? "rgba(242, 54, 69, 0.18)" : "rgba(8, 153, 129, 0.18)";
-            ctx.strokeStyle = up ? C.up : C.dn;
-            ctx.lineWidth = 1.4;
-            ctx.fillRect(rx, ry, rw, rh);
-            ctx.strokeRect(rx, ry, rw, rh);
-            const lbl = `${up ? "+" : ""}${pct.toFixed(2)}% (${up ? "+" : ""}${diff.toFixed(2)}) · ${bCnt}根K线`;
+            const diff = dr.p2 - dr.p1, pct = (diff / Math.max(0.0001, dr.p1)) * 100, bCnt = Math.abs(dr.i2 - dr.i1), up = diff >= 0;
+            ctx.fillStyle = up ? "rgba(242,54,69,0.18)" : "rgba(8,153,129,0.18)";
+            ctx.strokeStyle = up ? C.up : C.dn; ctx.lineWidth = 1.4;
+            ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh);
+            const lbl = `${up ? "+" : ""}${pct.toFixed(2)}% (${up ? "+" : ""}${diff.toFixed(2)}) · ${bCnt}K`;
             ctx.font = "800 10.5px 'JetBrains Mono', monospace";
             const tw = ctx.measureText(lbl).width + 14;
-            const tx = Math.max(padLeft + 4, Math.min(padLeft + plotW - tw - 4, (x1 + x2) / 2 - tw / 2));
+            const tx = Math.max(padLeft + 4, Math.min(plotW - tw - 4, (x1 + x2) / 2 - tw / 2));
             const ty = Math.max(priceTop + 4, ry - 24);
-            ctx.fillStyle = up ? C.up : C.dn;
-            roundRect(ctx, tx, ty, tw, 20, 5);
-            ctx.fill();
-            ctx.fillStyle = "#FFFFFF";
-            ctx.textAlign = "center";
-            ctx.fillText(lbl, tx + tw / 2, ty + 13.5);
+            ctx.fillStyle = up ? C.up : C.dn; roundRect(ctx, tx, ty, tw, 20, 5); ctx.fill();
+            ctx.fillStyle = "#FFF"; ctx.textAlign = "center"; ctx.fillText(lbl, tx + tw / 2, ty + 13.5);
           }
         }
       }
       ctx.restore();
     }
 
-    // --- I. Floating Top-Right Overall Trend Banner (HUD Row 2 Right) ---
+    // --- 15. Floating Top-Right Overall Trend Banner (HUD Row 2 Right) ---
     if (R.diag?.regime && plotW > 520) {
       const tone = R.diag.regimeTone;
-      const icon = tone === "bull" ? "📈 " : tone === "bear" ? "📉 " : "↔ ";
-      const bTxt = `${icon}${R.diag.regime}`;
+      const bTxt = `${tone === "bull" ? "📈 " : tone === "bear" ? "📉 " : "↔ "}${R.diag.regime}`;
       ctx.save();
       ctx.font = "800 10.5px Inter, sans-serif";
       const bw = ctx.measureText(bTxt).width + 16, bh = 20;
       const bx = padLeft + plotW - bw - 6, by = 24;
-      ctx.fillStyle = tone === "bull"
-        ? (isLight ? "rgba(242, 54, 69, 0.12)" : "rgba(242, 54, 69, 0.18)")
-        : tone === "bear"
-        ? (isLight ? "rgba(8, 153, 129, 0.12)" : "rgba(8, 153, 129, 0.18)")
-        : (isLight ? "rgba(245, 158, 11, 0.14)" : "rgba(245, 158, 11, 0.18)");
-      ctx.strokeStyle = tone === "bull" ? "rgba(242, 54, 69, 0.55)" : tone === "bear" ? "rgba(16, 185, 129, 0.55)" : "rgba(245, 158, 11, 0.55)";
-      ctx.lineWidth = 1.1;
-      roundRect(ctx, bx, by, bw, bh, 5);
-      ctx.fill();
-      ctx.stroke();
+      ctx.fillStyle = tone === "bull" ? "rgba(242,54,69,0.18)" : tone === "bear" ? "rgba(8,153,129,0.18)" : "rgba(245,158,11,0.18)";
+      ctx.strokeStyle = tone === "bull" ? "rgba(242,54,69,0.55)" : tone === "bear" ? "rgba(16,185,129,0.55)" : "rgba(245,158,11,0.55)";
+      ctx.lineWidth = 1.1; roundRect(ctx, bx, by, bw, bh, 5); ctx.fill(); ctx.stroke();
       ctx.fillStyle = tone === "bull" ? (isLight ? "#DC2626" : "#FF6B78") : tone === "bear" ? (isLight ? "#047857" : "#34D399") : (isLight ? "#B45309" : "#FBBF24");
-      ctx.textAlign = "center";
-      ctx.fillText(bTxt, bx + bw / 2, by + 13.6);
+      ctx.textAlign = "center"; ctx.fillText(bTxt, bx + bw / 2, by + 13.6);
       ctx.restore();
     }
 
     ctx.restore();
+  }
+
+  // Interactive Hover Trace Card on Chart Annotations
+  function checkHoverTargets(mx, my) {
+    const card = document.getElementById("tvChanHoverCard");
+    const mainWrap = document.getElementById("tvMainPaneWrap");
+    if (!card || !mainWrap) return;
+    const hit = ST.hitTargets.find((t) => mx >= t.x - 4 && mx <= t.x + t.w + 4 && my >= t.y - 4 && my <= t.y + t.h + 4);
+    if (!hit) { card.classList.remove("show"); return; }
+    card.innerHTML = `
+      <div class="tv-hc-head">
+        <span>${esc(hit.title)}</span>
+        <span class="tv-hc-lesson">${esc(hit.lesson)}</span>
+      </div>
+      <div>${esc(hit.body)}</div>
+      ${hit.defense ? `<div style="color:#FBBF24;font-family:var(--font-mono);font-weight:800;">🛡 ${esc(hit.defense)}</div>` : ""}
+    `;
+    const mw = mainWrap.clientWidth, mh = mainWrap.clientHeight;
+    const left = Math.min(mw - 292, Math.max(8, mx + 14));
+    const top = Math.min(mh - 120, Math.max(46, my + 12));
+    card.style.left = `${left}px`;
+    card.style.top = `${top}px`;
+    card.classList.add("show");
+  }
+
+  function hideHoverCard() {
+    document.getElementById("tvChanHoverCard")?.classList.remove("show");
   }
 
   function bindOverlayDrawingEvents() {
@@ -1056,39 +1481,27 @@
 
     const getCoords = (e) => {
       const rect = ov.getBoundingClientRect();
-      const x = e.clientX - rect.left, y = e.clientY - rect.top;
-      const idxRaw = TV.mainChart?.timeScale()?.coordinateToLogical(x);
-      const price = TV.candleSeries?.coordinateToPrice(y);
-      const idx = Number.isFinite(idxRaw) ? Math.max(0, Math.min(ST.tvBars.length - 1, Math.round(idxRaw))) : 0;
-      return { idx, price };
+      const idxRaw = TV.mainChart?.timeScale()?.coordinateToLogical(e.clientX - rect.left);
+      const price = TV.candleSeries?.coordinateToPrice(e.clientY - rect.top);
+      return { idx: Number.isFinite(idxRaw) ? Math.max(0, Math.min(ST.tvBars.length - 1, Math.round(idxRaw))) : 0, price };
     };
 
     ov.addEventListener("pointerdown", (e) => {
       if (ST.tool === "pan") return;
       const { idx, price } = getCoords(e);
       if (!Number.isFinite(price)) return;
-
       if (ST.tool === "hline") {
         getDrawings().push({ type: "hline", p1: price });
-        ST.tool = "pan";
-        syncHeaderUI();
-        scheduleOverlayDraw();
-        showToast(`已添加水平线 ${fmtPx(price)}`);
-        return;
+        ST.tool = "pan"; syncHeaderUI(); scheduleOverlayDraw();
+        showToast(`已添加水平线 ${fmtPx(price)}`); return;
       }
-
       if (!ST.draft) {
         ST.draft = { type: ST.tool, i1: idx, p1: price, i2: idx, p2: price };
-        showToast("移动鼠标并再次点击确定终点", 2500);
-        scheduleOverlayDraw();
+        showToast("移动鼠标并再次点击确定终点", 2500); scheduleOverlayDraw();
       } else {
-        ST.draft.i2 = idx;
-        ST.draft.p2 = price;
-        getDrawings().push(ST.draft);
-        ST.draft = null;
-        ST.tool = "pan";
-        syncHeaderUI();
-        scheduleOverlayDraw();
+        ST.draft.i2 = idx; ST.draft.p2 = price;
+        getDrawings().push(ST.draft); ST.draft = null; ST.tool = "pan";
+        syncHeaderUI(); scheduleOverlayDraw();
       }
     });
 
@@ -1096,9 +1509,7 @@
       if (!ST.draft) return;
       const { idx, price } = getCoords(e);
       if (!Number.isFinite(price)) return;
-      ST.draft.i2 = idx;
-      ST.draft.p2 = price;
-      scheduleOverlayDraw();
+      ST.draft.i2 = idx; ST.draft.p2 = price; scheduleOverlayDraw();
     });
   }
 
@@ -1107,19 +1518,18 @@
     const R = ST.result;
     if (!hud || !R || !R.bars.length) return;
     const i = Math.max(0, Math.min(R.bars.length - 1, idx));
-    const b = R.bars[i];
-    const prev = i > 0 ? R.bars[i - 1].c : b.o;
+    const b = R.bars[i], prev = i > 0 ? R.bars[i - 1].c : b.o;
     const pct = prev > 0 ? ((b.c / prev - 1) * 100) : 0;
     const cls = pct >= 0 ? "tv-hud-up" : "tv-hud-dn";
     const tfLbl = TF_LIST.find((x) => x.id === ST.tf)?.label || ST.tf;
-    const ma5 = R.ind.ma5[i], ma10 = R.ind.ma10[i], ma20 = R.ind.ma20[i];
     const cnt = R.diag.counts;
+    const ind = R.ind;
 
     hud.innerHTML = `
       <div class="tv-hud-row">
         <span class="tv-hud-sym">${esc(ST.name)}</span>
-        <span style="color:var(--tv-ink-3);">${ST.code} · ${tfLbl}</span>
-        <span class="tv-hud-tag">TV引擎 · ${ST.biMode === "new" ? "新笔" : ST.biMode === "old" ? "老笔" : "灵敏笔"}</span>
+        <span style="color:var(--tv-ink-3);">${ST.code} · ${tfLbl} · ${cnt.bars}K</span>
+        <span class="tv-hud-tag">TV引擎 · ${ST.biMode === "new" ? "标准新笔" : ST.biMode === "old" ? "严格老笔" : "灵敏笔"}</span>
         <span>开 <b class="${cls}">${fmtPx(b.o)}</b></span>
         <span>高 <b class="${cls}">${fmtPx(b.h)}</b></span>
         <span>低 <b class="${cls}">${fmtPx(b.l)}</b></span>
@@ -1127,36 +1537,218 @@
         <span class="${cls}">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span>
         <span style="color:var(--tv-ink-3);">${fmtTimeAxis(b.t, ST.tf)}</span>
       </div>
-      <div class="tv-hud-row" style="font-size:10.5px;">
-        <span style="color:#F59E0B;">MA5 ${ma5 != null ? fmtPx(ma5) : "--"}</span>
-        <span style="color:#38BDF8;">MA10 ${ma10 != null ? fmtPx(ma10) : "--"}</span>
-        <span style="color:#A855F7;">MA20 ${ma20 != null ? fmtPx(ma20) : "--"}</span>
+      <div class="tv-hud-row" style="font-size:10.3px;">
+        <span style="color:#F59E0B;">MA5 ${ind.ma5?.[i] != null ? fmtPx(ind.ma5[i]) : "--"}</span>
+        <span style="color:#38BDF8;">MA10 ${ind.ma10?.[i] != null ? fmtPx(ind.ma10[i]) : "--"}</span>
+        <span style="color:#A855F7;">MA20 ${ind.ma20?.[i] != null ? fmtPx(ind.ma20[i]) : "--"}</span>
         <span style="color:var(--tv-ink-3);">|</span>
         <span style="color:#F59E0B;">笔 ${cnt.strokes}</span>
-        <span style="color:#C084FC;">线段 ${cnt.segments}</span>
-        <span style="color:#38BDF8;">中枢 ${cnt.hubs}</span>
+        <span style="color:#C084FC;">段 ${cnt.segments}</span>
+        <span style="color:#38BDF8;">笔中枢 ${cnt.hubs}${cnt.segHubs ? `/大${cnt.segHubs}` : ""}${cnt.quasiHubs ? `/类${cnt.quasiHubs}` : ""}</span>
         <span style="color:#10B981;">买卖点 ${cnt.signals}</span>
-        <span style="color:#F97316;">风险/机会 ${cnt.callouts || 0}</span>
+        <span style="color:#F97316;">风险/机会 ${cnt.callouts}</span>
       </div>
     `;
   }
 
-  function updateMacdHud(idx) {
-    const el = document.getElementById("tvMacdHud");
+  function updateSubPaneHud(idx) {
+    const el = document.getElementById("tvSubPaneHud");
     const ind = ST.result?.ind;
-    if (!el || !ind || !ind.dif.length) return;
-    const i = Math.max(0, Math.min(ind.dif.length - 1, idx));
-    const h = ind.hist[i] || 0;
-    el.innerHTML = `
-      <span style="color:var(--tv-ink-3);">MACD(12,26,9)</span>
-      <span style="color:#F59E0B;">DIF ${(ind.dif[i] || 0).toFixed(3)}</span>
-      <span style="color:#38BDF8;">DEA ${(ind.dea[i] || 0).toFixed(3)}</span>
-      <span style="color:${h >= 0 ? "#F23645" : "#089981"};">柱 ${h.toFixed(3)}</span>
-    `;
+    if (!el || !ind || !ST.tvBars.length) return;
+    const i = Math.max(0, Math.min(ST.tvBars.length - 1, idx));
+    const sp = ST.subPane;
+    if (sp === "macd") {
+      const h = ind.hist?.[i] || 0;
+      el.innerHTML = `<span style="color:#F59E0B;">DIF ${(ind.dif?.[i] || 0).toFixed(3)}</span><span style="color:#38BDF8;">DEA ${(ind.dea?.[i] || 0).toFixed(3)}</span><span style="color:${h >= 0 ? "#F23645" : "#089981"};">柱 ${h.toFixed(3)}</span>`;
+    } else if (sp === "vol") {
+      const v = ST.tvBars[i]?.v || 0, m5 = ind.mv5?.[i] || 0, vr = m5 > 0 ? (v / m5).toFixed(2) : "--";
+      el.innerHTML = `<span style="color:var(--tv-ink-1);">VOL ${Math.round(v)}</span><span style="color:#F59E0B;">MV5 ${Math.round(m5)}</span><span style="color:#38BDF8;">量比 ${vr}x</span>`;
+    } else if (sp === "obv") {
+      el.innerHTML = `<span style="color:#38BDF8;">OBV ${Math.round(ind.obv?.[i] || 0)}</span><span style="color:#F59E0B;">MA10 ${Math.round(ind.maObv?.[i] || 0)}</span>`;
+    } else if (sp === "kdj") {
+      el.innerHTML = `<span style="color:#F59E0B;">K ${(ind.kdj?.k?.[i] || 0).toFixed(1)}</span><span style="color:#38BDF8;">D ${(ind.kdj?.d?.[i] || 0).toFixed(1)}</span><span style="color:#E879F9;">J ${(ind.kdj?.j?.[i] || 0).toFixed(1)}</span>`;
+    } else if (sp === "rsi") {
+      el.innerHTML = `<span style="color:#F59E0B;">RSI6 ${ind.rsi?.r6?.[i] ?? "--"}</span><span style="color:#38BDF8;">RSI12 ${ind.rsi?.r12?.[i] ?? "--"}</span><span style="color:#A855F7;">RSI24 ${ind.rsi?.r24?.[i] ?? "--"}</span>`;
+    } else if (sp === "bias") {
+      const b5 = ind.bias?.b5?.[i];
+      el.innerHTML = `<span style="color:${b5 >= 8 ? "#F23645" : b5 <= -6 ? "#10B981" : "#F59E0B"};">BIAS5 ${b5 != null ? (b5 >= 0 ? "+" : "") + b5 + "%" : "--"}</span><span style="color:#F59E0B;">BIAS10 ${ind.bias?.b10?.[i] ?? "--"}%</span><span style="color:#38BDF8;">BIAS20 ${ind.bias?.b20?.[i] ?? "--"}%</span>`;
+    }
   }
 
   // -------------------------------------------------------------------------
-  // 4. Right Diagnostics & Quick Stock Switcher Rendering
+  // 4. Dropdown Popover Panels (📐 缠论与趋势 & 📊 指标库 16)
+  // -------------------------------------------------------------------------
+  function renderPopoverContent(kind) {
+    const pop = document.getElementById("tvMenuPop");
+    if (!pop) return;
+    const L = ST.layers;
+    const infoEntry = ST.activeInfoId ? findEncyclopediaEntry(ST.activeInfoId) : null;
+    const infoHtml = infoEntry ? `
+      <div class="tv-info-card">
+        <div class="tv-info-card-h">
+          <span>📖 ${esc(infoEntry.name)} ${infoEntry.lesson ? `(${infoEntry.lesson})` : infoEntry.param ? `(${infoEntry.param})` : ""}</span>
+          <button type="button" data-tv-close-info="1" style="border:none;background:transparent;color:inherit;cursor:pointer;font-weight:900;">✕</button>
+        </div>
+        <div><b>原理：</b>${esc(infoEntry.summary)}</div>
+        <div><b>缠论共振：</b>${esc(infoEntry.chanSynergy)}</div>
+        <div style="color:#34D399;"><b>🟢 机会：</b>${esc(infoEntry.oppSignal)}</div>
+        <div style="color:#FB7185;"><b>🔴 风险：</b>${esc(infoEntry.riskSignal)}</div>
+        <div style="color:#FBBF24;"><b>⚠ 避坑：</b>${esc(infoEntry.pitfall)}</div>
+      </div>
+    ` : "";
+
+    const chkItem = (id, label, col, infoId = id, isSub = false) => {
+      const on = isSub ? ST.subPane === id : !!L[id];
+      const attr = isSub ? `data-tv-subpane="${id}"` : `data-tv-layer="${id}"`;
+      const hasInfo = !!findEncyclopediaEntry(infoId);
+      return `
+        <div class="tv-chk-row ${on ? "on" : ""}" style="--lc:${col};" ${attr}>
+          <div class="tv-chk-left">
+            <span class="tv-chk-box">${on ? "✓" : ""}</span>
+            <span class="tv-chk-lbl">${esc(label)}</span>
+          </div>
+          ${hasInfo ? `<button type="button" class="tv-info-dot" data-tv-info="${infoId}" title="查看详细实战解释">i</button>` : ""}
+        </div>
+      `;
+    };
+
+    if (kind === "chan") {
+      pop.innerHTML = `
+        <div class="tv-menu-head">
+          <span>📐 缠论 108 课规则 & 自动趋势画线</span>
+          <button type="button" data-tv-close-menu="1" style="border:none;background:transparent;color:var(--tv-ink-2);cursor:pointer;font-size:13px;">✕</button>
+        </div>
+        <div class="tv-menu-body">
+          ${infoHtml}
+          <div class="tv-menu-sec">
+            <div class="tv-menu-sec-t"><span>① 缠论核心结构（点 ⓘ 看原著详解）</span><span>第62–83课</span></div>
+            <div class="tv-menu-grid">
+              ${chkItem("merged", "包含K线透视", "#818CF8", "merged")}
+              ${chkItem("fractals", "顶底分型", "#F23645", "fractals")}
+              ${chkItem("strongFxOnly", "仅显强转折分型", "#EF4444", "fractals")}
+              ${chkItem("pauseConfirm", "第4K停顿确认", "#FBBF24", "fractals")}
+              ${chkItem("strokes", "标准笔/虚线笔", "#F59E0B", "strokes")}
+              ${chkItem("allowGapBi", "允许跳空成笔", "#FB923C", "strokes")}
+              ${chkItem("segments", "特征序列线段", "#C084FC", "segments")}
+              ${chkItem("sameLevel", "同级别分解线", "#A855F7", "sameLevel")}
+            </div>
+          </div>
+          <div class="tv-menu-sec">
+            <div class="tv-menu-sec-t"><span>② 三层级中枢体系</span><span>第17/20/63课</span></div>
+            <div class="tv-menu-grid">
+              ${chkItem("hubs", "笔中枢 (ZG/ZD)", "#38BDF8", "hubs")}
+              ${chkItem("segHubs", "线段大中枢", "#C084FC", "hubs")}
+              ${chkItem("quasiHubs", "盘整平台类中枢", "#2DD4BF", "hubs")}
+              ${chkItem("futurePaths", "完全分类3路径预演", "#F23645", "futurePaths")}
+            </div>
+          </div>
+          <div class="tv-menu-sec">
+            <div class="tv-menu-sec-t"><span>③ 买卖点、风控与自动趋势线</span><span>全可独立开关</span></div>
+            <div class="tv-menu-grid">
+              ${chkItem("signals", "一二三类买卖点", "#10B981", "signals")}
+              ${chkItem("callouts", "风险/机会标注", "#F97316", "hubs")}
+              ${chkItem("trends", "趋势线/箭头/价位%", "#2DD4BF", "hubs")}
+              ${chkItem("channel", "自动平行趋势通道", "#60A5FA", "hubs")}
+              ${chkItem("keyLevels", "自动前高/前低颈线", "#F43F5E", "hubs")}
+              ${chkItem("fib", "黄金分割(382/5/618)", "#F59E0B", "hubs")}
+            </div>
+          </div>
+        </div>
+      `;
+    } else {
+      pop.innerHTML = `
+        <div class="tv-menu-head">
+          <span>📊 16 大短线 & 波段技术指标库（点 ⓘ 看详解）</span>
+          <button type="button" data-tv-close-menu="1" style="border:none;background:transparent;color:var(--tv-ink-2);cursor:pointer;font-size:13px;">✕</button>
+        </div>
+        <div class="tv-menu-body">
+          ${infoHtml}
+          <div class="tv-menu-sec">
+            <div class="tv-menu-sec-t"><span>① 主图叠加指标（可自由多选叠加）</span><span>9 项</span></div>
+            <div class="tv-menu-grid">
+              ${chkItem("ma", "MA 均线(5~250)", "#F59E0B", "ma")}
+              ${chkItem("ema", "EMA/EXPMA(12/26)", "#2DD4BF", "ema")}
+              ${chkItem("boll", "BOLL 布林带", "#EC4899", "boll")}
+              ${chkItem("supertrend", "SuperTrend 趋势", "#F23645", "supertrend")}
+              ${chkItem("bbi", "BBI 多空线", "#E879F9", "bbi")}
+              ${chkItem("chips", "60日筹码峰", "#38BDF8", "chips")}
+              ${chkItem("ztGaps", "涨停基因 & 未补缺口", "#EF4444", "ztGaps")}
+              ${chkItem("volPatterns", "游资量价(倍/地/针)", "#FB923C", "volPatterns")}
+              ${chkItem("anomaly", "2026 严重异动红线", "#DC2626", "anomaly")}
+            </div>
+          </div>
+          <div class="tv-menu-sec">
+            <div class="tv-menu-sec-t"><span>② 副图指标（单选瞬切 · 0闪屏）</span><span>6 项</span></div>
+            <div class="tv-menu-grid">
+              ${chkItem("macd", "MACD (缠论背驰版)", "#F59E0B", "macd", true)}
+              ${chkItem("vol", "VOL 成交量+均量", "#38BDF8", "vol", true)}
+              ${chkItem("obv", "OBV 能量潮", "#2DD4BF", "obv", true)}
+              ${chkItem("kdj", "KDJ 超买超卖", "#E879F9", "kdj", true)}
+              ${chkItem("rsi", "RSI 强弱(6/12/24)", "#A855F7", "rsi", true)}
+              ${chkItem("bias", "BIAS 乖离防追高", "#F23645", "bias", true)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  function toggleMenuPopover(kind, anchorEl) {
+    const pop = document.getElementById("tvMenuPop");
+    if (!pop) return;
+    if (ST.openMenu === kind) {
+      closeMenuPopover();
+      return;
+    }
+    ST.openMenu = kind;
+    ST.activeInfoId = null;
+    renderPopoverContent(kind);
+    const rect = anchorEl.getBoundingClientRect();
+    const left = Math.max(8, Math.min(window.innerWidth - 384, rect.left));
+    pop.style.left = `${left}px`;
+    pop.style.top = `${rect.bottom + 6}px`;
+    pop.classList.add("open");
+    syncHeaderUI();
+  }
+
+  function closeMenuPopover() {
+    ST.openMenu = null;
+    ST.activeInfoId = null;
+    document.getElementById("tvMenuPop")?.classList.remove("open");
+    syncHeaderUI();
+  }
+
+  // -------------------------------------------------------------------------
+  // 5. Four-Timeframe Interval-Nesting Resonance Scanner (日线 × 60 × 15 × 5分)
+  // -------------------------------------------------------------------------
+  async function scanMultiTimeframeResonance() {
+    const sym = ST.sym, code = ST.code, isIdx = ST.isIdx;
+    ST.mtfCache.set(sym, { scanning: true, items: [] });
+    renderDock();
+    const tfs = [
+      { id: "day", label: "日线" },
+      { id: "m60", label: "60分" },
+      { id: "m15", label: "15分" },
+      { id: "m5",  label: "5分" }
+    ];
+    const results = await Promise.all(tfs.map(async (t) => {
+      const { bars } = await fetchKlines(sym, t.id, false);
+      if (!bars.length) return { ...t, tone: "neutral", short: "暂无数据", sig: "" };
+      const res = window.LongMaiChanEngine.analyze(bars, { biMode: ST.biMode, allowGapBi: ST.layers.allowGapBi, code, isIdx, tf: t.id });
+      const latestSig = res.signals[res.signals.length - 1];
+      return {
+        ...t,
+        tone: res.diag.regimeTone,
+        short: res.diag.regime.split("·")[0].trim(),
+        sig: latestSig ? `${latestSig.label}@${fmtPx(latestSig.price)}` : `${res.hubs.length}中枢`
+      };
+    }));
+    ST.mtfCache.set(sym, { scanning: false, items: results });
+    renderDock();
+  }
+
+  // -------------------------------------------------------------------------
+  // 6. 3-Tab Right Dock: 📐 诊断 | ⚡ 选股 | 📖 百科
   // -------------------------------------------------------------------------
   function getNestingButtons(tf) {
     if (tf === "week") return [{ id: "day", label: "下钻 日线" }, { id: "m60", label: "下钻 60分" }];
@@ -1172,30 +1764,54 @@
     const body = document.getElementById("tvDockBody");
     if (!body) return;
 
+    // TAB 3: 📖 指标与缠论百科
+    if (ST.dockTab === "wiki") {
+      const enc = IND_LIB()?.ENCYCLOPEDIA || { chan: [], indicators: [] };
+      const q = ST.wikiQuery.trim().toLowerCase();
+      const match = (x) => !q || `${x.name} ${x.lesson || ""} ${x.param || ""} ${x.summary} ${x.chanSynergy}`.toLowerCase().includes(q);
+      const chanItems = enc.chan.filter(match);
+      const indItems = enc.indicators.filter(match);
+
+      const renderCard = (x, idx) => `
+        <details class="tv-enc-card" ${idx === 0 && !q ? "open" : ""}>
+          <summary>
+            <span>${esc(x.name)}</span>
+            <span class="tv-enc-tag">${esc(x.lesson || x.group || "")}</span>
+          </summary>
+          <div class="tv-enc-body">
+            ${x.param ? `<div><b>参数：</b><span style="font-family:var(--font-mono);">${esc(x.param)}</span></div>` : ""}
+            <div><b>原理：</b>${esc(x.summary)}</div>
+            <div><b>缠论共振：</b>${esc(x.chanSynergy)}</div>
+            <div style="color:#34D399;"><b>🟢 机会信号：</b>${esc(x.oppSignal)}</div>
+            <div style="color:#FB7185;"><b>🔴 风险信号：</b>${esc(x.riskSignal)}</div>
+            <div style="color:#FBBF24;"><b>⚠ 实战避坑：</b>${esc(x.pitfall)}</div>
+          </div>
+        </details>
+      `;
+
+      body.innerHTML = `
+        <input class="tv-enc-search" id="tvWikiSearch" type="search" value="${esc(ST.wikiQuery)}" placeholder="搜索规则或指标（如 背驰 / 三买 / BOLL / 乖离）..." />
+        <div class="tv-q-sec">一、缠中说禅 108 课核心公理 (${chanItems.length})</div>
+        ${chanItems.map((x, i) => renderCard(x, i)).join("")}
+        <div class="tv-q-sec" style="margin-top:6px;">二、16 大短线 & 波段指标实战详解 (${indItems.length})</div>
+        ${indItems.map((x, i) => renderCard(x, i + 10)).join("")}
+      `;
+      return;
+    }
+
+    // TAB 2: ⚡ 快速选股
     if (ST.dockTab === "stocks") {
       const lm = getLM();
-      const dragons = (lm?.ST?.unifiedStocks || [])
-        .filter((s) => s.isZT && (s.lbc >= 2 || s.isFanbao))
-        .sort((a, b) => (b.lbc - a.lbc) || (b.fund - a.fund))
-        .slice(0, 8);
+      const dragons = (lm?.ST?.unifiedStocks || []).filter((s) => s.isZT && (s.lbc >= 2 || s.isFanbao)).sort((a, b) => (b.lbc - a.lbc) || (b.fund - a.fund)).slice(0, 8);
       const hotTop = (window.LongMaiHotRadar?.state?.data?.em || []).slice(0, 8);
-      const watchList = (() => {
-        try {
-          const arr = JSON.parse(localStorage.getItem("longmai_watchlist_v8") || "[]");
-          return Array.isArray(arr) ? arr.slice(0, 10) : [];
-        } catch { return []; }
-      })();
+      const watchList = (() => { try { const a = JSON.parse(localStorage.getItem("longmai_watchlist_v8") || "[]"); return Array.isArray(a) ? a.slice(0, 10) : []; } catch { return []; } })();
 
       const rowHtml = (code, name, sym, isIdx, pct) => {
-        const active = sym === ST.sym ? "active" : "";
         const pctStr = Number.isFinite(pct) ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "";
         const pCol = Number.isFinite(pct) ? (pct >= 0 ? "color:#F23645;" : "color:#089981;") : "color:var(--tv-ink-3);";
         return `
-          <div class="tv-q-row ${active}" data-tv-pick="${sym}|${code}|${esc(name)}|${isIdx ? 1 : 0}">
-            <div class="tv-q-left">
-              <span class="tv-q-name">${esc(name)}</span>
-              <span class="tv-q-code">${code}</span>
-            </div>
+          <div class="tv-q-row ${sym === ST.sym ? "active" : ""}" data-tv-pick="${sym}|${code}|${esc(name)}|${isIdx ? 1 : 0}">
+            <div class="tv-q-left"><span class="tv-q-name">${esc(name)}</span><span class="tv-q-code">${code}</span></div>
             <span class="tv-q-pct" style="${pCol}">${pctStr}</span>
           </div>
         `;
@@ -1205,32 +1821,23 @@
         <div class="tv-q-sec">核心宽基指数</div>
         ${DEFAULT_INDICES.map((x) => rowHtml(x.code, x.name, x.sym, true, null)).join("")}
         ${dragons.length ? `<div class="tv-q-sec" style="margin-top:6px;">今日连板 / 反包高标</div>${dragons.map((s) => rowHtml(s.code, s.name, codeToSym(s.code), false, s.pct)).join("")}` : ""}
-        ${hotTop.length ? `<div class="tv-q-sec" style="margin-top:6px;">全网人气前排</div>${hotTop.map((x) => {
-          const q = window.LongMaiHotRadar?.state?.quotes?.get(x.code);
-          return rowHtml(x.code, q?.name || x.name || x.code, codeToSym(x.code), false, q?.pct ?? x.pct);
-        }).join("")}` : ""}
-        ${watchList.length ? `<div class="tv-q-sec" style="margin-top:6px;">我的自选盯盘</div>${watchList.map((w) => {
-          const c = typeof w === "string" ? w : w.code;
-          const live = lm?.ST?.watchLiveMap?.get(c);
-          return rowHtml(c, live?.name || w.name || c, codeToSym(c), false, live?.pct);
-        }).join("")}` : ""}
+        ${hotTop.length ? `<div class="tv-q-sec" style="margin-top:6px;">全网人气前排</div>${hotTop.map((x) => { const q = window.LongMaiHotRadar?.state?.quotes?.get(x.code); return rowHtml(x.code, q?.name || x.name || x.code, codeToSym(x.code), false, q?.pct ?? x.pct); }).join("")}` : ""}
+        ${watchList.length ? `<div class="tv-q-sec" style="margin-top:6px;">我的自选盯盘</div>${watchList.map((w) => { const c = typeof w === "string" ? w : w.code; const live = lm?.ST?.watchLiveMap?.get(c); return rowHtml(c, live?.name || w.name || c, codeToSym(c), false, live?.pct); }).join("")}` : ""}
       `;
       return;
     }
 
+    // TAB 1: 📐 缠论诊断
     const R = ST.result;
     if (!R?.diag) {
-      body.innerHTML = `<div style="padding:20px;text-align:center;color:var(--tv-ink-3);font-size:12px;">加载行情后自动生成缠论结构诊断…</div>`;
+      body.innerHTML = `<div style="padding:20px;text-align:center;color:var(--tv-ink-3);font-size:12px;">加载行情后自动生成缠论 108 课结构诊断…</div>`;
       return;
     }
-    const dg = R.diag;
-    const hub = dg.lastHub;
-    const dc = dg.divCompare;
-    const sigCls = (code) => ({
-      "1B": "b1", "2B": "b2", "L2B": "b2", "3B": "b3",
-      "1S": "s1", "2S": "s2", "3S": "s3",
-      "OPP": "opp", "RISK": "risk"
-    })[code] || "b1";
+    const dg = R.diag, hub = dg.lastHub, dc = dg.divCompare;
+    const sigCls = (code) => ({ "1B": "b1", "2B": "b2", "L2B": "b2", "3B": "b3", "1S": "s1", "2S": "s2", "3S": "s3", "OPP": "opp", "RISK": "risk" })[code] || "b1";
+    const nestBtns = getNestingButtons(ST.tf);
+    const events = dg.recentEvents || [];
+    const mtf = ST.mtfCache.get(ST.sym);
 
     const divHtml = dc ? (() => {
       const maxF = Math.max(0.0001, dc.entryForce, dc.exitForce);
@@ -1240,36 +1847,39 @@
       return `
         <div class="tv-card">
           <div class="tv-card-t">
-            <span>MACD 动力学背驰对比</span>
-            <span style="color:${c2};font-family:var(--font-mono);">${dc.ratioPct}%</span>
+            <span>4维综合背驰动力学</span>
+            <span style="color:${c2};font-family:var(--font-mono);">${dc.score != null ? `背驰分 ${dc.score}` : `${dc.ratioPct}%`}</span>
           </div>
           <div class="tv-div-row">
-            <div class="tv-div-lbl"><span>参考段 (进入段面积)</span><span>${dc.entryForce.toFixed(2)}</span></div>
+            <div class="tv-div-lbl"><span>进入段 MACD 面积</span><span>${dc.entryForce.toFixed(2)}</span></div>
             <div class="tv-div-track"><div class="tv-div-fill" style="width:${w1}%;background:#2962FF;"></div></div>
           </div>
           <div class="tv-div-row">
-            <div class="tv-div-lbl"><span>当前段 (离开段面积)</span><span>${dc.exitForce.toFixed(2)}</span></div>
+            <div class="tv-div-lbl"><span>离开段 MACD 面积</span><span>${dc.exitForce.toFixed(2)}</span></div>
             <div class="tv-div-track"><div class="tv-div-fill" style="width:${w2}%;background:${c2};"></div></div>
           </div>
-          <div style="font-size:10.8px;color:${c2};font-weight:700;line-height:1.4;">${esc(dc.summary)}</div>
+          <div class="tv-4d-chips">
+            <div class="tv-4d-chip"><span>面积比</span><b>${dc.ratioPct}%</b></div>
+            <div class="tv-4d-chip"><span>DIF比</span><b>${dc.difPct ?? "--"}%</b></div>
+            <div class="tv-4d-chip"><span>斜率比</span><b>${dc.slopePct ?? "--"}%</b></div>
+            <div class="tv-4d-chip"><span>零轴</span><b style="color:${dc.zeroPullback ? "#34D399" : "var(--tv-ink-3)"};">${dc.zeroPullback ? "回抽✓" : "未回"}</b></div>
+          </div>
+          <div style="font-size:10.5px;color:${c2};font-weight:700;line-height:1.4;">${esc(dc.summary)}</div>
         </div>
       `;
     })() : "";
 
-    const nestBtns = getNestingButtons(ST.tf);
-    const events = dg.recentEvents || dg.recentSignals || [];
-
     body.innerHTML = `
       <div class="tv-card">
         <div class="tv-card-t">
-          <span>当前走势与自动研判</span>
-          <span style="font-family:var(--font-mono);">${TF_LIST.find((x) => x.id === ST.tf)?.label || ST.tf}</span>
+          <span>当前走势与区间套下钻</span>
+          <span style="font-family:var(--font-mono);">${TF_LIST.find((x) => x.id === ST.tf)?.label || ST.tf} · ${dg.counts.bars}K</span>
         </div>
         <div class="tv-regime-pill ${dg.regimeTone}"><span>${esc(dg.regime)}</span></div>
         <div class="tv-auto-bullets">
-          <div><b>趋势结构</b>：${esc(dg.trendDetail || "")}</div>
-          <div><b>当前笔态</b>：${esc(dg.strokeDesc || "")}</div>
-          <div><b>中枢位置</b>：${esc(dg.hubPos || "")}</div>
+          <div><b>趋势结构</b>：${esc(dg.trendDetail)}</div>
+          <div><b>当前笔态</b>：${esc(dg.strokeDesc)}</div>
+          <div><b>中枢坐标</b>：${esc(dg.hubPos)}</div>
         </div>
         <div class="tv-nest-row">
           ${nestBtns.map((nb) => `<button class="tv-nest-btn" data-tv-tf="${nb.id}" type="button">↳ ${nb.label}</button>`).join("")}
@@ -1278,28 +1888,57 @@
 
       <div class="tv-card">
         <div class="tv-card-t">
-          <span>机会与风险战术提示</span>
-          <span style="font-family:var(--font-mono);color:var(--tv-ink-3);">缠论规则推演</span>
+          <span>🧭 四周期区间套共振雷达</span>
+          <button type="button" data-tv-scan-mtf="1" style="border:1px solid rgba(96,165,250,0.45);background:rgba(41,98,255,0.16);color:#93C5FD;border-radius:5px;padding:1px 7px;font-size:10px;font-weight:800;cursor:pointer;">${mtf?.scanning ? "扫描中…" : "⚡ 一键扫描"}</button>
         </div>
+        ${mtf?.items?.length ? `
+          <div class="tv-mtf-grid">
+            ${mtf.items.map((it) => `
+              <div class="tv-mtf-cell" data-tv-tf="${it.id}" title="点击切入 ${it.label}">
+                <div class="tv-mtf-top"><span>${it.label}</span><span class="tv-mtf-dot ${it.tone}"></span></div>
+                <div class="tv-mtf-desc">${esc(it.short)}</div>
+                <div class="tv-mtf-desc" style="color:#60A5FA;font-family:var(--font-mono);">${esc(it.sig)}</div>
+              </div>
+            `).join("")}
+          </div>
+        ` : `<div style="font-size:10.4px;color:var(--tv-ink-3);">点击「一键扫描」同步分析当前标的 <b>日线 × 60分 × 15分 × 5分</b> 方向与买卖点共振。</div>`}
+      </div>
+
+      ${dg.futurePaths?.length ? `
+        <div class="tv-card">
+          <div class="tv-card-t"><span>走势必完美 · 当下完全分类</span><span>第17/29课</span></div>
+          <div class="tv-branch-list">
+            ${dg.futurePaths.map((fp) => `
+              <div class="tv-branch-row" style="--bc:${fp.col};">
+                <div><b>${esc(fp.short)}</b>：${esc(fp.cond)}</div>
+                <div class="tv-branch-stop">🛡 ${esc(fp.stop)}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      ` : ""}
+
+      <div class="tv-card">
+        <div class="tv-card-t"><span>机会与风险战术提示</span><span>缠论×短线</span></div>
         <div class="tv-opp-box">
-          <div class="tv-or-head"><span>🟢 当前机会提示</span><span>${(dg.opportunities || []).length} 条</span></div>
-          <div class="tv-or-list">${(dg.opportunities || []).map((t) => `<div class="tv-or-item"><span class="tv-or-dot"></span><span>${esc(t)}</span></div>`).join("")}</div>
+          <div class="tv-or-head"><span>🟢 当前机会提示</span><span>${dg.opportunities.length} 条</span></div>
+          <div class="tv-or-list">${dg.opportunities.map((t) => `<div class="tv-or-item"><span class="tv-or-dot"></span><span>${esc(t)}</span></div>`).join("")}</div>
         </div>
         <div class="tv-risk-box">
-          <div class="tv-or-head"><span>🔴 当前风险警示</span><span>${(dg.risks || []).length} 条</span></div>
-          <div class="tv-or-list">${(dg.risks || []).map((t) => `<div class="tv-or-item"><span class="tv-or-dot"></span><span>${esc(t)}</span></div>`).join("")}</div>
+          <div class="tv-or-head"><span>🔴 当前风险警示</span><span>${dg.risks.length} 条</span></div>
+          <div class="tv-or-list">${dg.risks.map((t) => `<div class="tv-or-item"><span class="tv-or-dot"></span><span>${esc(t)}</span></div>`).join("")}</div>
         </div>
       </div>
 
       ${hub ? `
         <div class="tv-card">
           <div class="tv-card-t">
-            <span>最近中枢 #${hub.id}（${hub.strokeCount}笔${hub.upgraded ? "·升级" : ""}）</span>
+            <span>最近中枢 #${hub.id}（${hub.strokeCount}笔 · ${esc(hub.evolution)}）</span>
             <span style="font-family:var(--font-mono);color:var(--tv-gold);">振幅 ${hub.ampPct}%</span>
           </div>
           <div class="tv-kv-grid">
-            <div class="tv-kv"><span>ZG 中枢上沿 (压力)</span><b style="color:#F59E0B;">${fmtPx(hub.zg)}</b></div>
-            <div class="tv-kv"><span>ZD 中枢下沿 (支撑)</span><b style="color:#38BDF8;">${fmtPx(hub.zd)}</b></div>
+            <div class="tv-kv"><span>ZG 上沿 (压力)</span><b style="color:#F59E0B;">${fmtPx(hub.zg)}</b></div>
+            <div class="tv-kv"><span>ZD 下沿 (支撑)</span><b style="color:#38BDF8;">${fmtPx(hub.zd)}</b></div>
             <div class="tv-kv"><span>GG 波动最高</span><b>${fmtPx(hub.gg)}</b></div>
             <div class="tv-kv"><span>DD 波动最低</span><b>${fmtPx(hub.dd)}</b></div>
           </div>
@@ -1310,7 +1949,7 @@
 
       <div class="tv-card">
         <div class="tv-card-t">
-          <span>买卖点 & 风险/机会标注（点击定位）</span>
+          <span>买卖点 & 风险/机会流水（点击定位）</span>
           <span style="font-family:var(--font-mono);">${events.length} 条</span>
         </div>
         ${events.length ? events.map((s) => {
@@ -1324,25 +1963,13 @@
               </div>
             </div>
           `;
-        }).join("") : `<div style="font-size:11px;color:var(--tv-ink-3);padding:6px 0;">当前窗口暂未触发明显背驰或中枢攻防事件，可点击上方按钮下钻次级别。</div>`}
-      </div>
-
-      <div class="tv-card">
-        <div class="tv-card-t"><span>缠论核心规则速查</span><span>108课</span></div>
-        <div class="tv-rules-list">
-          <div><b>① 包含处理</b>：向上取高高，向下取低低，顺序合并至无包含。</div>
-          <div><b>② 顶底分型</b>：3根合并K线，中最高为顶(▼)，中最低为底(▲)。</div>
-          <div><b>③ 笔与线段</b>：新笔要求顶底不共用K线且至少间隔1根独立K线；线段由特征序列分型破坏确认。</div>
-          <div><b>④ 中枢 ZG/ZD</b>：连续3笔重叠区间；突破后回踩不破 ZG 为<b>三买(3B)</b>，跌破反抽不过 ZD 为<b>三卖(3S)</b>。</div>
-          <div><b>⑤ 背驰买卖点</b>：离开段 MACD 面积小于进入段且创新高/新低 → <b>一卖(1S)/一买(1B)</b>；首次回调不破前极值 → <b>二买(2B)/二卖(2S)</b>。</div>
-          <div><b>⑥ 区间套法则</b>：大级别定趋势与中枢区间，逐级下钻 60分 → 15分 → 5分 → 1分 精准捕捉转折点。</div>
-        </div>
+        }).join("") : `<div style="font-size:11px;color:var(--tv-ink-3);padding:6px 0;">当前窗口暂未触发背驰或攻防事件，可点击上方四周期雷达下钻次级别。</div>`}
       </div>
     `;
   }
 
   // -------------------------------------------------------------------------
-  // 5. Persistent Shell Mount + Zero-Flicker Header State Sync
+  // 7. Persistent Shell Mount + Zero-Flicker Header State Sync
   // -------------------------------------------------------------------------
   function mountShellOnce() {
     const root = document.getElementById("chanStudioRoot");
@@ -1362,9 +1989,7 @@
                 </div>
               </div>
               <span class="tv-sep"></span>
-              ${DEFAULT_INDICES.map((idx) => `
-                <button class="tv-idx-pill" data-tv-idx-pill="${idx.sym}" data-tv-pick="${idx.sym}|${idx.code}|${idx.name}|1" type="button">${idx.short}</button>
-              `).join("")}
+              ${DEFAULT_INDICES.map((idx) => `<button class="tv-idx-pill" data-tv-idx-pill="${idx.sym}" data-tv-pick="${idx.sym}|${idx.code}|${idx.name}|1" type="button">${idx.short}</button>`).join("")}
               <span class="tv-sep"></span>
               <div class="tv-tf-group" role="group" aria-label="K线周期切换">
                 ${TF_LIST.map((t) => `<button class="tv-tf-btn" data-tv-tf="${t.id}" type="button">${t.label}</button>`).join("")}
@@ -1383,78 +2008,74 @@
             <div class="tv-tb-grp">
               <div class="tv-cur-badge" id="tvCurBadge"></div>
               <span class="tv-sep"></span>
-              <div class="tv-bi-seg" title="切换缠论成笔严格度">
+              <div class="tv-bi-seg" title="切换缠论成笔规则">
                 <button class="tv-bi-btn" data-tv-bi="new" type="button">新笔</button>
                 <button class="tv-bi-btn" data-tv-bi="old" type="button">老笔</button>
                 <button class="tv-bi-btn" data-tv-bi="loose" type="button">灵敏</button>
               </div>
               <span class="tv-sep"></span>
-              ${LAYERS_META.map((l) => `
-                <button class="tv-layer-btn" data-tv-layer="${l.id}" style="--lc:${l.col};" type="button"><i></i>${l.label}</button>
-              `).join("")}
+              <div class="tv-preset-group" title="一键切换场景预设模板">
+                ${Object.entries(PRESETS).map(([k, p]) => `<button class="tv-preset-btn" data-tv-preset="${k}" type="button">${p.label}</button>`).join("")}
+              </div>
+              <span class="tv-sep"></span>
+              <button class="tv-menu-trigger" id="tvMenuChanBtn" data-tv-menu="chan" type="button">📐 缠论与趋势 <span class="tv-menu-badge" id="tvChanCntBadge">0</span> ▾</button>
+              <button class="tv-menu-trigger" id="tvMenuIndBtn" data-tv-menu="ind" type="button">📊 指标库(16) <span class="tv-menu-badge" id="tvIndCntBadge">0</span> ▾</button>
             </div>
             <div class="tv-tb-grp">
-              <button class="tv-ico-btn" style="height:25px;font-size:10.6px;" data-tv-act="reanalyze" type="button" title="重新拉取最新K线并按缠论规则完整推演">↻ 重新推演</button>
+              <button class="tv-ico-btn" style="height:25px;font-size:10.6px;" data-tv-act="reanalyze" type="button" title="拉取最新全周期历史K线并重新推演">↻ 重新推演</button>
             </div>
           </div>
         </div>
 
         <div class="tv-body">
           <aside class="tv-rail" aria-label="TradingView 画图工具栏">
-            <button class="tv-tool-btn active" data-tv-tool="pan" type="button" title="十字光标与拖拽平移">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/></svg>
-            </button>
-            <button class="tv-tool-btn" data-tv-tool="trendline" type="button" title="趋势线（依次点击两点连线）">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg>
-            </button>
-            <button class="tv-tool-btn" data-tv-tool="hline" type="button" title="水平支撑/压力线（单击价位）">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.2"/></svg>
-            </button>
-            <button class="tv-tool-btn" data-tv-tool="box" type="button" title="手动中枢/箱体框（依次点击对角两点）">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg>
-            </button>
-            <button class="tv-tool-btn" data-tv-tool="measure" type="button" title="涨跌幅/K线根数测距尺（点击起点与终点）">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7 7 21l-4-4L17 3z"/><path d="m14 6 2 2m-5 1 2 2m-5 1 2 2"/></svg>
-            </button>
+            <button class="tv-tool-btn active" data-tv-tool="pan" type="button" title="十字光标与拖拽平移"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/></svg></button>
+            <button class="tv-tool-btn" data-tv-tool="trendline" type="button" title="趋势线（点击两点）"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg></button>
+            <button class="tv-tool-btn" data-tv-tool="hline" type="button" title="水平支撑/压力线"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.2"/></svg></button>
+            <button class="tv-tool-btn" data-tv-tool="box" type="button" title="手动中枢框"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg></button>
+            <button class="tv-tool-btn" data-tv-tool="measure" type="button" title="涨跌幅测距尺"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7 7 21l-4-4L17 3z"/><path d="m14 6 2 2m-5 1 2 2m-5 1 2 2"/></svg></button>
             <span class="tv-rail-sep"></span>
-            <button class="tv-tool-btn" data-tv-act="undo" type="button" title="撤销最后一笔手绘">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
-            </button>
-            <button class="tv-tool-btn" data-tv-act="clear" type="button" title="清空当前手绘画线">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg>
-            </button>
+            <button class="tv-tool-btn" data-tv-act="undo" type="button" title="撤销上一笔手绘"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg></button>
+            <button class="tv-tool-btn" data-tv-act="clear" type="button" title="清空当前手绘"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg></button>
           </aside>
 
           <div class="tv-stage tool-pan" id="tvChanStage" style="display:flex;flex-direction:column;">
-            <div style="position:relative;flex:1 1 74%;min-height:240px;width:100%;">
+            <div id="tvMainPaneWrap" style="position:relative;flex:1 1 73%;min-height:240px;width:100%;">
               <div class="tv-hud" id="tvChanHud"></div>
               <div id="tvMainMount" style="width:100%;height:100%;"></div>
               <canvas id="tvChanOverlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;"></canvas>
+              <div class="tv-hover-card" id="tvChanHoverCard"></div>
             </div>
-            <div style="position:relative;flex:0 0 26%;min-height:110px;width:100%;border-top:1px solid var(--tv-border);">
-              <div id="tvMacdHud" style="position:absolute;top:4px;left:10px;z-index:4;pointer-events:none;display:flex;gap:10px;font-family:var(--font-mono);font-size:10px;font-weight:700;"></div>
+            <div style="position:relative;flex:0 0 27%;min-height:118px;width:100%;border-top:1px solid var(--tv-border);">
+              <div class="tv-subpane-bar">
+                <div class="tv-subpane-tabs">
+                  ${SUBPANE_LIST.map((sp) => `<button class="tv-sp-tab" data-tv-subpane="${sp.id}" type="button">${sp.label}</button>`).join("")}
+                </div>
+                <div class="tv-subpane-hud" id="tvSubPaneHud"></div>
+              </div>
               <div id="tvMacdMount" style="width:100%;height:100%;"></div>
             </div>
             <div class="tv-zoom-float">
               <button class="tv-zf-btn" data-tv-zoom="in" type="button" title="放大 K 线">＋</button>
               <button class="tv-zf-btn" data-tv-zoom="out" type="button" title="缩小 K 线">－</button>
-              <button class="tv-zf-btn" data-tv-zoom="reset" type="button" title="重置默认缩放">适应</button>
+              <button class="tv-zf-btn" data-tv-zoom="all" type="button" title="查看全部历史 K 线">全史</button>
+              <button class="tv-zf-btn" data-tv-zoom="reset" type="button" title="重置默认视图">适应</button>
             </div>
             <div class="tv-status-toast" id="tvStatusToast"></div>
           </div>
 
           <aside class="tv-dock" id="tvChanDock">
             <div class="tv-dock-tabs">
-              <button class="tv-dock-tab active" data-tv-dtab="diag" type="button">📐 缠论诊断</button>
-              <button class="tv-dock-tab" data-tv-dtab="stocks" type="button">⚡ 快速选股</button>
+              <button class="tv-dock-tab active" data-tv-dtab="diag" type="button">📐 诊断</button>
+              <button class="tv-dock-tab" data-tv-dtab="stocks" type="button">⚡ 选股</button>
+              <button class="tv-dock-tab" data-tv-dtab="wiki" type="button">📖 百科</button>
             </div>
             <div class="tv-dock-body" id="tvDockBody"></div>
           </aside>
         </div>
 
-        <div class="tv-search-pop" id="tvSearchPop">
-          <div class="tv-search-list" id="tvSearchList"></div>
-        </div>
+        <div class="tv-search-pop" id="tvSearchPop"><div class="tv-search-list" id="tvSearchList"></div></div>
+        <div class="tv-menu-pop" id="tvMenuPop"></div>
       </div>
     `;
 
@@ -1469,33 +2090,30 @@
     shell.classList.toggle("tv-light", ST.lightCanvas);
     shell.classList.toggle("tv-fullscreen", ST.fullscreen);
 
-    // Index pills
-    shell.querySelectorAll("[data-tv-idx-pill]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.tvIdxPill === ST.sym);
-    });
-    // Timeframe buttons
-    shell.querySelectorAll(".tv-tf-btn[data-tv-tf]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.tvTf === ST.tf);
-    });
-    // Bi mode
-    shell.querySelectorAll("[data-tv-bi]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.tvBi === ST.biMode);
-    });
-    // Layers
-    shell.querySelectorAll("[data-tv-layer]").forEach((b) => {
-      b.classList.toggle("on", !!ST.layers[b.dataset.tvLayer]);
-    });
-    // Drawing tools + overlay pointer-events
-    shell.querySelectorAll("[data-tv-tool]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.tvTool === ST.tool);
-    });
+    shell.querySelectorAll("[data-tv-idx-pill]").forEach((b) => b.classList.toggle("active", b.dataset.tvIdxPill === ST.sym));
+    shell.querySelectorAll(".tv-tf-btn[data-tv-tf]").forEach((b) => b.classList.toggle("active", b.dataset.tvTf === ST.tf));
+    shell.querySelectorAll("[data-tv-bi]").forEach((b) => b.classList.toggle("active", b.dataset.tvBi === ST.biMode));
+    shell.querySelectorAll("[data-tv-preset]").forEach((b) => b.classList.toggle("active", b.dataset.tvPreset === ST.preset));
+    shell.querySelectorAll(".tv-sp-tab[data-tv-subpane]").forEach((b) => b.classList.toggle("active", b.dataset.tvSubpane === ST.subPane));
+    shell.querySelectorAll("[data-tv-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tvTool === ST.tool));
+    shell.querySelectorAll("[data-tv-dtab]").forEach((b) => b.classList.toggle("active", b.dataset.tvDtab === ST.dockTab));
+
+    document.getElementById("tvMenuChanBtn")?.classList.toggle("open", ST.openMenu === "chan");
+    document.getElementById("tvMenuIndBtn")?.classList.toggle("open", ST.openMenu === "ind");
+
+    const chanKeys = ["merged", "fractals", "strongFxOnly", "pauseConfirm", "strokes", "allowGapBi", "segments", "sameLevel", "hubs", "segHubs", "quasiHubs", "signals", "callouts", "futurePaths", "trends", "channel", "keyLevels", "fib"];
+    const indKeys = ["ma", "ema", "boll", "supertrend", "bbi", "chips", "ztGaps", "volPatterns", "anomaly"];
+    const cCnt = chanKeys.filter((k) => ST.layers[k]).length;
+    const iCnt = indKeys.filter((k) => ST.layers[k]).length + 1;
+    const cb = document.getElementById("tvChanCntBadge"); if (cb) cb.textContent = String(cCnt);
+    const ib = document.getElementById("tvIndCntBadge"); if (ib) ib.textContent = String(iCnt);
+
     const ov = document.getElementById("tvChanOverlay");
     if (ov) {
       ov.style.pointerEvents = ST.tool === "pan" ? "none" : "auto";
       ov.style.cursor = ST.tool === "pan" ? "default" : "crosshair";
     }
 
-    // Active symbol badge
     const badge = document.getElementById("tvCurBadge");
     if (badge) {
       const pct = ST.qt?.pct;
@@ -1510,48 +2128,33 @@
       `;
     }
 
-    // Star button
     const starWrap = document.getElementById("tvStarWrap");
     if (starWrap) {
       const starred = !ST.isIdx && !!getLM()?.isWatchlisted?.(ST.code);
-      starWrap.innerHTML = !ST.isIdx
-        ? `<button class="tv-ico-btn ${starred ? "on" : ""}" data-star-code="${ST.code}" type="button" title="加入/移出自选盯盘">${starred ? "★ 已自选" : "☆ 自选"}</button>`
-        : "";
+      starWrap.innerHTML = !ST.isIdx ? `<button class="tv-ico-btn ${starred ? "on" : ""}" data-star-code="${ST.code}" type="button">${starred ? "★ 已自选" : "☆ 自选"}</button>` : "";
     }
 
-    const themeBtn = document.getElementById("tvThemeBtn");
-    if (themeBtn) themeBtn.textContent = ST.lightCanvas ? "🌙 深色" : "☀ 浅色";
-    const dockBtn = document.getElementById("tvDockBtn");
-    if (dockBtn) dockBtn.classList.toggle("on", ST.dockOpen);
+    const themeBtn = document.getElementById("tvThemeBtn"); if (themeBtn) themeBtn.textContent = ST.lightCanvas ? "🌙 深色" : "☀ 浅色";
+    const dockBtn = document.getElementById("tvDockBtn"); if (dockBtn) dockBtn.classList.toggle("on", ST.dockOpen);
     const fsBtn = document.getElementById("tvFsBtn");
-    if (fsBtn) {
-      fsBtn.classList.toggle("on", ST.fullscreen);
-      fsBtn.textContent = ST.fullscreen ? "✕ 退出" : "⛶ 全屏";
-    }
-    const dock = document.getElementById("tvChanDock");
-    if (dock) dock.classList.toggle("hidden", !ST.dockOpen);
-
-    shell.querySelectorAll("[data-tv-dtab]").forEach((b) => {
-      b.classList.toggle("active", b.dataset.tvDtab === ST.dockTab);
-    });
+    if (fsBtn) { fsBtn.classList.toggle("on", ST.fullscreen); fsBtn.textContent = ST.fullscreen ? "✕ 退出" : "⛶ 全屏"; }
+    document.getElementById("tvChanDock")?.classList.toggle("hidden", !ST.dockOpen);
   }
 
   function showToast(msg, ms = 1800) {
     const el = document.getElementById("tvStatusToast");
     if (!el) return;
-    el.textContent = msg;
-    el.classList.add("show");
+    el.textContent = msg; el.classList.add("show");
     clearTimeout(el._t);
     if (ms > 0) el._t = setTimeout(() => el.classList.remove("show"), ms);
   }
 
   // -------------------------------------------------------------------------
-  // 6. Inline Symbol Search & Instant Direct Analyze
+  // 8. Inline Symbol Search & Direct Analyze
   // -------------------------------------------------------------------------
   let _searchTimer = 0;
   function openSearchPop(query = "") {
-    const pop = document.getElementById("tvSearchPop");
-    const box = document.getElementById("tvInlineBox");
+    const pop = document.getElementById("tvSearchPop"), box = document.getElementById("tvInlineBox");
     if (!pop || !box) return;
     const rect = box.getBoundingClientRect();
     pop.style.left = `${Math.max(8, rect.left)}px`;
@@ -1570,19 +2173,10 @@
     if (!s) return null;
     if (s === "sz000001") return { code: "000001", sym: "sz000001", name: "平安银行", isIdx: false };
     for (const idx of DEFAULT_INDICES) {
-      if (
-        s === idx.sym ||
-        s === idx.name.toLowerCase() ||
-        s === idx.short.toLowerCase() ||
-        (s === idx.code && idx.isIdx) ||
-        (s.includes("上证") && idx.code === "000001") ||
-        (s.includes("大盘") && idx.code === "000001") ||
-        (s.includes("深成") && idx.code === "399001") ||
-        (s.includes("创业") && idx.code === "399006") ||
-        (s.includes("科创") && idx.code === "000688")
-      ) {
-        return idx;
-      }
+      if (s === idx.sym || s === idx.name.toLowerCase() || s === idx.short.toLowerCase() || (s === idx.code && idx.isIdx)
+        || (s.includes("上证") && idx.code === "000001") || (s.includes("大盘") && idx.code === "000001")
+        || (s.includes("深成") && idx.code === "399001") || (s.includes("创业") && idx.code === "399006")
+        || (s.includes("科创") && idx.code === "000688")) return idx;
     }
     return null;
   }
@@ -1591,140 +2185,66 @@
     const listEl = document.getElementById("tvSearchList");
     if (!listEl) return;
     const q = query.trim();
-
     if (!q) {
-      const dragons = (getLM()?.ST?.unifiedStocks || [])
-        .filter((s) => s.isZT && (s.lbc >= 2 || s.isFanbao))
-        .slice(0, 6);
+      const dragons = (getLM()?.ST?.unifiedStocks || []).filter((s) => s.isZT && (s.lbc >= 2 || s.isFanbao)).slice(0, 6);
       const items = [
         ...DEFAULT_INDICES.map((x) => ({ code: x.code, name: x.name, sym: x.sym, isIdx: true, tag: "核心指数" })),
         ...dragons.map((s) => ({ code: s.code, name: s.name, sym: codeToSym(s.code), isIdx: false, tag: s.boardBadge || `${s.lbc}连板` }))
       ];
-      listEl.innerHTML = items.map((x) => `
-        <div class="tv-search-item" data-tv-pick="${x.sym}|${x.code}|${esc(x.name)}|${x.isIdx ? 1 : 0}">
-          <span><b>${esc(x.name)}</b> <small>${x.code}</small></span>
-          <small>${esc(x.tag)}</small>
-        </div>
-      `).join("");
+      listEl.innerHTML = items.map((x) => `<div class="tv-search-item" data-tv-pick="${x.sym}|${x.code}|${esc(x.name)}|${x.isIdx ? 1 : 0}"><span><b>${esc(x.name)}</b> <small>${x.code}</small></span><small>${esc(x.tag)}</small></div>`).join("");
       return;
     }
 
     const qLow = q.toLowerCase();
-    const matchedIdx = DEFAULT_INDICES.filter((x) =>
-      x.name.includes(q) || x.short.includes(q) || x.code.includes(q) || x.sym.includes(qLow)
-    );
-
+    const matchedIdx = DEFAULT_INDICES.filter((x) => x.name.includes(q) || x.short.includes(q) || x.code.includes(q) || x.sym.includes(qLow));
     let res = [];
     try {
-      if (getLM()?.apiGlobalSearch) {
-        res = await Promise.race([
-          getLM().apiGlobalSearch(q),
-          new Promise((resolve) => setTimeout(() => resolve([]), 3000))
-        ]);
-      }
+      if (getLM()?.apiGlobalSearch) res = await Promise.race([getLM().apiGlobalSearch(q), new Promise((r) => setTimeout(() => r([]), 3000))]);
     } catch {}
-    if (!res.length && /^\d{6}$/.test(q)) {
-      res = [{ Code: q, Name: q, SecurityTypeName: "A股" }];
-    }
+    if (!res.length && /^\d{6}$/.test(q)) res = [{ Code: q, Name: q, SecurityTypeName: "A股" }];
 
-    const seen = new Set();
-    const rows = [];
+    const seen = new Set(), rows = [];
     for (const idx of matchedIdx) {
       seen.add(idx.sym);
-      rows.push(`
-        <div class="tv-search-item" data-tv-pick="${idx.sym}|${idx.code}|${esc(idx.name)}|1">
-          <span><b>${esc(idx.name)}</b> <small>${idx.code}</small></span>
-          <small style="color:#60A5FA;">核心指数</small>
-        </div>
-      `);
+      rows.push(`<div class="tv-search-item" data-tv-pick="${idx.sym}|${idx.code}|${esc(idx.name)}|1"><span><b>${esc(idx.name)}</b> <small>${idx.code}</small></span><small style="color:#60A5FA;">核心指数</small></div>`);
     }
     for (const x of res.slice(0, 12)) {
       const c = String(x.Code || "").slice(-6);
       if (c.length !== 6) continue;
-      const nm = x.Name || c;
-      const isIdx = String(x.SecurityTypeName || "").includes("指数");
-      const sym = codeToSym(c, isIdx);
+      const nm = x.Name || c, isIdx = String(x.SecurityTypeName || "").includes("指数"), sym = codeToSym(c, isIdx);
       if (seen.has(sym)) continue;
       seen.add(sym);
-      rows.push(`
-        <div class="tv-search-item" data-tv-pick="${sym}|${c}|${esc(nm)}|${isIdx ? 1 : 0}">
-          <span><b>${esc(nm)}</b> <small>${c}</small></span>
-          <small>${esc(x.SecurityTypeName || "A股")}</small>
-        </div>
-      `);
+      rows.push(`<div class="tv-search-item" data-tv-pick="${sym}|${c}|${esc(nm)}|${isIdx ? 1 : 0}"><span><b>${esc(nm)}</b> <small>${c}</small></span><small>${esc(x.SecurityTypeName || "A股")}</small></div>`);
     }
-
-    listEl.innerHTML = rows.length
-      ? rows.join("")
-      : `<div style="padding:14px;text-align:center;font-size:11.5px;color:var(--tv-ink-3);">未找到匹配标的，可直接输入6位代码按回车分析</div>`;
+    listEl.innerHTML = rows.length ? rows.join("") : `<div style="padding:14px;text-align:center;font-size:11.5px;color:var(--tv-ink-3);">未找到匹配标的，可直接输入6位代码回车分析</div>`;
   }
 
   async function submitInlineSearch() {
     const inp = document.getElementById("tvInlineInp");
     const q = (inp?.value || "").trim();
     closeSearchPop();
-    if (!q) {
-      await loadStock(ST.code, ST.name, ST.isIdx, ST.tf, true);
-      showToast(`已按缠论规则重新推演 ${ST.name}`);
-      return;
-    }
-
+    if (!q) { await loadStock(ST.code, ST.name, ST.isIdx, ST.tf, true); showToast(`已重新推演 ${ST.name}`); return; }
     const idxHit = matchLocalIndex(q);
-    if (idxHit) {
-      if (inp) inp.value = "";
-      await loadStock(idxHit.code, idxHit.name, idxHit.isIdx);
-      return;
-    }
-
+    if (idxHit) { if (inp) inp.value = ""; await loadStock(idxHit.code, idxHit.name, idxHit.isIdx); return; }
     const pref = q.toLowerCase().match(/^(sh|sz)(\d{6})$/);
     if (pref) {
-      const sym = pref[1] + pref[2];
-      const isIdx = sym === "sh000001" || sym === "sz399001" || sym === "sz399006" || sym === "sh000688";
-      if (inp) inp.value = "";
-      await loadStock(pref[2], pref[2], isIdx);
-      return;
+      const sym = pref[1] + pref[2], isIdx = ["sh000001", "sz399001", "sz399006", "sh000688"].includes(sym);
+      if (inp) inp.value = ""; await loadStock(pref[2], pref[2], isIdx); return;
     }
-
-    if (/^\d{6}$/.test(q)) {
-      if (inp) inp.value = "";
-      await loadStock(q, q, false);
-      return;
-    }
-
+    if (/^\d{6}$/.test(q)) { if (inp) inp.value = ""; await loadStock(q, q, false); return; }
     const localHit = (getLM()?.ST?.unifiedStocks || []).find((s) => s.name === q || (s.name && s.name.includes(q)));
-    if (localHit?.code) {
-      if (inp) inp.value = "";
-      await loadStock(localHit.code, localHit.name, false);
-      return;
-    }
-
+    if (localHit?.code) { if (inp) inp.value = ""; await loadStock(localHit.code, localHit.name, false); return; }
     let res = [];
-    try {
-      if (getLM()?.apiGlobalSearch) {
-        res = await Promise.race([
-          getLM().apiGlobalSearch(q),
-          new Promise((resolve) => setTimeout(() => resolve([]), 3500))
-        ]);
-      }
-    } catch {}
-
+    try { if (getLM()?.apiGlobalSearch) res = await Promise.race([getLM().apiGlobalSearch(q), new Promise((r) => setTimeout(() => r([]), 3500))]); } catch {}
     if (Array.isArray(res) && res.length) {
-      const top = res[0];
-      const c = String(top.Code || "").slice(-6);
-      const nm = top.Name || c;
-      const isIdx = String(top.SecurityTypeName || "").includes("指数");
-      if (c.length === 6) {
-        if (inp) inp.value = "";
-        await loadStock(c, nm, isIdx);
-        return;
-      }
+      const top = res[0], c = String(top.Code || "").slice(-6);
+      if (c.length === 6) { if (inp) inp.value = ""; await loadStock(c, top.Name || c, String(top.SecurityTypeName || "").includes("指数")); return; }
     }
-
     showToast(`未找到「${q}」，请尝试输入 6 位股票代码`);
   }
 
   // -------------------------------------------------------------------------
-  // 7. Load Stock & Delegated Root Events
+  // 9. Load Stock & Delegated Root Events
   // -------------------------------------------------------------------------
   async function loadStock(code, name = "", isIdx = false, tf = null, force = false) {
     const clean = String(code || "").replace(/\D/g, "").slice(-6);
@@ -1753,14 +2273,89 @@
     root._tvBound = true;
 
     root.addEventListener("click", async (e) => {
-      if (e.target.closest("#tvAnalyzeBtn")) {
-        e.preventDefault();
-        submitInlineSearch();
+      if (e.target.closest("#tvAnalyzeBtn")) { e.preventDefault(); submitInlineSearch(); return; }
+      if (e.target.closest("#tvInlineInp")) { openSearchPop(e.target.value || ""); return; }
+
+      // ⓘ info button inside popover (stop toggle propagation!)
+      const infoBtn = e.target.closest("[data-tv-info]");
+      if (infoBtn) {
+        e.stopPropagation();
+        const id = infoBtn.dataset.tvInfo;
+        ST.activeInfoId = ST.activeInfoId === id ? null : id;
+        if (ST.openMenu) renderPopoverContent(ST.openMenu);
+        return;
+      }
+      if (e.target.closest("[data-tv-close-info]")) {
+        e.stopPropagation();
+        ST.activeInfoId = null;
+        if (ST.openMenu) renderPopoverContent(ST.openMenu);
+        return;
+      }
+      if (e.target.closest("[data-tv-close-menu]")) { e.stopPropagation(); closeMenuPopover(); return; }
+
+      // Popover triggers (📐 缠论与趋势 / 📊 指标库)
+      const menuBtn = e.target.closest("[data-tv-menu]");
+      if (menuBtn) {
+        e.stopPropagation();
+        toggleMenuPopover(menuBtn.dataset.tvMenu, menuBtn);
         return;
       }
 
-      if (e.target.closest("#tvInlineInp")) {
-        openSearchPop(e.target.value || "");
+      // Preset template click
+      const preBtn = e.target.closest("[data-tv-preset]");
+      if (preBtn) {
+        const key = preBtn.dataset.tvPreset;
+        const p = PRESETS[key];
+        if (p) {
+          ST.preset = key;
+          ST.layers = { ...DEFAULT_LAYERS, ...p.layers };
+          ST.subPane = p.subPane || "macd";
+          savePrefs();
+          syncHeaderUI();
+          applySeriesVisibility();
+          syncHubPriceLines();
+          scheduleOverlayDraw();
+          if (ST.openMenu) renderPopoverContent(ST.openMenu);
+          showToast(`已切换预设：${p.label}`);
+        }
+        return;
+      }
+
+      // Layer checkbox toggle inside popover (stopPropagation keeps popover open for multi-select!)
+      const lBtn = e.target.closest("[data-tv-layer]");
+      if (lBtn) {
+        e.stopPropagation();
+        const id = lBtn.dataset.tvLayer;
+        ST.layers[id] = !ST.layers[id];
+        ST.preset = "custom";
+        savePrefs();
+        if (id === "allowGapBi") {
+          runAnalysis(true);
+        } else {
+          applySeriesVisibility();
+          if (id === "hubs" || id === "trends" || id === "anomaly") syncHubPriceLines();
+          scheduleOverlayDraw();
+        }
+        syncHeaderUI();
+        if (ST.openMenu) renderPopoverContent(ST.openMenu);
+        return;
+      }
+
+      // Sub-pane indicator switch (from either sub-pane bar OR indicator popover)
+      const spBtn = e.target.closest("[data-tv-subpane]");
+      if (spBtn) {
+        if (spBtn.closest("#tvMenuPop")) e.stopPropagation();
+        ST.subPane = spBtn.dataset.tvSubpane;
+        savePrefs();
+        syncHeaderUI();
+        applySeriesVisibility();
+        if (ST.openMenu) renderPopoverContent(ST.openMenu);
+        return;
+      }
+
+      // Multi-timeframe resonance scan
+      if (e.target.closest("[data-tv-scan-mtf]")) {
+        scanMultiTimeframeResonance();
         return;
       }
 
@@ -1768,8 +2363,7 @@
       if (pick) {
         const [sym, code, name, idxFlag] = pick.dataset.tvPick.split("|");
         closeSearchPop();
-        const inp = document.getElementById("tvInlineInp");
-        if (inp) inp.value = "";
+        const inp = document.getElementById("tvInlineInp"); if (inp) inp.value = "";
         ST.sym = sym;
         loadStock(code, name, idxFlag === "1");
         return;
@@ -1779,15 +2373,10 @@
       if (tfBtn) {
         const nextTf = tfBtn.dataset.tvTf;
         if (nextTf !== ST.tf) {
-          ST.tf = nextTf;
-          ST.draft = null;
-          ST.loading = true;
-          syncHeaderUI();
+          ST.tf = nextTf; ST.draft = null; ST.loading = true; syncHeaderUI();
           const { qt } = await fetchKlines(ST.sym, ST.tf, false);
-          ST.loading = false;
-          if (qt) ST.qt = qt;
-          syncHeaderUI();
-          runAnalysis(false);
+          ST.loading = false; if (qt) ST.qt = qt;
+          syncHeaderUI(); runAnalysis(false);
         }
         return;
       }
@@ -1795,30 +2384,14 @@
       const biBtn = e.target.closest("[data-tv-bi]");
       if (biBtn) {
         ST.biMode = biBtn.dataset.tvBi;
-        syncHeaderUI();
-        runAnalysis(true);
-        showToast(`已切换「${ST.biMode === "new" ? "新笔" : ST.biMode === "old" ? "老笔" : "灵敏笔"}」规则`);
-        return;
-      }
-
-      const lBtn = e.target.closest("[data-tv-layer]");
-      if (lBtn) {
-        const id = lBtn.dataset.tvLayer;
-        ST.layers[id] = !ST.layers[id];
-        lBtn.classList.toggle("on", ST.layers[id]);
-        if (id === "ma") {
-          for (const ser of Object.values(TV.maSeries)) ser.applyOptions({ visible: !!ST.layers.ma });
-        }
-        if (id === "hubs" || id === "trends") syncHubPriceLines();
-        scheduleOverlayDraw();
+        savePrefs(); syncHeaderUI(); runAnalysis(true);
+        showToast(`已切换「${ST.biMode === "new" ? "标准新笔" : ST.biMode === "old" ? "严格老笔" : "灵敏笔"}」规则`);
         return;
       }
 
       const tBtn = e.target.closest("[data-tv-tool]");
       if (tBtn) {
-        ST.tool = tBtn.dataset.tvTool;
-        ST.draft = null;
-        syncHeaderUI();
+        ST.tool = tBtn.dataset.tvTool; ST.draft = null; syncHeaderUI();
         if (ST.tool !== "pan") {
           const hints = { trendline: "趋势线：点击起点与终点", hline: "水平线：在图表上单击价位", box: "手动中枢框：点击对角两点", measure: "测距尺：点击起点与终点测算涨跌幅" };
           showToast(hints[ST.tool] || "", 2600);
@@ -1832,18 +2405,9 @@
         if (a === "theme") { ST.lightCanvas = !ST.lightCanvas; syncHeaderUI(); applyChartTheme(); }
         else if (a === "dock") { ST.dockOpen = !ST.dockOpen; syncHeaderUI(); }
         else if (a === "fullscreen") { ST.fullscreen = !ST.fullscreen; syncHeaderUI(); }
-        else if (a === "reanalyze") {
-          await loadStock(ST.code, ST.name, ST.isIdx, ST.tf, true);
-          showToast(`已完成 ${ST.name} 最新缠论结构推演`);
-        } else if (a === "undo") {
-          const arr = getDrawings();
-          if (arr.length) { arr.pop(); scheduleOverlayDraw(); showToast("已撤销上一笔手绘"); }
-        } else if (a === "clear") {
-          getDrawings().length = 0;
-          ST.draft = null;
-          scheduleOverlayDraw();
-          showToast("已清空当前手绘");
-        }
+        else if (a === "reanalyze") { await loadStock(ST.code, ST.name, ST.isIdx, ST.tf, true); showToast(`已完成 ${ST.name} 完整历史推演`); }
+        else if (a === "undo") { const arr = getDrawings(); if (arr.length) { arr.pop(); scheduleOverlayDraw(); showToast("已撤销上一笔手绘"); } }
+        else if (a === "clear") { getDrawings().length = 0; ST.draft = null; scheduleOverlayDraw(); showToast("已清空当前手绘"); }
         return;
       }
 
@@ -1852,31 +2416,20 @@
         const total = ST.tvBars.length;
         if (!total) return;
         const cur = TV.mainChart.timeScale().getVisibleLogicalRange();
-        const span = cur ? Math.max(16, cur.to - cur.from) : 115;
+        const span = cur ? Math.max(16, cur.to - cur.from) : 120;
         const z = zBtn.dataset.tvZoom;
         let nextRange;
-        if (z === "in") {
-          const nextSpan = Math.max(20, span * 0.75);
-          nextRange = { from: Math.max(-0.5, (cur?.to ?? total) - nextSpan), to: cur?.to ?? total + 5 };
-        } else if (z === "out") {
-          const nextSpan = Math.min(total + 10, span * 1.32);
-          nextRange = { from: Math.max(-0.5, (cur?.to ?? total) - nextSpan), to: cur?.to ?? total + 5 };
-        } else {
-          const win = Math.min(total, 115);
-          nextRange = { from: Math.max(-0.5, total - win), to: total + 6 };
-        }
+        if (z === "in") nextRange = { from: Math.max(-0.5, (cur?.to ?? total) - Math.max(20, span * 0.72)), to: cur?.to ?? total + 10 };
+        else if (z === "out") nextRange = { from: Math.max(-0.5, (cur?.to ?? total) - Math.min(total + 14, span * 1.38)), to: cur?.to ?? total + 10 };
+        else if (z === "all") nextRange = { from: -2, to: total + 22 };
+        else nextRange = { from: Math.max(-0.5, total - Math.min(total, 125)), to: total + 22 };
         TV.mainChart.timeScale().setVisibleLogicalRange(nextRange);
-        TV.macdChart?.timeScale()?.setVisibleLogicalRange(nextRange);
+        TV.subChart?.timeScale()?.setVisibleLogicalRange(nextRange);
         return;
       }
 
       const dTab = e.target.closest("[data-tv-dtab]");
-      if (dTab) {
-        ST.dockTab = dTab.dataset.tvDtab;
-        syncHeaderUI();
-        renderDock();
-        return;
-      }
+      if (dTab) { ST.dockTab = dTab.dataset.tvDtab; syncHeaderUI(); renderDock(); return; }
 
       const fIdx = e.target.closest("[data-tv-focus-idx]");
       if (fIdx && TV.mainChart) {
@@ -1884,45 +2437,42 @@
         const total = ST.tvBars.length;
         if (Number.isFinite(targetIdx) && total) {
           const cur = TV.mainChart.timeScale().getVisibleLogicalRange();
-          const span = cur ? Math.max(40, Math.min(130, cur.to - cur.from)) : 90;
-          const nextRange = { from: Math.max(-0.5, targetIdx - span * 0.55), to: Math.min(total + 6, targetIdx + span * 0.45) };
+          const span = cur ? Math.max(40, Math.min(140, cur.to - cur.from)) : 95;
+          const nextRange = { from: Math.max(-0.5, targetIdx - span * 0.55), to: Math.min(total + 14, targetIdx + span * 0.45) };
           TV.mainChart.timeScale().setVisibleLogicalRange(nextRange);
-          TV.macdChart?.timeScale()?.setVisibleLogicalRange(nextRange);
-          updateHud(targetIdx);
-          updateMacdHud(targetIdx);
+          TV.subChart?.timeScale()?.setVisibleLogicalRange(nextRange);
+          updateHud(targetIdx); updateSubPaneHud(targetIdx);
         }
-        return;
       }
     });
 
     root.addEventListener("input", (e) => {
-      if (e.target && e.target.id === "tvInlineInp") {
+      if (e.target?.id === "tvInlineInp") {
         clearTimeout(_searchTimer);
         const val = e.target.value;
         _searchTimer = setTimeout(() => openSearchPop(val), 160);
+      } else if (e.target?.id === "tvWikiSearch") {
+        ST.wikiQuery = e.target.value;
+        renderDock();
+        const inp = document.getElementById("tvWikiSearch");
+        if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
       }
     });
 
     root.addEventListener("keydown", (e) => {
-      if (e.target && e.target.id === "tvInlineInp" && e.key === "Enter") {
-        e.preventDefault();
-        submitInlineSearch();
-      }
+      if (e.target?.id === "tvInlineInp" && e.key === "Enter") { e.preventDefault(); submitInlineSearch(); }
     });
 
     document.addEventListener("click", (e) => {
-      if (!e.target.closest("#tvSearchPop") && !e.target.closest("#tvInlineBox")) {
-        closeSearchPop();
-      }
-      if (e.target.closest("[data-star-code]") && ST.mounted && getLM()?.ST?.activeTab === "p06") {
-        setTimeout(syncHeaderUI, 40);
-      }
+      if (!e.target.closest("#tvSearchPop") && !e.target.closest("#tvInlineBox")) closeSearchPop();
+      if (!e.target.closest("#tvMenuPop") && !e.target.closest("[data-tv-menu]")) closeMenuPopover();
+      if (e.target.closest("[data-star-code]") && ST.mounted && getLM()?.ST?.activeTab === "p06") setTimeout(syncHeaderUI, 40);
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && ST.fullscreen) {
-        ST.fullscreen = false;
-        syncHeaderUI();
+      if (e.key === "Escape") {
+        if (ST.openMenu) closeMenuPopover();
+        else if (ST.fullscreen) { ST.fullscreen = false; syncHeaderUI(); }
       }
     });
   }

@@ -1170,6 +1170,294 @@
     }
   }
 
+  // =========================================================================
+  // 4. TAB 01 MERGED COMPARISON OVERLAY: Zero-DOM 2x DPR Canvas Painter
+  // =========================================================================
+  function paintMergedChart(canvas, hud, dates, seriesList, escFn) {
+    if (!canvas || !dates?.length) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = Math.max(360, canvas.clientWidth || 860);
+    const H = 300;
+    const PL = 52, PR = 20, PT = 16, PB = 268;
+    const n = dates.length;
+    const allVals = [0];
+    seriesList.forEach((s) => s.validPts.forEach((p) => allVals.push(p.pctCum)));
+    let lo = Math.min(...allVals), hi = Math.max(...allVals);
+    const sp = Math.max(2, hi - lo);
+    lo -= sp * 0.12; hi += sp * 0.14;
+    const gx = (i) => PL + (i / Math.max(1, n - 1)) * (W - PL - PR);
+    const gy = (v) => PB - ((v - lo) / (hi - lo)) * (PB - PT);
+    const y0 = gy(0);
+
+    const draw = (hoverIdx = -1) => {
+      if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      const isDark = document.documentElement.classList.contains("dark");
+
+      ctx.font = "700 10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "right";
+      for (let k = 0; k <= 4; k++) {
+        const v = lo + (hi - lo) * (k / 4), y = gy(v);
+        ctx.strokeStyle = isDark ? "rgba(255,255,255,0.08)" : "rgba(148,163,184,0.28)";
+        ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(W - PR, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = v >= 0 ? "#E11D48" : "#059669";
+        ctx.fillText(`${v >= 0 ? "+" : ""}${v.toFixed(1)}%`, PL - 6, y + 3.5);
+      }
+
+      ctx.strokeStyle = isDark ? "rgba(226,232,240,0.45)" : "rgba(71,85,105,0.55)";
+      ctx.lineWidth = 1.2; ctx.setLineDash([5, 3]);
+      ctx.beginPath(); ctx.moveTo(PL, y0); ctx.lineTo(W - PR, y0); ctx.stroke();
+      ctx.setLineDash([]);
+
+      const stride = Math.max(1, Math.floor(n / 7));
+      ctx.textAlign = "center"; ctx.fillStyle = isDark ? "#9CA3AF" : "#64748B";
+      ctx.font = "600 9.5px 'JetBrains Mono', monospace";
+      dates.forEach((ymd, i) => {
+        if (i % stride === 0 || i === n - 1) ctx.fillText(`${ymd.slice(4, 6)}.${ymd.slice(6, 8)}`, gx(i), H - 10);
+      });
+
+      seriesList.forEach((s) => {
+        if (!s.validPts.length) return;
+        ctx.save();
+        ctx.strokeStyle = s.it.def.color;
+        ctx.lineWidth = s.it.def.isBasket ? 2.4 : 2.0;
+        if (s.it.def.isBasket) ctx.setLineDash([5, 2.5]);
+        ctx.beginPath();
+        s.validPts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(gx(p.i), gy(p.pctCum)) : ctx.lineTo(gx(p.i), gy(p.pctCum))));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const lp = s.validPts[s.validPts.length - 1];
+        ctx.beginPath(); ctx.arc(gx(lp.i), gy(lp.pctCum), 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = s.it.def.color; ctx.strokeStyle = "#FFF"; ctx.lineWidth = 1.4; ctx.fill(); ctx.stroke();
+        ctx.restore();
+      });
+
+      if (hoverIdx >= 0 && hoverIdx < n) {
+        const cx = gx(hoverIdx);
+        ctx.save();
+        ctx.strokeStyle = isDark ? "rgba(226,232,240,0.6)" : "rgba(15,23,42,0.55)";
+        ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(cx, PT); ctx.lineTo(cx, PB); ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    draw(-1);
+    let raf = 0, lastIdx = -1;
+    canvas.onmousemove = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const idx = Math.max(0, Math.min(n - 1, Math.round(((sx - PL) / Math.max(1, W - PL - PR)) * (n - 1))));
+      if (idx === lastIdx) return;
+      lastIdx = idx;
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(lastIdx); });
+      if (hud) {
+        const ymd = dates[idx], dStr = `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`;
+        const snap = seriesList.map((s) => {
+          const p = s.pts[idx]; if (!p) return "";
+          const c = p.pctCum >= 0 ? "#E11D48" : "#059669";
+          return `<span style="display:inline-flex;align-items:center;gap:3px;white-space:nowrap;"><i style="width:7px;height:7px;border-radius:2px;background:${s.it.def.color};display:inline-block;"></i>${escFn(s.it.def.name)} <b style="color:${c};">${p.pctCum >= 0 ? "+" : ""}${p.pctCum.toFixed(1)}%</b></span>`;
+        }).filter(Boolean).join(" ");
+        hud.innerHTML = `<b style="color:var(--ink-1);margin-right:6px;">${dStr}</b> ${snap}`;
+      }
+    };
+    canvas.onmouseleave = () => { lastIdx = -1; draw(-1); };
+  }
+
+  // =========================================================================
+  // 5. TAB 01 3-TRACK EMOTION PULSE CHART: Zero-DOM 2x DPR Canvas Engine
+  // =========================================================================
+  function renderPulseCanvas(svgBox, opts) {
+    if (!svgBox || !opts?.pts?.length) return false;
+    const { pts, curI, tipEl, selectedYmd, emoStageMeta, updateReadout, positionTip, onClickDate, showZt = true, showDt = true, showBlow = true } = opts;
+
+    svgBox.querySelectorAll(".lm-skel, svg").forEach((n) => n.remove());
+    let canvas = svgBox.querySelector("canvas.lm-pulse-cv");
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.className = "lm-pulse-cv";
+      canvas.style.cssText = "width:100%;height:300px;display:block;cursor:crosshair;";
+      if (tipEl && tipEl.parentNode === svgBox) svgBox.insertBefore(canvas, tipEl);
+      else svgBox.appendChild(canvas);
+    }
+
+    const n = pts.length;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = Math.max(420, svgBox.clientWidth || 1000);
+    const H = 300;
+    const PL = 46, PR = 18, plotW = W - PL - PR;
+    const T1_TOP = 18, T1_BOT = 104, T1_H = T1_BOT - T1_TOP;
+    const T2_TOP = 122, T2_MID = 166, T2_BOT = 208;
+    const T3_TOP = 226, T3_BOT = 276, T3_H = T3_BOT - T3_TOP;
+    const maxZt = Math.max(45, ...pts.map((p) => p.zt)) * 1.1;
+    const maxDt = Math.max(20, ...pts.map((p) => p.dt)) * 1.15;
+    const maxBlow = Math.max(55, ...pts.map((p) => p.blow)) * 1.1;
+    const xOf = (i) => PL + (plotW / Math.max(1, n)) * (i + 0.5);
+    const bw = Math.max(3, Math.min(18, (plotW / Math.max(1, n)) * 0.62));
+
+    const draw = (hoverIdx = -1) => {
+      if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+      }
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      const isDark = document.documentElement.classList.contains("dark");
+      const gridCol = isDark ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.06)";
+      const axisCol = isDark ? "#9CA3AF" : "#6B7280";
+      const cRed = isDark ? "#E55358" : "#D9383E";
+      const cGreen = isDark ? "#1EB980" : "#0E9F6E";
+      const cGold = isDark ? "#E5A93C" : "#C97A16";
+
+      // Track labels & grid dividers
+      ctx.font = "700 9.5px Inter, sans-serif"; ctx.fillStyle = axisCol; ctx.textAlign = "left";
+      ctx.fillText("轨1 · 情绪周期温度 (0°–100°)", PL, 12);
+      ctx.fillText("轨2 · 涨停(红上) × 跌停(绿下) 多空镜像柱", PL, T2_TOP - 5);
+      ctx.fillText("轨3 · 炸板风险率 (%)", PL, T3_TOP - 5);
+
+      ctx.strokeStyle = gridCol; ctx.lineWidth = 1;
+      for (const y of [T1_TOP, (T1_TOP + T1_BOT) / 2, T1_BOT, T2_MID, T3_TOP, T3_BOT]) {
+        ctx.beginPath(); ctx.moveTo(PL, y); ctx.lineTo(W - PR, y); ctx.stroke();
+      }
+      ctx.textAlign = "right"; ctx.font = "600 9px 'JetBrains Mono', monospace";
+      ctx.fillText("100°", PL - 6, T1_TOP + 6);
+      ctx.fillText("50°", PL - 6, (T1_TOP + T1_BOT) / 2 + 3);
+      ctx.fillText("0°", PL - 6, T1_BOT);
+      ctx.fillText("0", PL - 6, T2_MID + 3);
+      ctx.fillText(`${Math.round(maxBlow)}%`, PL - 6, T3_TOP + 6);
+
+      // Selected day vertical highlight
+      if (curI >= 0 && curI < n) {
+        const sx = xOf(curI);
+        ctx.fillStyle = "rgba(225, 29, 72, 0.08)";
+        ctx.fillRect(sx - bw * 0.7, T1_TOP, bw * 1.4, T3_BOT - T1_TOP);
+      }
+
+      // Track 1: Smooth Emotion Wave Area + Line
+      const emoCoords = pts.map((p, i) => [xOf(i), T1_BOT - (Math.max(0, Math.min(100, p.emo)) / 100) * T1_H]);
+      const g1 = ctx.createLinearGradient(0, T1_TOP, 0, T1_BOT);
+      g1.addColorStop(0, "rgba(217, 56, 62, 0.22)"); g1.addColorStop(1, "rgba(43, 108, 176, 0.02)");
+      ctx.beginPath();
+      ctx.moveTo(emoCoords[0][0], T1_BOT);
+      emoCoords.forEach(([x, y]) => ctx.lineTo(x, y));
+      ctx.lineTo(emoCoords[n - 1][0], T1_BOT);
+      ctx.closePath();
+      ctx.fillStyle = g1; ctx.fill();
+
+      ctx.beginPath();
+      emoCoords.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.strokeStyle = cRed; ctx.lineWidth = 2.2; ctx.stroke();
+
+      // Track 2: Mirror ZT/DT Bars
+      pts.forEach((p, i) => {
+        const x = xOf(i);
+        if (showZt && p.zt > 0) {
+          const h = (p.zt / maxZt) * (T2_MID - T2_TOP - 2);
+          ctx.fillStyle = p.ymd === selectedYmd ? cRed : "rgba(217, 56, 62, 0.72)";
+          ctx.fillRect(x - bw / 2, T2_MID - h, bw, Math.max(1.5, h));
+        }
+        if (showDt && p.dt > 0) {
+          const h = (p.dt / maxDt) * (T2_BOT - T2_MID - 2);
+          ctx.fillStyle = p.ymd === selectedYmd ? cGreen : "rgba(14, 159, 110, 0.75)";
+          ctx.fillRect(x - bw / 2, T2_MID, bw, Math.max(1.5, h));
+        }
+      });
+
+      // Track 3: Blow Rate Line + Area + 40% Danger Line
+      if (showBlow) {
+        const y40 = T3_BOT - (Math.min(maxBlow, 40) / maxBlow) * T3_H;
+        ctx.save();
+        ctx.strokeStyle = cRed; ctx.globalAlpha = 0.5; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(PL, y40); ctx.lineTo(W - PR, y40); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = cRed; ctx.globalAlpha = 0.85; ctx.font = "700 8.5px 'JetBrains Mono', monospace"; ctx.textAlign = "right";
+        ctx.fillText("40%警戒", W - PR - 2, y40 - 3);
+        ctx.restore();
+
+        const bCoords = pts.map((p, i) => [xOf(i), T3_BOT - (Math.min(maxBlow, p.blow) / maxBlow) * T3_H]);
+        const g3 = ctx.createLinearGradient(0, T3_TOP, 0, T3_BOT);
+        g3.addColorStop(0, "rgba(217, 56, 62, 0.18)");
+        g3.addColorStop(0.5, "rgba(201, 122, 22, 0.10)");
+        g3.addColorStop(1, "rgba(201, 122, 22, 0.01)");
+        ctx.beginPath();
+        ctx.moveTo(bCoords[0][0], T3_BOT);
+        bCoords.forEach(([x, y]) => ctx.lineTo(x, y));
+        ctx.lineTo(bCoords[n - 1][0], T3_BOT);
+        ctx.closePath();
+        ctx.fillStyle = g3; ctx.fill();
+
+        ctx.beginPath();
+        bCoords.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.strokeStyle = cGold; ctx.lineWidth = 1.95; ctx.stroke();
+      }
+
+      // Bottom Date Ticks
+      const stride = Math.max(1, Math.floor(n / 8));
+      ctx.textAlign = "center"; ctx.fillStyle = axisCol; ctx.font = "600 9px 'JetBrains Mono', monospace";
+      pts.forEach((p, i) => {
+        if (i % stride === 0 || i === n - 1) ctx.fillText(p.d, xOf(i), H - 6);
+      });
+
+      // Crosshair
+      if (hoverIdx >= 0 && hoverIdx < n) {
+        const cx = xOf(hoverIdx), p = pts[hoverIdx], st = emoStageMeta(p.emo);
+        ctx.save();
+        ctx.strokeStyle = isDark ? "rgba(226,232,240,0.55)" : "rgba(15,23,42,0.45)";
+        ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.moveTo(cx, T1_TOP); ctx.lineTo(cx, T3_BOT); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(cx, emoCoords[hoverIdx][1], 4, 0, Math.PI * 2);
+        ctx.fillStyle = st.col; ctx.strokeStyle = "#FFF"; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+    };
+
+    draw(-1);
+    updateReadout?.(pts[curI] || pts[n - 1], curI > 0 ? pts[curI - 1] : null);
+
+    let raf = 0, lastIdx = -1;
+    canvas.onmousemove = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const idx = Math.max(0, Math.min(n - 1, Math.floor(((sx - PL) / Math.max(1, plotW)) * n)));
+      if (idx !== lastIdx) {
+        lastIdx = idx;
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(lastIdx); });
+        const p = pts[idx], st = emoStageMeta(p.emo);
+        updateReadout?.(p, idx > 0 ? pts[idx - 1] : null);
+        if (tipEl) {
+          tipEl.innerHTML = `
+            <div class="gt-head"><span>${p.full}</span><span style="color:${st.col};font-weight:800;">${Math.round(p.emo)}° · ${st.label}</span></div>
+            <div class="gt-row"><span>涨停 / 跌停</span><span><b style="color:#FF8D85;">${p.zt}家</b> / <b style="color:#6EE2C2;">${p.dt}家</b></span></div>
+            <div class="gt-row"><span>炸板率</span><span><b style="color:#F2D08A;">${p.blow.toFixed(1)}%</b></span></div>
+            <div class="gt-row"><span>最高板</span><span><b>${p.maxB}B · ${p.topName}</b></span></div>
+          `;
+          tipEl.style.display = "block";
+        }
+      }
+      if (tipEl && positionTip) positionTip(tipEl, svgBox, e.clientX, e.clientY);
+    };
+    canvas.onmouseleave = () => {
+      lastIdx = -1; draw(-1);
+      if (tipEl) tipEl.style.display = "none";
+      updateReadout?.(pts[curI] || pts[n - 1], curI > 0 ? pts[curI - 1] : null);
+    };
+    canvas.onclick = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const idx = Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - rect.left - PL) / Math.max(1, plotW)) * n)));
+      if (pts[idx]?.ymd) onClickDate?.(pts[idx].ymd);
+    };
+    return true;
+  }
+
   window.LongMaiTVCore = {
     toTvTime,
     normalizeBars,
@@ -1178,6 +1466,8 @@
     linkTimeScales,
     renderHero,
     renderStockKline,
-    paintMiniCard
+    paintMiniCard,
+    paintMergedChart,
+    renderPulseCanvas
   };
 })();

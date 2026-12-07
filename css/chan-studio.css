@@ -550,7 +550,7 @@
 
 .tv-dock-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   border-bottom: 1px solid var(--tv-border);
   flex-shrink: 0;
 }
@@ -583,6 +583,7 @@
 .tv-dock-body::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 4px; }
 
 .tv-card {
+  flex-shrink: 0;
   padding: 10px 11px;
   border-radius: 10px;
   background: var(--tv-panel-2);
@@ -799,8 +800,421 @@
 }
 .tv-rules-list b { color: var(--tv-ink-1); }
 
+/* ---------- 4. v24.0 PRESETS, DROPDOWN PANELS, SUB-PANE SWITCHER & ENCYCLOPEDIA ---------- */
+.tv-preset-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--tv-bg);
+  border: 1px solid var(--tv-border);
+}
+.tv-preset-btn {
+  height: 23px;
+  padding: 0 7.5px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--tv-ink-2);
+  font-size: 10.6px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.13s ease;
+}
+.tv-preset-btn:hover { color: var(--tv-ink-1); background: rgba(148, 163, 184, 0.14); }
+.tv-preset-btn.active {
+  background: linear-gradient(135deg, #2962FF, #3B82F6);
+  color: #FFFFFF !important;
+  box-shadow: 0 1px 6px rgba(41, 98, 255, 0.35);
+}
+
+.tv-menu-trigger {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6.5px;
+  border: 1px solid rgba(96, 165, 250, 0.42);
+  background: rgba(41, 98, 255, 0.14);
+  color: #93C5FD;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: all 0.13s ease;
+}
+.tv-menu-trigger:hover, .tv-menu-trigger.open {
+  background: var(--tv-blue);
+  border-color: var(--tv-blue);
+  color: #FFFFFF;
+}
+.tv-light .tv-menu-trigger { color: #1D4ED8; background: rgba(41, 98, 255, 0.08); }
+.tv-light .tv-menu-trigger:hover, .tv-light .tv-menu-trigger.open { color: #FFFFFF; background: var(--tv-blue); }
+
+.tv-menu-badge {
+  font-family: var(--font-mono);
+  font-size: 9.8px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: inherit;
+}
+
+/* Floating TradingView Checkable Popover Panel */
+.tv-menu-pop {
+  position: fixed;
+  z-index: 990;
+  width: 372px;
+  max-width: calc(100vw - 20px);
+  max-height: min(560px, calc(100vh - 110px));
+  background: var(--tv-panel);
+  border: 1px solid var(--tv-blue);
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.tv-menu-pop.open { display: flex; }
+.tv-menu-head {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--tv-border);
+  background: var(--tv-panel-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--tv-ink-1);
+}
+.tv-menu-body {
+  overflow-y: auto;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+}
+.tv-menu-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tv-menu-sec-t {
+  font-size: 10.2px;
+  font-weight: 800;
+  color: var(--tv-ink-3);
+  letter-spacing: 0.3px;
+  display: flex;
+  justify-content: space-between;
+}
+.tv-menu-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.tv-chk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 5.5px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--tv-border);
+  background: var(--tv-bg);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.tv-chk-row:hover { border-color: rgba(96, 165, 250, 0.55); }
+.tv-chk-row.on {
+  border-color: color-mix(in srgb, var(--lc, #2962FF) 65%, transparent);
+  background: color-mix(in srgb, var(--lc, #2962FF) 14%, var(--tv-bg));
+}
+.tv-chk-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tv-chk-box {
+  flex: 0 0 13px;
+  height: 13px;
+  border-radius: 3.5px;
+  border: 1.4px solid var(--tv-ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 900;
+  color: transparent;
+}
+.tv-chk-row.on .tv-chk-box {
+  background: var(--lc, #2962FF);
+  border-color: var(--lc, #2962FF);
+  color: #FFFFFF;
+}
+.tv-chk-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--tv-ink-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-info-dot {
+  flex: 0 0 17px;
+  height: 17px;
+  border-radius: 50%;
+  border: 1px solid var(--tv-border);
+  background: transparent;
+  color: var(--tv-ink-3);
+  font-size: 10px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.tv-info-dot:hover { background: var(--tv-blue); border-color: var(--tv-blue); color: #FFF; }
+
+/* Inline Popover Rule / Indicator Explanation Card */
+.tv-info-card {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: rgba(41, 98, 255, 0.11);
+  border: 1px solid rgba(41, 98, 255, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.6px;
+  line-height: 1.45;
+  color: var(--tv-ink-1);
+}
+.tv-info-card-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11.4px;
+  font-weight: 900;
+  color: #60A5FA;
+}
+.tv-light .tv-info-card-h { color: #1D4ED8; }
+
+/* Sub-Pane Switcher Tabs inside Lower TradingView Pane */
+.tv-subpane-bar {
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  right: 74px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+}
+.tv-subpane-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tv-panel) 88%, transparent);
+  border: 1px solid var(--tv-border);
+  pointer-events: auto;
+}
+.tv-sp-tab {
+  height: 20px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tv-ink-2);
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tv-sp-tab:hover { color: var(--tv-ink-1); }
+.tv-sp-tab.active { background: var(--tv-blue); color: #FFFFFF; }
+.tv-subpane-hud {
+  display: flex;
+  gap: 9px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Interactive On-Chart Hover Trace Tooltip */
+.tv-hover-card {
+  position: absolute;
+  z-index: 12;
+  max-width: 280px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(19, 23, 34, 0.95);
+  border: 1px solid rgba(96, 165, 250, 0.55);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  color: #E2E8F0;
+  font-size: 10.8px;
+  line-height: 1.48;
+  pointer-events: none;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+}
+.tv-hover-card.show { display: flex; }
+.tv-hc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 900;
+  font-size: 11.5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  padding-bottom: 4px;
+}
+.tv-hc-lesson {
+  font-size: 9.8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(41, 98, 255, 0.25);
+  color: #93C5FD;
+  font-weight: 800;
+}
+
+/* Complete-Classification IF-THEN Branches (当下完全分类) */
+.tv-branch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tv-branch-row {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: var(--tv-bg);
+  border: 1px solid var(--tv-border);
+  border-left: 3px solid var(--bc, #2962FF);
+  font-size: 10.5px;
+  line-height: 1.42;
+  color: var(--tv-ink-2);
+}
+.tv-branch-row b { color: var(--tv-ink-1); }
+.tv-branch-stop {
+  font-family: var(--font-mono);
+  font-size: 9.8px;
+  color: var(--bc, #F59E0B);
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+/* 4-Timeframe Interval-Nesting Resonance Matrix (四周期区间套) */
+.tv-mtf-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.tv-mtf-cell {
+  padding: 6px 7px;
+  border-radius: 7px;
+  background: var(--tv-bg);
+  border: 1px solid var(--tv-border);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  transition: border-color 0.13s ease;
+}
+.tv-mtf-cell:hover { border-color: var(--tv-blue); }
+.tv-mtf-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.6px;
+  font-weight: 900;
+  color: var(--tv-ink-1);
+}
+.tv-mtf-dot { width: 7px; height: 7px; border-radius: 50%; }
+.tv-mtf-dot.bull { background: #F23645; box-shadow: 0 0 6px rgba(242, 54, 69, 0.7); }
+.tv-mtf-dot.bear { background: #10B981; box-shadow: 0 0 6px rgba(16, 185, 129, 0.7); }
+.tv-mtf-dot.neutral { background: #F59E0B; }
+.tv-mtf-desc { font-size: 9.8px; color: var(--tv-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 4D Divergence Breakdown Chips */
+.tv-4d-chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+.tv-4d-chip {
+  padding: 4px 5px;
+  border-radius: 6px;
+  background: var(--tv-bg);
+  border: 1px solid var(--tv-border);
+  text-align: center;
+}
+.tv-4d-chip span { display: block; font-size: 9.2px; color: var(--tv-ink-3); }
+.tv-4d-chip b { font-family: var(--font-mono); font-size: 10.5px; color: var(--tv-ink-1); }
+
+/* Encyclopedia Tab inside Right Dock */
+.tv-enc-search {
+  flex-shrink: 0;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--tv-border);
+  background: var(--tv-bg);
+  color: var(--tv-ink-1);
+  font-size: 11.4px;
+  outline: none;
+}
+.tv-enc-search:focus { border-color: var(--tv-blue); }
+.tv-enc-card {
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--tv-bg);
+  border: 1px solid var(--tv-border);
+  overflow: hidden;
+}
+.tv-enc-card summary {
+  padding: 8px 9px;
+  font-size: 11.3px;
+  font-weight: 800;
+  color: var(--tv-ink-1);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  list-style: none;
+}
+.tv-enc-card summary::-webkit-details-marker { display: none; }
+.tv-enc-card[open] summary { border-bottom: 1px solid var(--tv-border); background: rgba(41, 98, 255, 0.08); }
+.tv-enc-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(148, 163, 184, 0.16);
+  color: var(--tv-ink-2);
+}
+.tv-enc-body {
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 10.5px;
+  line-height: 1.48;
+  color: var(--tv-ink-2);
+}
+.tv-enc-body b { color: var(--tv-ink-1); }
+
 @media (max-width: 1180px) {
-  .tv-dock { flex: 0 0 256px; }
+  .tv-dock { flex: 0 0 264px; }
 }
 @media (max-width: 900px) {
   .tv-shell { height: auto; min-height: 760px; }

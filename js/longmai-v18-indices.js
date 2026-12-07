@@ -12,7 +12,7 @@
   if (window.__LM18_BOOTED) return;
   window.__LM18_BOOTED = true;
 
-  const VERSION = "v22.0";
+  const VERSION = "v24.0";
   const SEEN_KEY = "longmai_seen_version";
   const PREFS_KEY = "longmai_v19_prefs";
 
@@ -925,7 +925,9 @@
       <div class="v18-merge-stage">
         <div class="v18-merge-chart-box">
           <div class="v18-merge-hud" id="v18MergeHud">移动鼠标查看任意交易日各指数累计涨跌幅对比（虚线 = 热股前十 / 成交前十合成指数）</div>
-          <svg id="v18MergeSvg" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;cursor:crosshair;">${out.join("")}</svg>
+          ${window.LongMaiTVCore?.paintMergedChart
+            ? `<canvas id="v18MergeCanvas" style="width:100%;height:300px;display:block;cursor:crosshair;"></canvas>`
+            : `<svg id="v18MergeSvg" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;cursor:crosshair;">${out.join("")}</svg>`}
         </div>
         <div class="v18-merge-rank">
           <div style="font-size:11.2px;font-weight:800;color:var(--ink-1);padding-bottom:6px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;">
@@ -956,9 +958,15 @@
       </div>
     `;
 
+    const cv = wrap.querySelector("#v18MergeCanvas");
+    const hud = wrap.querySelector("#v18MergeHud");
+    if (cv && window.LongMaiTVCore?.paintMergedChart) {
+      window.LongMaiTVCore.paintMergedChart(cv, hud, dates, seriesList, esc);
+      return;
+    }
+
     const svg = wrap.querySelector("#v18MergeSvg");
     const cross = wrap.querySelector("#v18MergeCross");
-    const hud = wrap.querySelector("#v18MergeHud");
     if (svg && cross && hud) {
       svg.addEventListener("mousemove", (e) => {
         const rect = svg.getBoundingClientRect();
@@ -1502,16 +1510,17 @@
         <div class="v18-log-body">
           <div class="v18-log-ver current">
             <div class="v18-log-vh">
-              <b>${VERSION}（最新）· 06 缠论分析（TradingView 专业多周期自动画笔/线段/中枢/买卖点终端）</b>
-              <span>2026-12-06</span>
+              <b>${VERSION}（最新）· 缠论全能 TV 版 × 7年超长K线 × 16大指标库 × 全站零卡顿 Canvas</b>
+              <span>2026-12-07</span>
             </div>
             <ul>
-              <li><b>严格实现缠中说禅 108 课核心规则</b>：全自动执行 <b>K 线包含处理（向上高高 / 向下低低）→ 顶底分型 → 成笔（一键切换新笔/老笔/灵敏笔）→ 特征序列线段 → 中枢（ZG/ZD/GG/DD 及动态延伸）→ MACD(12,26,9) 进入段 vs 离开段背驰量化 → 一二三类买卖点（1B/2B/类2B/3B/1S/2S/3S）</b>自动标注。</li>
-              <li><b>TradingView Pro 级交互画布</b>：高分屏 Canvas 60fps 丝滑滚轮缩放与拖拽平移，支持 <b>5分 / 15分 / 30分 / 60分 / 日线 / 周线</b> 区间套多周期直连切换；内置左侧画图工具栏（趋势线、水平支撑/阻力线、手动中枢框、涨跌幅/K线测距尺）与同步 MACD 副图。</li>
-              <li><b>全站联动</b>：任意个股看盘抽屉顶部新增 <code>📐 缠论分析</code> 一键直达，右侧诊断栏实时输出走势定性、中枢坐标、MACD 力度衰减比与可点击定位的买卖点清单。</li>
+              <li><b>历史 K 线深度暴增 6–10 倍</b>：日线拼接直拉 <b>1,600–1,900 根（~7 年至今日实时）</b>、周线 <b>800 根（15.6 年）</b>、1分/5分/15分/30分/60分全周期各 <b>800 根</b>，彻底看清多年大级别中枢与完整牛熊结构。</li>
+              <li><b>100% 严格落实缠中说禅 108 课规则</b>：修正标准新笔独立 K 线阈值（彻底找回 20–30 日平台中枢）+ 跳空缺口成笔 + 强/标/弱三档分型与<b>第4K停顿确认</b> + 线段一二类破坏 + <b>笔中枢 / 线段大中枢 / 强势类中枢</b>三层嵌套（延伸/升级/扩展/新生）+ 同级别分解线 + <b>4维背驰量化</b>（MACD面积×DIF×斜率×量能+回抽零轴）+ <code>1B/2B/类2B/准3B/3B/二三买重合/小转大顶</code> + <b>走势必完美·当下完全分类 A/B/C 三路径</b>。</li>
+              <li><b>16 大短线/波段主副图指标 + 完整中文百科</b>：主图集成 <code>MA / EMA / BOLL / SuperTrend / BBI / 60日筹码峰 / 涨停基因与未补缺口 / 游资量价 / 2026严重异动红线</code>，副图 6 大指标零闪烁秒切（<code>MACD背驰版 / VOL / OBV / KDJ / RSI / BIAS</code>）；所有规则与指标均支持<b>独立勾选 + 点 ⓘ 弹详细解说 + 右栏 📖 百科全书 + 4周期区间套一键共振扫描</b>。</li>
+              <li><b>首页最后 2 张重型 SVG 全面升级为 2× DPR 零卡顿 Canvas</b>：情绪三轨同步图与 12 指数合并叠图彻底零 DOM 重绘，配合官方 TradingView <code>LightweightCharts v4.2.3</code> 内核实现全站 60–120fps 顺滑体验。</li>
             </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-              <button type="button" class="zbtn on" data-v18-jump="chan-studio">📐 立即打开 06 缠论分析 (TradingView) →</button>
+              <button type="button" class="zbtn on" data-v18-jump="chan-studio">📐 立即打开 06 缠论全能 TV 工作台 →</button>
               <button type="button" class="zbtn" data-v18-jump="hot-radar">🔥 查看 05 全网人气聚合 →</button>
             </div>
           </div>
