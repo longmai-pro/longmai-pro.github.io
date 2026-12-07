@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="龙脉 LongMai" />
   <meta name="referrer" content="no-referrer" />
   <meta name="theme-color" content="#09090B" />
-  <title>龙脉 LongMai · A股每日择时列表·自由指标·筹码·历史分时终端 v29.0</title>
+  <title>龙脉 LongMai · 市场复盘</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23161B22'/><path d='M5 23 C11 23, 12 9, 18 14 C22 17, 24 8, 27 8' fill='none' stroke='%23D9383E' stroke-width='3' stroke-linecap='round'/></svg>" />
@@ -1448,9 +1448,9 @@
   <link rel="stylesheet" href="./css/chan-studio.css?v=250">
   <link rel="stylesheet" href="./css/timing-us.css?v=270">
   <link rel="stylesheet" href="./css/v28-mobile-feed.css?v=290">
-  <link rel="stylesheet" href="./css/market-layout.css?v=302">
+  <link rel="stylesheet" href="./css/market-layout.css?v=303">
 </head>
-<body>
+<body data-workspace="p01">
   <div class="sb-backdrop" id="sbBackdrop"></div>
   <div class="app-shell" id="appShell">
 
@@ -1579,77 +1579,91 @@
         <header class="app-header">
           <div class="hdr-left">
             <button class="icon-btn" id="btnSidebarToggle" type="button" title="展开/收起侧边栏" aria-label="展开或收起侧边栏">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+              <span class="wordmark">龙脉</span>
             </button>
             <span class="hdr-sep"></span>
-            <span class="hdr-crumb" id="pageCrumb">市场总览</span>
+            <h1 class="hdr-crumb" id="pageCrumb">市场总览</h1>
+          </div>
+          <div class="hdr-right">
+            <details class="header-pop calendar-pop" id="reviewCalendar">
+              <summary aria-label="选择复盘日期"><span id="reviewDate">复盘日期</span><span class="chevron" aria-hidden="true"></span></summary>
+              <div class="header-sheet">
+                <h2>复盘日期</h2>
+                <div id="dateChips"><span class="sheet-note">正在读取交易日…</span></div>
+                <p class="sheet-note" id="mobileMarketStatus">正在同步 A 股复盘数据</p>
+              </div>
+            </details>
+            <details class="header-pop search-pop" id="headerSearch">
+              <summary aria-label="搜索 A 股"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></summary>
+              <div class="header-sheet">
+            <div class="gsearch-wrap">
+              <span class="gsearch-ico">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              </span>
+              <input class="gsearch-inp" id="globalSearch" type="search" autocomplete="off" aria-label="搜索 A 股名称或代码" placeholder="搜索 A 股" />
+              <span class="kbd-hint">⌘K</span>
+              <div class="gsearch-drop" id="globalDrop"></div>
+            </div>
+              </div>
+            </details>
+            <details class="header-pop tools-pop" id="siteTools">
+              <summary aria-label="打开工具"><svg width="21" height="18" viewBox="0 0 24 18" fill="currentColor" aria-hidden="true"><circle cx="4" cy="9" r="1.7"/><circle cx="12" cy="9" r="1.7"/><circle cx="20" cy="9" r="1.7"/></svg></summary>
+              <div class="header-sheet">
+                <div class="site-actions">
+            <button class="icon-btn" id="btnOverseas" type="button" title="美股 / 外围板块 K 线速览抽屉" aria-label="美股与外围行情">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg><span>外围行情</span>
+            </button>
+            <button class="icon-btn" id="btnExportReview" type="button" title="一键导出今日完整复盘日报 (.md)" aria-label="导出今日复盘日报">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>导出复盘</span>
+            </button>
+            <button class="icon-btn" id="btnOpenSop" type="button" title="v3.0 交易体系随身速查抽屉 (快捷键 ?)" aria-label="交易体系速查">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg><span>交易体系</span>
+            </button>
+            <button class="icon-btn" id="btnSentinel" type="button" title="盘中异动哨兵（点击手动扫盘 / 可开启自动盯盘）" aria-label="盘中异动哨兵">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>异动提醒</span>
+            </button>
+            <button class="icon-btn" id="btnTheme" type="button" title="切换浅色 / 暗黑主题 (快捷键 D)" aria-label="切换浅色或暗黑主题">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" opacity="0.85"/></svg><span>切换主题</span>
+            </button>
+                </div>
+                <details class="market-context">
+                  <summary>A 股盘面快照</summary>
             <div class="hdr-live">
               <span class="pulse" id="pulseDot"></span>
               <span id="statusTxt">正在连接东方财富实时行情与 160 日 K 线...</span>
               <span id="cdTxt">60s</span>
             </div>
-            <button class="v18-ver-btn" id="btnVersionLog" type="button" title="查看本次及历史版本更新内容"><span class="v18-new-dot" id="v18NewDot"></span>版本记录</button>
-          </div>
-          <div class="hdr-right">
-            <div class="gsearch-wrap">
-              <span class="gsearch-ico">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              </span>
-              <input class="gsearch-inp" id="globalSearch" type="search" autocomplete="off" placeholder="搜索任意 A 股（名称/代码）..." />
-              <span class="kbd-hint">⌘K</span>
-              <div class="gsearch-drop" id="globalDrop"></div>
-            </div>
-            <button class="icon-btn" id="btnOverseas" type="button" title="美股 / 外围板块 K 线速览抽屉" aria-label="美股与外围行情">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-            </button>
-            <button class="icon-btn" id="btnExportReview" type="button" title="一键导出今日完整复盘日报 (.md)" aria-label="导出今日复盘日报">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            </button>
-            <button class="icon-btn" id="btnOpenSop" type="button" title="v3.0 交易体系随身速查抽屉 (快捷键 ?)" aria-label="交易体系速查">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-            </button>
-            <button class="icon-btn" id="btnSentinel" type="button" title="盘中异动哨兵（点击手动扫盘 / 可开启自动盯盘）" aria-label="盘中异动哨兵">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-            </button>
-            <button class="icon-btn" id="btnTheme" type="button" title="切换浅色 / 暗黑主题 (快捷键 D)" aria-label="切换浅色或暗黑主题">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" opacity="0.85"/></svg>
-            </button>
+                  <div class="mobile-regime-strip" id="mobileRegimeStrip"></div>
+                  <div class="compact-ticker" id="compactTicker"></div>
+                </details>
+                <button class="v18-ver-btn" id="btnVersionLog" type="button" title="查看本次及历史版本更新内容"><span class="v18-new-dot" id="v18NewDot"></span>版本记录</button>
+              </div>
+            </details>
           </div>
         </header>
-
-        <!-- MOBILE QUICK REGIME & POSITION STRIP (Visible on <=1024px) -->
-        <div class="mobile-regime-strip" id="mobileRegimeStrip"></div>
-
-        <!-- CLEAN DATE TIMELINE STRIP -->
-        <div class="sub-strip">
-          <div class="date-strip">
-            <span style="font-size:11px;font-weight:600;color:var(--ink-3);white-space:nowrap;margin-right:2px;">复盘日期</span>
-            <div id="dateChips" style="display:flex;gap:6px;"></div>
-          </div>
-        </div>
-
-        <!-- MAIN WORKSPACE CONTENT -->
         <div class="app-content" id="appContent">
-
-          <!-- COMPACT SINGLE-LINE LIVE TICKER (Auto-Active on Tabs 02-06 -> +30% Viewport!) -->
-          <div class="compact-ticker" id="compactTicker"></div>
-
-          <!-- 6-TILE SHADCN KPI STRIP (Full Display on Overview Tab 01) -->
-          <section class="kpi-row" id="kpiRow"></section>
-
           <!-- 5-WORKSPACE STAGE (Zero Bloat, Instant Clean Switch) -->
           <main class="tab-stage" id="tabStage">
 
             <!-- WORKSPACE 01: FULL-WIDTH HERO K-LINE × 160-DAY REAL S-CURVE -->
             <div class="tab-panel active" id="panel-p01">
-              <div class="sec-h" id="sec01">
-                <h2 class="sec-t">市场总览</h2>
-                <span class="sec-sub">指数走势与市场情绪 · 160 个交易日</span>
-              </div>
-              <div class="regime-bar" id="regimeRouterBar">
-                <div class="rr-left"><span class="sig-dot" style="background:var(--blue);"></span><span style="font-size:11.4px;color:var(--ink-3);font-weight:600;">情绪风格路由：正在同步全市场涨跌家数、黄白线剪刀差与昨连板 (BK0816)...</span></div>
-              </div>
-
+              <section class="market-brief" id="marketBrief" aria-labelledby="marketBriefTitle">
+                <div class="brief-top" id="sec01">
+                  <div><h2 id="marketBriefTitle">市场温度</h2><p id="briefDate">正在读取复盘数据</p></div>
+                  <button class="brief-link" data-tab-go="p03" type="button">龙头梯队 <span aria-hidden="true">↗</span></button>
+                </div>
+                <div class="brief-main">
+                  <div class="brief-reading"><div><strong id="briefScore">—</strong><span>°</span></div><small id="briefChange"></small></div>
+                  <figure class="brief-chart" id="briefChart" aria-label="近期市场温度走势"></figure>
+                </div>
+                <dl class="brief-stats">
+                  <div><dt>涨停</dt><dd id="briefUp">—</dd></div>
+                  <div><dt>跌停</dt><dd id="briefDown">—</dd></div>
+                  <div><dt>炸板率</dt><dd id="briefBlow">—</dd></div>
+                  <div><dt>最高连板</dt><dd id="briefHeight">—</dd></div>
+                </dl>
+              </section>
+              <section class="kpi-row" id="kpiRow" aria-label="指数与成交额"></section>
               <!-- v18.0 MULTI-INDEX × THS HOT10 × TOP-TURNOVER PANORAMA BOX -->
               <section class="v18-idx-hub" id="v18IndexHub"></section>
 
@@ -1689,12 +1703,16 @@
                 </div>
               </div>
 
+              <div class="regime-bar" id="regimeRouterBar">
+                <div class="rr-left"><span class="sig-dot" style="background:var(--blue);"></span><span style="font-size:11.4px;color:var(--ink-3);font-weight:600;">正在同步市场宽度与连板表现…</span></div>
+              </div>
+
               <!-- v12.0 UNIFIED TRADINGVIEW-STYLE 3-TRACK SYNCHRONIZED EMOTION & BREADTH MASTER CANVAS -->
               <section class="glass-card" id="ztDtBlowCard" style="min-width:0;display:flex;flex-direction:column;gap:10px;">
                 <div class="chart-toolbar" style="margin-bottom:0;">
                   <div style="display:flex;align-items:center;gap:8px;min-width:0;">
                     <span class="sig-dot" style="background:var(--red);"></span>
-                    <span style="font-size:14px;font-weight:700;color:var(--ink-1);letter-spacing:-0.01em;white-space:nowrap;">情绪周期总控 · 三轨同步</span>
+                    <h2 class="module-title">情绪周期</h2>
                     <span style="font-size:11.2px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">温度波浪 / 多空镜像柱 / 炸板风险轨</span>
                   </div>
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;">
@@ -1758,26 +1776,23 @@
 
             <!-- WORKSPACE 03 (panel-p04): DEDICATED REGULATORY ANOMALY RADAR (2026 LATEST RULES) -->
             <div class="tab-panel" id="panel-p04">
-              <div class="sec-h" id="secAnom">
-                <h2 class="sec-t">异动雷达</h2>
-                <span class="sec-sub">查看监管阈值、剩余涨幅空间及滚出日期</span>
-              </div>
-              <details class="glass-card" style="padding:10px 14px;margin-bottom:2px;">
-                <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:700;color:var(--ink-1);">
-                  <span style="display:inline-flex;align-items:center;gap:6px;"><span class="sig-dot" style="background:var(--red);"></span>2026.04 沪深交易所《交易规则》监管红线速查（点击展开细则）</span>
-                  <span style="display:flex;gap:5px;flex-wrap:wrap;font-size:10.4px;font-weight:600;">
-                    <span class="badge b-red">10日100% / 30日200%</span>
-                    <span class="badge b-warn">10日4次异动(科创3次)</span>
-                    <span class="badge b-blue">触发后10日监控(1分&gt;1000万) · ST主板10%</span>
-                  </span>
-                </summary>
-                <div style="margin-top:9px;padding-top:9px;border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;font-size:11.2px;line-height:1.58;color:var(--ink-2);">
-                  <div><b style="color:var(--red);">① 严重异常波动三大红线：</b>连续 10 个交易日收盘价涨幅偏离累计 <b>+100%</b>（跌-50%）；连续 30 日累计 <b>+200%</b>（跌-70%）；或连续 10 日内出现 <b>4 次同向普通异动</b>（<b>科创板 3 次</b>）。</div>
-                  <div><b style="color:var(--gold);">② 触发后 10 日重点监控期：</b>触发严重异动后的 <b>10 个交易日内</b>，连续竞价 <b>1 分钟单向申报超 1000 万元</b> 或高频拉抬打压将触发实时重点监控、发函警示或限制账户交易。</div>
-                  <div><b style="color:var(--ink-1);">③ 普通异动与停牌核查：</b>主板 3 日偏离 ±20%、创业板/科创板 3 日偏离 ±30% 触龙虎榜；连续触发严重异动且无基本面支撑极易触发 <b>停牌核查</b>。</div>
-                  <div><b style="color:var(--blue);">④ 2026.04 修订要点：</b>主板风险警示（ST）涨跌幅由 5% 调整为 <b>10%</b>；偏离值均扣减对应基准指数（上证 / 深证A指 / 创业板指 / 科创50）。</div>
+              <span id="secAnom" class="workspace-anchor" aria-hidden="true"></span>
+              <section class="risk-summary">
+                <h2 class="module-title">监管距离</h2>
+                <div class="anom-kpis" id="anomKpis"></div>
+              </section>
+              <div class="if-toolbar">
+                <div class="if-tabs" id="anomTabs"></div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span id="anomStatus" style="font-size:11.2px;font-weight:600;color:var(--blue);">正在计算全市场高标 10日/30日 异动偏离空间...</span>
+                  <button class="zbtn" id="btnReScanAnom" type="button" title="强制重新扫描全市场异动高标">↻ 重新测算</button>
+                  <div class="hd-view-seg" id="anomViewSeg">
+                    <button class="hd-view-btn active" data-anom-view="stair" type="button">按层级</button>
+                    <button class="hd-view-btn" data-anom-view="table" type="button">表格</button>
+                  </div>
                 </div>
-              </details>
+              </div>
+              <section id="anomGrid"></section>
               <section class="glass-card halt-panel halt-compact" id="radarTradingStatus" aria-labelledby="radarTradingHeading">
                 <div class="halt-panel-head">
                   <h3 id="radarTradingHeading">停复牌</h3>
@@ -1785,33 +1800,25 @@
                 </div>
                 <ul class="halt-list" id="radarTradingList" hidden></ul>
               </section>
-              <section class="anom-kpis" id="anomKpis"></section>
-              <div class="if-toolbar">
-                <div class="if-tabs" id="anomTabs"></div>
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                  <span id="anomStatus" style="font-size:11.2px;font-weight:600;color:var(--blue);">正在计算全市场高标 10日/30日 异动偏离空间...</span>
-                  <button class="zbtn" id="btnReScanAnom" type="button" title="强制重新扫描全市场异动高标">↻ 重新测算</button>
-                  <div class="hd-view-seg" id="anomViewSeg">
-                    <button class="hd-view-btn active" data-anom-view="stair" type="button">▦ 监管阶梯塔</button>
-                    <button class="hd-view-btn" data-anom-view="table" type="button">☰ 极速横表</button>
-                  </div>
-                </div>
-              </div>
               <section class="lm13-catchup-panel" id="anomCatchupPanel"></section>
-              <section id="anomGrid"></section>
+              <details class="risk-rules"><summary>监管规则与计算口径</summary>
+                <div style="margin-top:9px;padding-top:9px;border-top:1px solid var(--border);display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;font-size:11.2px;line-height:1.58;color:var(--ink-2);">
+                  <div><b style="color:var(--red);">① 严重异常波动三大红线：</b>连续 10 个交易日收盘价涨幅偏离累计 <b>+100%</b>（跌-50%）；连续 30 日累计 <b>+200%</b>（跌-70%）；或连续 10 日内出现 <b>4 次同向普通异动</b>（<b>科创板 3 次</b>）。</div>
+                  <div><b style="color:var(--gold);">② 触发后 10 日重点监控期：</b>触发严重异动后的 <b>10 个交易日内</b>，连续竞价 <b>1 分钟单向申报超 1000 万元</b> 或高频拉抬打压将触发实时重点监控、发函警示或限制账户交易。</div>
+                  <div><b style="color:var(--ink-1);">③ 普通异动与停牌核查：</b>主板 3 日偏离 ±20%、创业板/科创板 3 日偏离 ±30% 触龙虎榜；连续触发严重异动且无基本面支撑极易触发 <b>停牌核查</b>。</div>
+                  <div><b style="color:var(--blue);">④ 2026.04 修订要点：</b>主板风险警示（ST）涨跌幅由 5% 调整为 <b>10%</b>；偏离值均扣减对应基准指数（上证 / 深证A指 / 创业板指 / 科创50）。</div>
+                </div>
+              </details>
             </div>
 
             <!-- WORKSPACE 04 (panel-p02): TOMORROW IF-THEN + LIVE AUCTION + PK + TREND A-C RADAR -->
             <div class="tab-panel" id="panel-p02">
-              <div class="sec-h" id="sec02">
-                <h2 class="sec-t">明日预案</h2>
-                <span class="sec-sub">连板与反包候选 · 早盘竞价 · 趋势中军</span>
-              </div>
+              <span id="sec02" class="workspace-anchor" aria-hidden="true"></span>
               <div class="sub-seg-nav" id="p02SubNav">
-                <button class="sub-seg-btn active" data-p02-sub="cards" type="button">2B+ &amp; 反包/首板 IF-THEN</button>
-                <button class="sub-seg-btn" data-p02-sub="auction" type="button">早盘竞价雷达</button>
-                <button class="sub-seg-btn" data-p02-sub="pk" type="button">同身位 PK 台 <span class="badge b-blue" id="pkCntBadge" style="padding:0 5px;">3</span></button>
-                <button class="sub-seg-btn" data-p02-sub="trendac" type="button">趋势 A–C 中军（≥20亿）</button>
+                <button class="sub-seg-btn active" data-p02-sub="cards" type="button">盘前预案</button>
+                <button class="sub-seg-btn" data-p02-sub="auction" type="button">早盘竞价</button>
+                <button class="sub-seg-btn" data-p02-sub="pk" type="button">同身位 <span class="badge b-blue" id="pkCntBadge" style="padding:0 5px;">3</span></button>
+                <button class="sub-seg-btn" data-p02-sub="trendac" type="button">趋势中军</button>
               </div>
               <section class="plan-wrap" id="tomorrowPlanGrid"></section>
               <section class="plan-wrap" id="p02AuctionBox" style="display:none;"></section>
@@ -1821,19 +1828,13 @@
 
             <!-- WORKSPACE 05 (panel-p05): MULTI-PLATFORM HOT CONSENSUS & 8-BOARD RANKING RADAR (v21.0) -->
             <div class="tab-panel" id="panel-p05">
-              <div class="sec-h" id="sec05">
-                <h2 class="sec-t">人气榜</h2>
-                <span class="sec-sub">八个平台的热门股票 · 点选查看日 K 与分时</span>
-              </div>
+              <span id="sec05" class="workspace-anchor" aria-hidden="true"></span>
               <div id="hotRadarRoot"></div>
             </div>
 
             <!-- WORKSPACE 06 (panel-p06): TRADINGVIEW-STYLE CHAN THEORY (缠论) STUDIO (v25.0) -->
             <div class="tab-panel" id="panel-p06">
-              <div class="sec-h" id="sec06" style="margin-bottom:8px;">
-                <h2 class="sec-t">缠论分析</h2>
-                <span class="sec-sub">笔、线段、中枢与买卖点</span>
-              </div>
+              <span id="sec06" class="workspace-anchor" aria-hidden="true"></span>
               <div id="chanStudioRoot"></div>
             </div>
 
@@ -1843,17 +1844,14 @@
 
             <!-- WORKSPACE 08 (panel-p08): US STOCKS FUTU-STYLE 7D INTRADAY + 24H OVERNIGHT + FULL CHAN (美股 · v26.5) -->
             <div class="tab-panel" id="panel-p08">
-              <div class="sec-h" id="sec08" style="margin-bottom:8px;">
-                <h2 class="sec-t">美股行情</h2>
-                <span class="sec-sub">指数与个股 · 盘前、盘中及盘后</span>
-              </div>
+              <span id="sec08" class="workspace-anchor" aria-hidden="true"></span>
               <div id="usChanStudioRoot"></div>
             </div>
           </main>
         </div>
 
         <footer class="foot">
-          <span>龙脉 LongMai v29.0 自由指标·高密列表·筹码信息·历史分时版 · 统一自由勾选指标中心 × 日K无遮挡筹码条 × 高密度一键列表 × 长按日K分时回放</span>
+          <span>龙脉 LongMai</span>
           <span>仅供短线情绪周期、择时与缠论方法论学习与历史复盘研究，不构成投资建议</span>
         </footer>
       </div>
@@ -1861,7 +1859,15 @@
   </div>
 
   <!-- Mobile bottom navigation (v28.0 Clean 5-Core + More Bar — ZERO text clipping!) -->
+  <svg class="glass-filter" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs><filter id="lm-liquid-edge" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feImage href="./css/nav-lens.png" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="bevel"/>
+      <feDisplacementMap in="SourceGraphic" in2="bevel" scale="16" xChannelSelector="R" yChannelSelector="G"/>
+    </filter></defs>
+  </svg>
   <nav class="mobile-bottom-nav" aria-label="手机底部导航">
+    <span class="dock-optic" aria-hidden="true" style="backdrop-filter:url(#lm-liquid-edge)"></span>
+    <span class="dock-selection" aria-hidden="true"></span>
     <button class="mb-btn active" aria-current="page" data-tab-go="p01" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
       <span>总览</span>
@@ -1915,26 +1921,19 @@
   <!-- RIGHT-SIDE SLIDE-OVER DRAGON DRAWER (Master's Rule: NO S/R -> Regulatory Anomaly + MA5 Lifeline!) -->
   <div class="drawer-backdrop" id="drawerBackdrop"></div>
   <aside class="stock-drawer" id="stockDrawer" aria-label="龙头异动与五日线深度看盘抽屉">
-    <div class="drawer-head">
-      <div class="quote-heading">
-        <span id="dTitle" style="font-size:16.5px;font-weight:700;color:var(--ink-1);">--</span>
-        <span id="dCode"></span>
-        <span id="dPx" style="font-family:var(--font-mono);font-size:14.5px;font-weight:700;">--</span>
+    <div class="drawer-head security-header">
+      <div class="security-quote">
+        <div class="security-name"><strong id="dTitle">—</strong><span id="dCode"></span></div>
+        <strong id="dPx">—</strong>
         <button class="star-btn" id="btnDrawerStar" type="button" title="加入/移出自选盯盘">☆</button>
-        <span id="dTradingStatus" hidden></span>
-        <div class="quote-context">
-        <span class="badge b-dark" id="dRole">标的</span>
-          <span id="dContext"></span>
-        </div>
+        <button id="btnCloseDrawer" class="drawer-close" type="button" aria-label="关闭个股详情">×</button>
       </div>
-      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-        <button class="zbtn" id="btnDrawerReplay" type="button" style="color:#0284C7;border-color:rgba(2,132,199,0.38);background:rgba(56,189,248,0.1);font-weight:800;" title="回放该股所选交易日的历史详细分时图（支持◀前一日/后一日▶连翻）">📈 历史分时</button>
-        <button class="zbtn" id="btnDrawerChan" type="button" style="color:var(--blue);border-color:rgba(41,98,255,0.35);background:rgba(41,98,255,0.08);font-weight:800;" title="在 TradingView 缠论工作台深度分析该股笔/段/中枢/买卖点">📐 缠论分析</button>
-        <button class="zbtn" id="btnDrawerTiming" type="button" style="color:var(--gold);border-color:rgba(217,119,6,0.38);background:rgba(217,119,6,0.09);font-weight:800;" title="在 A股择时体检中查看该股">⏱ 择时</button>
-        <button class="zbtn" id="btnPrevStock" type="button" title="上一只">← 上一只</button>
-        <button class="zbtn" id="btnNextStock" type="button" title="下一只">下一只 →</button>
-        <button class="zbtn" id="btnFullscreen" type="button">⛶ 全屏</button>
-        <button class="zbtn on" id="btnCloseDrawer" type="button">✕ 关闭</button>
+      <div class="quote-context"><span id="dTradingStatus" hidden></span><span id="dRole" class="badge b-dark">标的</span><span id="dContext"></span></div>
+      <div class="security-destinations">
+        <button class="zbtn" id="btnDrawerChan" type="button" title="在 TradingView 缠论工作台深度分析该股笔/段/中枢/买卖点">缠论图表</button><button class="zbtn" id="btnDrawerTiming" type="button" title="在 A股择时体检中查看该股">择时体检</button><button class="zbtn" id="btnDrawerReplay" type="button" title="回放该股所选交易日的历史详细分时图（支持◀前一日/后一日▶连翻）">历史分时</button>
+        <details class="drawer-tools"><summary>更多</summary><div>
+          <button class="zbtn" id="btnPrevStock" type="button" title="上一只">← 上一只</button><button class="zbtn" id="btnNextStock" type="button" title="下一只">下一只 →</button><button class="zbtn" id="btnFullscreen" type="button">⛶ 全屏</button>
+        </div></details>
       </div>
     </div>
 
@@ -2892,10 +2891,12 @@
           Object.keys(db).forEach(k => {
             if (!ST.localArchive[k]?.topList && db[k]?.topList) ST.localArchive[k] = { ...db[k], ...ST.localArchive[k], topList: db[k].topList };
           });
+          renderMarketBrief();
           return;
         }
       } catch {}
     }
+    renderMarketBrief();
   }
 
   function tsToBJInt(tsSec) {
@@ -3013,14 +3014,7 @@
     if (target) { target.textContent = text; target.title = text; }
     const dot = document.getElementById("pulseDot");
     if (dot) dot.className = live ? "pulse" : "pulse hist";
-    let mobile = document.getElementById("mobileMarketStatus");
-    if (!mobile && document.getElementById("mobileRegimeStrip")) {
-      mobile = document.createElement("div");
-      mobile.id = "mobileMarketStatus";
-      mobile.className = "mobile-regime-strip";
-      document.getElementById("mobileRegimeStrip").after(mobile);
-    }
-    if (mobile) mobile.textContent = text;
+    document.getElementById("mobileMarketStatus").textContent = text;
   }
 
   const BOOT_SNAP_KEY = "lm19_boot_snap_v1";
@@ -3259,8 +3253,68 @@
   // =========================================================================
   // 5. MASTER RENDERERS
   // =========================================================================
+  function renderMarketBrief() {
+    // Only plot observations at or before the selected session, including on historical replay.
+    const available = new Set([...Object.keys(ST.localArchive), ...ST.dayCache.keys()]);
+    const date = ST.selectedYmd || [...available].sort().at(-1);
+    const entry = date && getDaySummary(date);
+    if (!entry) {
+      for (const id of ["briefScore", "briefUp", "briefDown", "briefBlow", "briefHeight"]) document.getElementById(id).textContent = "—";
+      document.getElementById("briefChange").textContent = "";
+      document.getElementById("briefChart").textContent = "";
+      const label = date ? marketDateLabel(date) + " · 等待盘面数据" : "等待盘面数据";
+      document.getElementById("briefDate").textContent = label;
+      return;
+    }
+    const reading = value => typeof value === "number" && Number.isFinite(value);
+    const dateLabel = d => d.slice(4, 6) + "/" + d.slice(6, 8);
+    const text = (id, value) => { document.getElementById(id).textContent = value; };
+    const source = ST.dayCache.has(date) ? "盘面快照" : "历史归档";
+    text("briefDate", marketDateLabel(date) + " · " + source);
+    text("briefScore", reading(entry.emoScore) ? Math.round(entry.emoScore) : "—");
+    for (const [id, value, unit] of [
+      ["briefUp", entry.ztTotal, "家"], ["briefDown", entry.dtTotal, "家"],
+      ["briefBlow", entry.blowRate, "%"], ["briefHeight", entry.maxB, "板"]
+    ]) {
+      const field = document.getElementById(id);
+      field.textContent = reading(value) ? String(value) : "—";
+      if (reading(value)) {
+        const small = document.createElement("small");
+        small.textContent = unit;
+        field.append(small);
+      }
+    }
+    for (const bar of ST.sseBars) available.add(bar.ymd);
+    const days = [...available].filter(d => /^\d{8}$/.test(d) && d <= date).sort().slice(-20);
+    const scores = days.map(day => getDaySummary(day)?.emoScore);
+    const previous = scores.at(-2);
+    const change = reading(previous) && reading(entry.emoScore) ? Math.round(entry.emoScore - previous) : null;
+    text("briefChange", change === null ? "" : `较 ${dateLabel(days.at(-2))}　${change > 0 ? "+" : ""}${change}°`);
+
+    const figure = document.getElementById("briefChart");
+    if (scores.filter(reading).length < 2) {
+      figure.textContent = "可用交易日不足，暂不绘制趋势";
+      return;
+    }
+    // A fixed 0–100 scale keeps different days comparable. Missing samples break the line.
+    const x = i => 4 + 232 * i / (scores.length - 1);
+    const y = score => 73 - Math.max(0, Math.min(100, score)) * 0.69;
+    let line = "", endPoint = "";
+    scores.forEach((score, i) => {
+      if (!reading(score)) return;
+      line += `${i && reading(scores[i-1]) ? "L" : "M"}${x(i).toFixed(1)} ${y(score).toFixed(1)} `;
+      if (i === scores.length - 1) endPoint = `<circle cx="${x(i)}" cy="${y(score)}" r="3"/>`;
+    });
+    figure.innerHTML = `<figcaption>近 ${days.length} 个交易日</figcaption>
+      <svg viewBox="0 0 240 78" preserveAspectRatio="none" role="img" aria-label="市场温度趋势，刻度零至一百度">
+        <path class="brief-grid" d="M4 4H236 M4 38.5H236 M4 73H236"/>
+        <path class="brief-line" d="${line}"/>${endPoint}
+      </svg><div class="brief-axis"><span>${dateLabel(days[0])}</span><span>${dateLabel(date)}</span></div>`;
+  }
+
   function renderDateChips() {
     const ymd = ST.selectedYmd;
+    document.getElementById("reviewDate").textContent = ymd ? ymd.slice(4,6) + "/" + ymd.slice(6) : "复盘日期";
     document.getElementById("dateChips").innerHTML = ST.sseBars.slice(-20).reverse().map(b => {
       const sum = getDaySummary(b.ymd), act = b.ymd === ymd ? "active" : "";
       const c = b.pct >= 0 ? "#C83A33" : "#166D58", isL = b.ymd === ST.latestYmd;
@@ -3320,6 +3374,7 @@
     const prevEntry = sseIdx > 0 ? ST.dayCache.get(ST.sseBars[sseIdx - 1].ymd) : null;
 
     renderDateChips();
+    renderMarketBrief();
 
     const emo = Math.round(cur.emoScore ?? 50);
     let qCls = "probe", qNode = "震荡轮动 · 控仓聚焦前排", qVal = `温度 ${emo}° · 震荡轮动`, posT = "≤30% 聚焦核心";
@@ -3349,9 +3404,6 @@
       ["上证指数", `${sseB.c.toFixed(2)}${ssePill}`, `MA5 ${sseB.ma5 || "-"} · MA10 ${sseB.ma10 || "-"}`, sseB.pct >= 0 ? "#E11D48" : "#059669"],
       ["创业板指", cybB ? `${cybB.c.toFixed(2)}${cybPill}` : "—", cybB ? `MA5 ${cybB.ma5 || "-"} · MA10 ${cybB.ma10 || "-"}` : "当日行情未取得", cybB?.pct >= 0 ? "#E11D48" : "#059669"],
       ["两市成交额", amt2 === null ? "—" : `${amt2.toFixed(2)} 万亿`, amt2 === null ? "同日数据未齐" : sseB.quoteAt && szaB.quoteAt ? "同日盘面快照" : "日 K 量能口径", "#22517A"],
-      ["真实涨停 / 跌停", `${cur.zt.total} 涨 / ${cur.dt.total} 跌`, cur.dt.total<=3?"核按钮清零":"注意跌停压制", cur.dt.total>=20?"#059669":"#E11D48"],
-      ["真实炸板率", `${cur.blowRate}%`, `炸板 ${cur.zb.total} 家 · 封板率 ${(100-cur.blowRate).toFixed(1)}%`, cur.blowRate>=45?"#E11D48":"#22517A"],
-      ["连板空间高度", `${cur.maxB} 连板`, `最高标：${cur.topName}`, cur.maxB>=6?"#E11D48":"#BC7E1D"]
     ].map(([l,v,s,c])=>`<div class="kpi"><div class="l">${l}</div><div class="v" style="color:${c};display:flex;align-items:center;flex-wrap:wrap;gap:2px;">${v}</div><div class="s">${s}</div></div>`).join("");
 
     // Live tab subtitles
@@ -4440,8 +4492,8 @@
     const headline = isClimax ? "核对高热度盘面能否延续"
       : isRetreat ? "核对分歧压力、跌停反馈和点 1 条件"
       : isEve ? "观察跌停收敛后的共振证据" : "比较题材延续与轮动";
-    const branchA = "延续预案 · 记录主线前排的竞价、同梯队比较、开盘承接和板块响应。";
-    const branchB = "失效预案 · 若承接转弱、同身位被卡或板块无扩散，更新核查状态。";
+    const branchA = "记录主线前排的竞价、同梯队比较、开盘承接和板块响应。";
+    const branchB = "若承接转弱、同身位被卡或板块无扩散，更新核查状态。";
     const bidChecklist = '<div><b>前一交易日</b> · 核对个股板态、主线地位与正式披露。</div>' +
       '<div><b>09:25</b> · 取真实撮合成交并比较同口径量能。</div>' +
       '<div><b>开盘后</b> · 核对均价线承接、同梯队与板块扩散。</div>' +
@@ -4504,35 +4556,22 @@
       ["avoid", `<span class='sdot sdot-red'></span>红线排雷 (${cnts.avoid})`]
     ];
 
+    const checklistOpen = document.getElementById("planChecklist")?.open || false;
     document.getElementById("tomorrowPlanGrid").innerHTML = `
-      <div class="plan-top">
-        <div class="glass-card plan-macro">
-          <div>
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap;">
-              <span class="badge ${isRetreat?"b-err":"b-dark"}">${qNode}</span>
-              <span style="font-size:11.5px;font-weight:700;color:var(--red);">周期仓位 ${posT}</span>
-            </div>
-            <div style="font-size:15.5px;font-weight:700;color:var(--ink-1);line-height:1.42;letter-spacing:-0.01em;">${headline}</div>
-          </div>
-          <div class="branch-box branch-a">${branchA}</div>
-          <div class="branch-box branch-b">${branchB}</div>
+      <section class="plan-brief">
+        <div class="plan-heading"><h2 class="module-title">盘前观察</h2><span>${qNode}</span></div>
+        <h3>${headline}</h3>
+        <div class="plan-branches">
+          <div><strong>延续条件</strong><p>${branchA}</p></div>
+          <div><strong>失效条件</strong><p>${branchB}</p></div>
         </div>
-        <div class="glass-card plan-macro">
-          <div class="card-h" style="margin-bottom:2px;">
-            <span>9:15–9:40 竞价与盘口核对卡（24课铁律）</span>
-            <span class="badge b-blue">共拆解 ${allPlans.length} 只（含 ${cnts.fanbao} 反包 / ${cnts.first1b} 首板）</span>
-          </div>
-          <div class="bid-check" style="display:flex;flex-direction:column;gap:6px;flex:1;justify-content:center;">
-            ${bidChecklist}
-          </div>
-          <div style="font-size:10.8px;color:var(--ink-3);">点击卡片右侧滑出「监管异动 + MA5 五日线」抽屉；点击 ★ 加入左侧栏自选盯盘。</div>
-        </div>
-      </div>
-
-      <div class="bid-bar">
-        <span>盘前预案 · 9:15–9:25 竞价弱转强与撤单排雷一键核验</span>
-        <button class="zbtn on" data-p02-sub="auction" type="button">切换早盘竞价雷达 →</button>
-      </div>
+        <div class="plan-foot"><span>周期仓位　${posT}</span><button class="text-action" data-p02-sub="auction" type="button">查看竞价 →</button></div>
+      </section>
+      <details id="planChecklist" class="plan-checklist" ${checklistOpen ? "open" : ""}>
+        <summary>竞价核对清单 <small>09:15–09:40</small></summary>
+        <div class="bid-check">${bidChecklist}</div>
+        <p>共 ${allPlans.length} 只候选，含 ${cnts.fanbao} 只反包、${cnts.first1b} 只首板。</p>
+      </details>
 
       <div class="if-toolbar">
         <div class="if-tabs">
@@ -4540,9 +4579,9 @@
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <div class="hd-view-seg" id="planViewSeg">
-            <button class="hd-view-btn ${ST.planView==="stair"?"active":""}" data-plan-view="stair" type="button">▦ 阶梯预案</button>
-            <button class="hd-view-btn ${ST.planView==="table"?"active":""}" data-plan-view="table" type="button">☰ 极速横排</button>
-            <button class="hd-view-btn ${ST.planView==="cards"?"active":""}" data-plan-view="cards" type="button">⊞ 详细卡片</button>
+            <button class="hd-view-btn ${ST.planView==="stair"?"active":""}" data-plan-view="stair" type="button">按板数</button>
+            <button class="hd-view-btn ${ST.planView==="table"?"active":""}" data-plan-view="table" type="button">表格</button>
+            <button class="hd-view-btn ${ST.planView==="cards"?"active":""}" data-plan-view="cards" type="button">详情</button>
           </div>
           ${ST.planView !== "stair" && filtered.length > (ST.planView==="table"?20:6) ? `<button class="exp-btn" id="btnPlanExpand" type="button" style="width:auto;margin-top:0;padding:4px 12px;">${ST.planExpand ? "收起 ▲" : `展开全部 ${filtered.length} 只 ▼`}</button>` : ""}
         </div>
@@ -6327,40 +6366,28 @@
 
     updateAnomalySidebar(list);
 
+    const hasResults = list.length > 0 || (!loading && !!_lastAnomYmd && _lastAnomYmd === ST.selectedYmd);
+    const showCount = count => hasResults ? count : "—";
     const kpiBox = document.getElementById("anomKpis");
     if (kpiBox) {
-      kpiBox.style.display = ST.anomView === "stair" ? "none" : "";
-      kpiBox.innerHTML = `
-        <div class="anom-kpi" style="border-top-color:#991B1B;">
-          <div class="ak-l"><span class='sdot' style="background:#991B1B;"></span>L1 已触发严重异动（深红）</div>
-          <div class="ak-v" style="color:#991B1B;">${nLv1} 只</div>
-          <div class="ak-s">正式触及10日100%/30日200%监管红线</div>
-        </div>
-        <div class="anom-kpi" style="border-top-color:#EA580C;">
-          <div class="ak-l"><span class='sdot' style="background:#EA580C;"></span>L2 明日涨停必触（橙红）</div>
-          <div class="ak-v" style="color:#EA580C;">${nLv2} 只</div>
-          <div class="ak-s">距触线 ≤1 板 · 警惕盘中压盘控异动</div>
-        </div>
-        <div class="anom-kpi" style="border-top-color:#D97706;">
-          <div class="ak-l"><span class='sdot' style="background:#D97706;"></span>L3 逼近警戒区（琥珀）</div>
-          <div class="ak-v" style="color:#B45309;">${nWarn} 只</div>
-          <div class="ak-s">剩 1–2 板 / 偏离 ≥62% · 盯 MA5 承接</div>
-        </div>
-        <div class="anom-kpi" style="border-top-color:#2563EB;">
-          <div class="ak-l">⚡ 含断板/控异动阶段牛股</div>
-          <div class="ak-v" style="color:#2563EB;">${nNonZt} 只</div>
-          <div class="ak-s">安全空间 ${nSafe} 只 · 真龙唯一支撑看 MA5</div>
-        </div>`;
+      kpiBox.innerHTML = [
+        ["已触发", nLv1, "已达到监管阈值", "triggered"],
+        ["临近", nLv2, "距触线不超过一板", "near"],
+        ["警戒", nWarn, "剩余一至两板或偏离较高", "watch"],
+        ["断板跟踪", nNonZt, `安全空间 ${showCount(nSafe)} 只`, "other"]
+      ].map(([label, count, note, level]) =>
+        `<div class="risk-reading ${level}"><span>${label}</span><strong>${showCount(count)}</strong><small>${note}</small></div>`
+      ).join("");
     }
 
     const tabs = [
-      ["all", `全部高标 (${list.length})`],
-      ["halted", `停牌高标 (${list.length - active.length})`],
-      ["lv1", `<span class='sdot' style="background:#991B1B;"></span>已触发 (${nLv1})`],
-      ["lv2", `<span class='sdot' style="background:#EA580C;"></span>明日必触 (${nLv2})`],
-      ["warn", `<span class='sdot' style="background:#D97706;"></span>逼近警戒 (${nWarn})`],
-      ["nonzt", `⚡ 断板/控异动 (${nNonZt})`],
-      ["safe", `<span class='sdot sdot-green'></span>安全空间 (${nSafe})`]
+      ["all", `全部高标 (${showCount(list.length)})`],
+      ["halted", `停牌高标 (${showCount(list.length - active.length)})`],
+      ["lv1", `<span class='sdot' style="background:#991B1B;"></span>已触发 (${showCount(nLv1)})`],
+      ["lv2", `<span class='sdot' style="background:#EA580C;"></span>明日必触 (${showCount(nLv2)})`],
+      ["warn", `<span class='sdot' style="background:#D97706;"></span>逼近警戒 (${showCount(nWarn)})`],
+      ["nonzt", `⚡ 断板/控异动 (${showCount(nNonZt)})`],
+      ["safe", `<span class='sdot sdot-green'></span>安全空间 (${showCount(nSafe)})`]
     ];
     const tabBox = document.getElementById("anomTabs");
     if (tabBox) {
@@ -7360,9 +7387,11 @@
   // 7. EQUAL-WIDTH HORIZONTAL-SLIDE TAB ENGINE + GLOBAL EVENTS + TIMER
   // =========================================================================
   const TAB_ORDER = ["p01", "p03", "p04", "p02", "p05", "p06", "p07", "p08"];
-  function switchTab(tabId) {
+  const tabOffsets = new Map();
+  function switchTab(tabId, restoreScroll = false) {
     if (!TAB_ORDER.includes(tabId) || tabId === ST.activeTab) return;
     const prevTab = ST.activeTab;
+    tabOffsets.set(prevTab, window.scrollY);
     ST.activeTab = tabId;
 
     const prevPanel = document.getElementById(`panel-${prevTab}`);
@@ -7370,7 +7399,7 @@
     const nextPanel = document.getElementById(`panel-${tabId}`);
     if (nextPanel) nextPanel.classList.add("active");
 
-    const TAB_TITLES = { p01: "市场总览", p03: "龙头周期", p04: "异动雷达", p02: "明日预案 & 中军", p05: "人气榜", p06: "缠论分析", p07: "A股择时体检", p08: "美股行情" };
+    const TAB_TITLES = { p01: "市场总览", p03: "龙头周期", p04: "异动雷达", p02: "明日预案", p05: "人气榜", p06: "缠论分析", p07: "A股择时体检", p08: "美股行情" };
     const ac = document.getElementById("appContent"); if (ac) ac.classList.toggle("compact-kpi", tabId !== "p01");
     document.body.classList.toggle("mobile-chart-tab", ["p06", "p07", "p08"].includes(tabId));
     const crumb = document.getElementById("pageCrumb");
@@ -7389,6 +7418,7 @@
       else button.removeAttribute("aria-current");
     });
     document.body.dataset.workspace = tabId;
+    document.querySelectorAll(".header-pop[open]").forEach(pop => { pop.open = false; });
     document.getElementById("mbMoreBackdrop")?.classList.remove("open");
     const sb = document.getElementById("appSidebar"), sbb = document.getElementById("sbBackdrop");
     if (sb) sb.classList.remove("mobile-open");
@@ -7419,6 +7449,7 @@
       hydrateAnomalyRadar();
       refreshTradingStatus();
     }
+    window.scrollTo({ top: restoreScroll ? tabOffsets.get(tabId) || 0 : 0, behavior: "instant" });
     if (window.innerWidth <= 768 && tabId === "p01") {
       const sc = document.getElementById("heroSCurveSvg")?.closest(".svg-scroll");
       if (sc) requestAnimationFrame(() => { sc.scrollLeft = sc.scrollWidth; });
@@ -7427,7 +7458,17 @@
 
   document.addEventListener("click", (e) => {
     const tabBtn = e.target.closest("[data-tab-go]");
-    if (tabBtn) { e.preventDefault(); switchTab(tabBtn.dataset.tabGo); return; }
+    if (tabBtn) {
+      e.preventDefault();
+      if (tabBtn.dataset.tabGo === ST.activeTab) {
+        document.getElementById("mbMoreBackdrop").classList.remove("open");
+        if (tabBtn.closest("nav, .app-sidebar")) window.scrollTo({ top: 0, behavior: "instant" });
+      } else {
+        switchTab(tabBtn.dataset.tabGo, !!tabBtn.closest("nav, .app-sidebar, .mb-more-sheet"));
+        if (tabBtn.classList.contains("brief-link")) document.querySelector('#p03SubNav [data-p03-sub="ladder"]')?.click();
+      }
+      return;
+    }
     const wNoteBtn = e.target.closest("[data-wnote-code]");
     if (wNoteBtn) { e.stopPropagation(); e.preventDefault(); editWatchNote(wNoteBtn.dataset.wnoteCode); return; }
     const wGrpBtn = e.target.closest("[data-wgroup-code]");
@@ -7588,7 +7629,7 @@
   });
   document.getElementById("dateChips").addEventListener("click", e => {
     const b = e.target.closest(".d-chip");
-    if (b) { window.V9?.pushDateHistory?.(ST.selectedYmd, b.dataset.ymd); bootOrRefresh(b.dataset.ymd); }
+    if (b) { document.getElementById("reviewCalendar").open = false; window.V9?.pushDateHistory?.(ST.selectedYmd, b.dataset.ymd); bootOrRefresh(b.dataset.ymd); }
   });
 
   // v11.0 ZT/DT/BlowRate Pulse Chart Controls & Anomaly Radar Switchers
@@ -7631,6 +7672,7 @@
   });
 
   startTimer();
+  renderMarketBrief();
   hydrateFromBootSnapshot();
   bootOrRefresh();
   
@@ -7639,6 +7681,26 @@
   // =========================================================================
   (function initFintechShell() {
     const htmlEl = document.documentElement;
+    const panels = Array.from(document.querySelectorAll(".header-pop"));
+    panels.forEach(panel => panel.addEventListener("toggle", () => {
+      if (!panel.open) return;
+      panels.forEach(other => { if (other !== panel) other.open = false; });
+      if (panel.id === "headerSearch") document.getElementById("globalSearch").focus();
+    }));
+    document.addEventListener("click", event => {
+      for (const panel of panels) {
+        if (!panel.contains(event.target) || event.target.closest(".site-actions button, #btnVersionLog, [data-gs]")) panel.open = false;
+      }
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        const open = panels.find(panel => panel.open);
+        if (open) {
+          open.open = false;
+          open.querySelector("summary").focus();
+        }
+      }
+    });
     const savedTheme = localStorage.getItem("longmai_theme");
     if (savedTheme === "dark") htmlEl.classList.add("dark");
 
@@ -7678,6 +7740,7 @@
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         const inp = document.getElementById("globalSearch");
+        document.getElementById("headerSearch").open = true;
         if (inp) { inp.focus(); inp.select(); }
       }
     });
@@ -8082,16 +8145,16 @@
   <script src="./js/overseas-candles.js?v=2"></script>
   <script src="./js/overseas-monitor.js?v=3"></script>
   <script src="./js/longmai-v13.js?v=20"></script>
-  <script src="./js/longmai-v18-indices.js?v=302"></script>
-  <script src="./js/hot-radar.js?v=301"></script>
+  <script src="./js/longmai-v18-indices.js?v=303"></script>
+  <script src="./js/hot-radar.js?v=303"></script>
   <script src="./js/chan-indicators.js?v=290"></script>
   <script src="./js/chan-engine.js?v=240"></script>
   <script src="./js/intraday-replay.js?v=290"></script>
   <script src="./js/tv-subpanes.js?v=290"></script>
-  <script src="./js/chart-layout.js"></script>
-  <script src="./js/chan-chart.js?v=301"></script>
+  <script src="./js/chart-layout.js?v=303"></script>
+  <script src="./js/chan-chart.js?v=303"></script>
   <script src="./js/timing-engine.js?v=250"></script>
   <script src="./js/timing-review.js"></script>
-  <script src="./js/us-chan-studio.js?v=301"></script>
+  <script src="./js/us-chan-studio.js?v=303"></script>
 </body>
 </html>

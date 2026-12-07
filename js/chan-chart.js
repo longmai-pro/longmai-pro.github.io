@@ -2005,6 +2005,7 @@
     root.innerHTML = `
       <div class="tv-shell" id="tvChanShell">
         <div class="tv-header-stack">
+          <div class="tv-cur-badge" id="tvCurBadge"></div>
           <div class="tv-topbar">
             <div class="tv-tb-grp">
               <div class="tv-sym-wrap">
@@ -2037,7 +2038,6 @@
 
           <div class="tv-subbar mob-subbar-closed" id="tvChanSubbar">
             <div class="tv-tb-grp">
-              <div class="tv-cur-badge" id="tvCurBadge"></div>
               <span class="tv-sep"></span>
               <div class="tv-bi-seg" title="切换缠论成笔规则">
                 <button class="tv-bi-btn" data-tv-bi="new" type="button">新笔</button>
@@ -2072,7 +2072,8 @@
           </aside>
 
           <div class="tv-stage tool-pan" id="tvChanStage" style="display:flex;flex-direction:column;">
-            <div id="tvMainPaneWrap" style="position:relative;flex:0 0 auto;min-height:240px;width:100%;">
+            <div class="plot-state" hidden><span role="status"></span><button data-tv-act="reanalyze" type="button">重新读取</button></div>
+              <div id="tvMainPaneWrap" style="position:relative;flex:0 0 auto;min-height:240px;width:100%;">
               <div class="tv-hud" id="tvChanHud"></div>
               <div class="tv-chip-bar" id="tvChanChipBar" hidden></div>
               <div id="tvMainMount" style="width:100%;height:100%;"></div>
@@ -2131,6 +2132,7 @@
     const shell = document.getElementById("tvChanShell");
     if (!shell) return;
 
+    window.LongMaiChartLayout.updateStatus(shell, ST.name, ST.loading, ST.tvBars.length);
     shell.classList.toggle("tv-light", ST.lightCanvas);
     shell.classList.toggle("tv-fullscreen", ST.fullscreen);
 
@@ -2160,17 +2162,19 @@
 
     const badge = document.getElementById("tvCurBadge");
     if (badge) {
-      const pct = ST.qt?.pct;
-      const livePx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c;
+      const pct = ST.loading ? null : ST.qt?.pct;
+      const livePx = ST.loading ? null : ST.qt?.px || ST.tvBars.at(-1)?.c;
       const pctStr = Number.isFinite(pct) ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "";
       const pctCls = Number.isFinite(pct) ? (pct >= 0 ? "up" : "dn") : "";
       const costObj = TVC()?.CostStore?.get?.("CN", ST.code);
       const costHtml = costObj ? TVC().CostStore.formatBadge(costObj, livePx, "¥", false) : "";
       badge.innerHTML = `
-        <span id="tvSymName">${esc(ST.name)}</span>
-        <span class="tv-sym-code" id="tvSymCode">${ST.code}</span>
-        ${Number.isFinite(livePx) ? `<span style="font-family:var(--font-mono);font-size:11.6px;">${fmtPx(livePx)}</span>` : ""}
-        ${pctStr ? `<span class="tv-sym-pct ${pctCls}" id="tvSymPct">${pctStr}</span>` : ""}
+        <button class="instrument-pick" type="button" title="切换 A 股标的">
+          <strong id="tvSymName">${esc(ST.name)} <i class="chevron"></i></strong>
+          <span id="tvSymCode">${esc(String(ST.code))}</span>
+        </button>
+        <div class="instrument-price"><strong>${Number.isFinite(livePx) ? fmtPx(livePx) : "—"}</strong>
+          <span class="tv-sym-pct ${pctCls}" id="tvSymPct">${pctStr}</span></div>
         ${costHtml}
       `;
     }
@@ -2309,7 +2313,7 @@
     ST.code = clean;
     ST.isIdx = !!isIdx;
     ST.sym = codeToSym(clean, ST.isIdx);
-    if (name) ST.name = name;
+    ST.name = name || clean;
     if (tf) ST.tf = tf;
     ST.draft = null;
     ST.loading = true;
@@ -2320,8 +2324,8 @@
     ST.loading = false;
     ST.qt = qt;
     if (qt?.name && (!name || name === clean)) ST.name = qt.name;
-    syncHeaderUI();
     runAnalysis(false);
+    syncHeaderUI();
   }
 
   function bindRootOnce() {
@@ -2431,10 +2435,7 @@
       if (tfBtn) {
         const nextTf = tfBtn.dataset.tvTf;
         if (nextTf !== ST.tf) {
-          ST.tf = nextTf; ST.draft = null; ST.loading = true; syncHeaderUI();
-          const { qt } = await fetchKlines(ST.sym, ST.tf, false);
-          ST.loading = false; if (qt) ST.qt = qt;
-          syncHeaderUI(); runAnalysis(false);
+          await loadStock(ST.code, ST.name, ST.isIdx, nextTf);
         }
         return;
       }

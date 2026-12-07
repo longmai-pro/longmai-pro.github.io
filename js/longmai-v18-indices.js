@@ -1288,8 +1288,8 @@
             <table class="v29-idx-tbl">
               <thead>
                 <tr>
-                  <th>核心锚 / 温度计</th>
-                  <th class="num">现价 / 红绿</th>
+                  <th>指数 / 组合</th>
+                  <th class="num">点位 / 家数</th>
                   <th class="num">涨跌幅</th>
                   <th>5日 / 10日站位</th>
                   <th class="num col-5d">5日累计</th>
@@ -1312,6 +1312,7 @@
                           <span class="v29-tag">${esc(it.def.tag)}</span>
                           ${isAmt ? `<span class="v19-yday-seg" data-stop-card="1" style="margin-left:4px;"><button type="button" class="v19-yday-btn ${LM18.amtMode === "today" ? "active" : ""}" data-amt-mode="today">今</button><button type="button" class="v19-yday-btn ${LM18.amtMode === "yesterday" ? "active" : ""}" data-amt-mode="yesterday">昨</button></span>` : ""}
                         </div>
+                        <small class="index-ma-mobile">${esc(ma.summary)}</small>
                       </td>
                       <td class="num v29-px">
                         ${it.def.isBasket
@@ -1448,8 +1449,7 @@
     hub.innerHTML = `
       <div class="v18-hub-head">
         <div class="v18-hub-title">
-          <span class="sig-dot" style="background:#E11D48;"></span>
-          <span style="font-size:13.5px;font-weight:900;color:var(--ink-1);">指数与热门组合</span>
+          <h2 class="module-title">指数与热门组合</h2>
           <span class="badge ${upCount >= 6 ? "b-err" : "b-ok"}">${upCount}/${allItems.length} 收红</span>
           ${touchCount ? `<span class="badge b-warn">${touchCount} 项触及均线</span>` : ""}
           ${histMode ? `<span class="v19-hist-pill">🕒 历史切片 ${histLbl}</span>` : ""}
