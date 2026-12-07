@@ -1421,6 +1421,291 @@
 }
 
 /* --------------------------------------------------------------------------
+   5B. DYNAMIC MULTI-PANE STAGE, DRAGGABLE SPLITTERS & +指标 PICKER (v27.0)
+   -------------------------------------------------------------------------- */
+.tv-stage-scroll {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.36) transparent;
+}
+.tv-stage-scroll::-webkit-scrollbar { width: 6px; }
+.tv-stage-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.34);
+  border-radius: 6px;
+}
+.tv-stage-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(96, 165, 250, 0.65);
+}
+
+.tv-sub-stack {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 0 0 auto;
+}
+
+.tv-pane-splitter {
+  flex: 0 0 6px;
+  height: 6px;
+  width: 100%;
+  cursor: ns-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tv-panel-2);
+  border-top: 1px solid var(--tv-border);
+  border-bottom: 1px solid var(--tv-border);
+  transition: background 0.12s ease;
+  z-index: 6;
+  touch-action: none;
+}
+.tv-pane-splitter:hover,
+.tv-pane-splitter.dragging {
+  background: rgba(41, 98, 255, 0.28);
+  border-color: rgba(59, 130, 246, 0.65);
+}
+.tv-split-grip {
+  width: 34px;
+  height: 2px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.45);
+}
+.tv-pane-splitter:hover .tv-split-grip,
+.tv-pane-splitter.dragging .tv-split-grip {
+  background: #60A5FA;
+  width: 48px;
+}
+
+.tv-dyn-pane {
+  flex: 0 0 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--tv-bg);
+  overflow: hidden;
+}
+.tv-dyn-head {
+  flex: 0 0 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px;
+  background: var(--tv-panel);
+  border-bottom: 1px solid var(--tv-border);
+  font-size: 10.6px;
+  z-index: 4;
+}
+.tv-dyn-hl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+.tv-dyn-title {
+  font-weight: 800;
+  color: var(--tv-ink-1);
+  white-space: nowrap;
+}
+.tv-dyn-hud {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--tv-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-dyn-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+.tv-dyn-btn {
+  height: 18px;
+  padding: 0 5.5px;
+  border-radius: 4px;
+  border: 1px solid var(--tv-border);
+  background: transparent;
+  color: var(--tv-ink-2);
+  font-size: 9.8px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.tv-dyn-btn:hover {
+  border-color: var(--tv-blue);
+  color: var(--tv-ink-1);
+}
+.tv-dyn-btn.on {
+  background: rgba(41, 98, 255, 0.16);
+  border-color: rgba(59, 130, 246, 0.52);
+  color: #60A5FA;
+}
+.tv-light .tv-dyn-btn.on {
+  color: #1D4ED8;
+}
+.tv-dyn-btn.tv-dyn-x:hover {
+  border-color: #EF4444;
+  color: #EF4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+.tv-dyn-canvas-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  position: relative;
+}
+.tv-dyn-mount {
+  width: 100%;
+  height: 100%;
+}
+.tv-dyn-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* "+ 指标" Floating Indicator Manager Popover */
+.tv-ind-pop {
+  position: fixed;
+  z-index: 1200;
+  width: 344px;
+  max-height: 440px;
+  display: none;
+  flex-direction: column;
+  background: #161B26;
+  border: 1px solid rgba(59, 130, 246, 0.55);
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  color: #E2E8F0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+}
+.tv-ind-pop.open { display: flex; }
+.tv-ip-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  background: #1E2433;
+  border-bottom: 1px solid #2A3347;
+}
+.tv-ip-head b {
+  display: block;
+  font-size: 12.2px;
+  font-weight: 800;
+  color: #F8FAFC;
+}
+.tv-ip-head small {
+  display: block;
+  font-size: 10.2px;
+  color: #94A3B8;
+  margin-top: 2px;
+}
+.tv-ip-close {
+  border: 1px solid #334155;
+  background: transparent;
+  color: #94A3B8;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 11px;
+}
+.tv-ip-close:hover { color: #FFF; border-color: #60A5FA; }
+.tv-ip-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px 10px;
+  border-bottom: 1px solid #252E42;
+  background: #131824;
+}
+.tv-ip-presets button {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 5px;
+  border: 1px solid #2E3A54;
+  background: #1B2232;
+  color: #CBD5E1;
+  font-size: 10.2px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tv-ip-presets button:hover {
+  border-color: #3B82F6;
+  color: #60A5FA;
+}
+.tv-ip-list {
+  overflow-y: auto;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tv-ip-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.025);
+  color: #E2E8F0;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.tv-ip-row:hover {
+  background: rgba(59, 130, 246, 0.10);
+  border-color: rgba(59, 130, 246, 0.35);
+}
+.tv-ip-row.on {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.55);
+}
+.tv-ip-chk {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  border-radius: 4px;
+  border: 1.5px solid #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #FFF;
+}
+.tv-ip-row.on .tv-ip-chk {
+  background: #2563EB;
+  border-color: #3B82F6;
+}
+.tv-ip-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.tv-ip-meta b { font-size: 11.4px; font-weight: 800; color: #F8FAFC; }
+.tv-ip-meta small { font-size: 10px; color: #94A3B8; line-height: 1.35; }
+
+/* --------------------------------------------------------------------------
    6. RESPONSIVE RULES
    -------------------------------------------------------------------------- */
 @media (max-width: 1260px) {

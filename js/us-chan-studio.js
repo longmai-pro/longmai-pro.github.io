@@ -372,7 +372,7 @@
     return out;
   }
 
-  async function fetchUsDailyOrWeekly(qqSym, tf) {
+  async function fetchUsDailyOrWeekly(qqSym, tf, yahooSym = "") {
     const type = tf === "week" ? "week" : "day";
     const trySym = async (sym) => {
       if (type === "day") {
@@ -392,11 +392,20 @@
         return { bars: parseQqRows(d.qfqweek || d.week || []), qtArr: d?.qt?.[sym] || null };
       }
     };
+    let best = { bars: [], qtArr: null, resolvedQq: qqSym };
     for (const sym of qqCandidates(qqSym)) {
       const res = await trySym(sym);
-      if (res.bars.length) return { ...res, resolvedQq: sym };
+      if (res.bars.length > best.bars.length) best = { ...res, resolvedQq: sym };
+      if (best.bars.length >= 120) break;
     }
-    return { bars: [], qtArr: null, resolvedQq: qqSym };
+    // Gateway fallback: if Tencent has empty or sparse history (<120 bars), query Yahoo 10y/max!
+    if (best.bars.length < 120 && ST.gatewayUrl && yahooSym) {
+      const yRes = await fetchYahooExtBars(yahooSym, type === "week" ? "1wk" : "1d", type === "week" ? "max" : "10y");
+      if (yRes?.bars?.length > best.bars.length) {
+        best = { bars: yRes.bars, qtArr: best.qtArr, resolvedQq: best.resolvedQq };
+      }
+    }
+    return best;
   }
 
   async function fetchYahooExtBars(yahooSym, interval = "1m", range = "2d") {
@@ -407,6 +416,7 @@
     const ts = r0?.timestamp || [];
     const q = r0?.indicators?.quote?.[0];
     if (!ts.length || !q) return null;
+    const isDayOrWk = interval === "1d" || interval === "1wk";
     const bars = [];
     for (let i = 0; i < ts.length; i++) {
       const c = q.close?.[i];
@@ -416,11 +426,15 @@
       const l = Number.isFinite(q.low?.[i]) ? q.low[i] : Math.min(o, c);
       const v = q.volume?.[i] || 0;
       const et = getEtParts(new Date(ts[i] * 1000));
-      const tvSec = etStrToTvSec(et.ymd, et.hhmm);
-      bars.push({
-        t: `${et.ymd} ${et.hhmm}`, _tvTime: tvSec, etDate: et.ymd, etHhmm: et.hhmm,
-        o, h, l, c, v, session: classifyEtSession(et.hhmm)
-      });
+      if (isDayOrWk) {
+        bars.push({ t: et.ymd, o, h, l, c, v });
+      } else {
+        const tvSec = etStrToTvSec(et.ymd, et.hhmm);
+        bars.push({
+          t: `${et.ymd} ${et.hhmm}`, _tvTime: tvSec, etDate: et.ymd, etHhmm: et.hhmm,
+          o, h, l, c, v, session: classifyEtSession(et.hhmm)
+        });
+      }
     }
     return { bars, prevClose: r0?.meta?.chartPreviousClose || r0?.meta?.previousClose || 0 };
   }
@@ -739,7 +753,7 @@
     if (!force && ST.cache.has(key)) return ST.cache.get(key);
     let bars = [];
     if (tf === "day" || tf === "week") {
-      const res = await fetchUsDailyOrWeekly(item.qq, tf);
+      const res = await fetchUsDailyOrWeekly(item.qq, tf, item.yahoo || item.ticker);
       bars = res.bars;
       if (res.resolvedQq) item.qq = res.resolvedQq;
     } else {
@@ -920,7 +934,7 @@
         }
         const lv = ST.tsMeta?.vwapArr?.[ST.tsMeta.vwapArr.length - 1];
         if (lv != null && Number.isFinite(lv)) TV.tsVwap?.update({ time: bar._tvTime, value: lv });
-        TV.volHist?.update({ time: bar._tvTime, value: bar.v || 0, color: bar.c >= bar.o ? `${upCol()}B8` : `${dnCol()}B8` });
+        TV.subMgr?.updateLiveTick(bar);
       } catch {}
       if (ST.hoverIdx < 0) updateHuds(ST.tvBars.length - 1);
       scheduleOverlay();
@@ -949,20 +963,18 @@
     });
   }
 
-  // --- 3-Pane TradingView Engine (Main + Volume + Indicator) ---
+  // --- Multi-Pane TradingView Engine (Main + Dynamic Resizable Sub-Panes via LongMaiSubPanes) ---
   function initCharts() {
     const lwc = LWC();
     const mMount = document.getElementById("usMainMount");
-    const vMount = document.getElementById("usVolMount");
-    const sMount = document.getElementById("usSubMount");
+    const mWrap = document.getElementById("usMainWrap");
+    const subStack = document.getElementById("usSubStack");
     const stage = document.getElementById("usStage");
-    if (!lwc || !mMount || !vMount || !sMount || !stage || TV.mainChart) return;
+    if (!lwc || !mMount || !mWrap || !subStack || !stage || TV.mainChart) return;
 
     const pal = getPalette();
     const W = Math.max(320, mMount.clientWidth || stage.clientWidth || 820);
-    const H1 = Math.max(220, mMount.clientHeight || 360);
-    const H2 = Math.max(66, vMount.clientHeight || 88);
-    const H3 = Math.max(100, sMount.clientHeight || 132);
+    const H1 = Math.max(240, mMount.clientHeight || 360);
 
     const common = {
       layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 10.2 },
@@ -981,16 +993,6 @@
       ...common, width: W, height: H1,
       rightPriceScale: { ...common.rightPriceScale, scaleMargins: { top: 0.14, bottom: 0.14 } },
       timeScale: { borderColor: pal.border, visible: false, rightOffset: 16, barSpacing: 6, minBarSpacing: 0.06 }
-    });
-    const volChart = lwc.createChart(vMount, {
-      ...common, width: W, height: H2,
-      rightPriceScale: { ...common.rightPriceScale, scaleMargins: { top: 0.18, bottom: 0.04 } },
-      timeScale: { borderColor: pal.border, visible: false, rightOffset: 16, barSpacing: 6, minBarSpacing: 0.06 }
-    });
-    const subChart = lwc.createChart(sMount, {
-      ...common, width: W, height: H3,
-      rightPriceScale: { ...common.rightPriceScale, scaleMargins: { top: 0.22, bottom: 0.08 } },
-      timeScale: { borderColor: pal.border, visible: true, rightOffset: 16, barSpacing: 6, minBarSpacing: 0.06, timeVisible: true, secondsVisible: false }
     });
 
     const candle = mainChart.addCandlestickSeries({
@@ -1024,83 +1026,67 @@
     TV.bollM = mkL(mainChart, "rgba(251,191,36,0.8)", 1.1);
     TV.bollL = mkL(mainChart, "rgba(56,189,248,0.8)", 1.1, true);
 
-    const volHist = volChart.addHistogramSeries({ priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false });
-    const mv5 = mkL(volChart, "#F59E0B", 1.2);
-    const mv20 = mkL(volChart, "#38BDF8", 1.15);
-
-    TV.subSeries = {
-      hist: subChart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false }),
-      dif: mkL(subChart, "#F59E0B", 1.35),
-      dea: mkL(subChart, "#38BDF8", 1.35),
-      risk: mkL(subChart, "#E879F9", 2.1),
-      oscJ: mkL(subChart, "#E879F9", 2.0),
-      rs: mkL(subChart, "#38BDF8", 1.8),
-      rsMa: mkL(subChart, "#F59E0B", 1.25, true),
-      kdjK: mkL(subChart, "#F59E0B", 1.3),
-      kdjD: mkL(subChart, "#38BDF8", 1.3),
-      kdjJ: mkL(subChart, "#E879F9", 1.4),
-      rsi6: mkL(subChart, "#F59E0B", 1.4),
-      rsi12: mkL(subChart, "#38BDF8", 1.25)
-    };
-
-    // 3-pane synchronized logical time scale
-    let syncing = false;
-    const syncFrom = (src) => (range) => {
-      if (syncing || !range) return;
-      syncing = true;
-      [mainChart, volChart, subChart].forEach((ch) => {
-        if (ch !== src) { try { ch.timeScale().setVisibleLogicalRange(range); } catch {} }
-      });
-      syncing = false;
-      scheduleOverlay();
-    };
-    mainChart.timeScale().subscribeVisibleLogicalRangeChange(syncFrom(mainChart));
-    volChart.timeScale().subscribeVisibleLogicalRangeChange(syncFrom(volChart));
-    subChart.timeScale().subscribeVisibleLogicalRangeChange(syncFrom(subChart));
-
     TVC()?.bindDblClickAutoScale?.(mMount, mainChart, scheduleOverlay);
-    TVC()?.bindDblClickAutoScale?.(vMount, volChart);
-    TVC()?.bindDblClickAutoScale?.(sMount, subChart);
 
-    const onCross = (src, isMain) => (param) => {
+    mainChart.subscribeCrosshairMove((param) => {
       const bars = ST.tvBars;
       if (!bars.length) return;
       if (!param || param.logical == null || !param.point || param.point.x < 0) {
         ST.hoverIdx = -1;
-        [mainChart, volChart, subChart].forEach((ch) => { if (ch !== src) { try { ch.clearCrosshairPosition(); } catch {} } });
+        TV.subMgr?.onMainCross(-1);
         updateHuds(bars.length - 1);
         hideHoverCard();
         return;
       }
       const idx = Math.max(0, Math.min(bars.length - 1, Math.round(param.logical)));
       ST.hoverIdx = idx;
-      const b = bars[idx];
-      try {
-        if (!isMain) mainChart.setCrosshairPosition(b.c, b._tvTime, getActivePriceSeries());
-        if (src !== volChart) volChart.setCrosshairPosition(b.v || 0, b._tvTime, volHist);
-      } catch {}
+      TV.subMgr?.onMainCross(idx);
       updateHuds(idx);
-      if (isMain) checkHover(param.point.x, param.point.y);
-      else hideHoverCard();
-    };
-    mainChart.subscribeCrosshairMove(onCross(mainChart, true));
-    volChart.subscribeCrosshairMove(onCross(volChart, false));
-    subChart.subscribeCrosshairMove(onCross(subChart, false));
-
-    const ro = new ResizeObserver(() => {
-      const w = mMount.clientWidth, h1 = mMount.clientHeight, h2 = vMount.clientHeight, h3 = sMount.clientHeight;
-      if (w > 60 && h1 > 80) {
-        mainChart.applyOptions({ width: w, height: h1 });
-        if (h2 > 30) volChart.applyOptions({ width: w, height: h2 });
-        subChart.applyOptions({ width: w, height: Math.max(85, h3) });
-        scheduleOverlay();
-      }
+      checkHover(param.point.x, param.point.y);
     });
-    ro.observe(stage);
 
-    TV.mainChart = mainChart; TV.volChart = volChart; TV.subChart = subChart;
+    mainChart.timeScale().subscribeVisibleLogicalRangeChange(() => scheduleOverlay());
+
+    TV.mainChart = mainChart;
     TV.candle = candle; TV.tsArea = tsArea; TV.tsVwap = tsVwap; TV.avwapLine = avwapLine; TV.volBg = volBg;
-    TV.volHist = volHist; TV.mv5 = mv5; TV.mv20 = mv20; TV.ro = ro;
+
+    if (window.LongMaiSubPanes) {
+      TV.subMgr = window.LongMaiSubPanes.createManager({
+        storageKey: "longmai_us_subpanes_v27",
+        stageEl: stage,
+        mainWrapEl: mWrap,
+        mainMountEl: mMount,
+        subStackEl: subStack,
+        mainChart,
+        defaultPanes: ["vol", "macd"],
+        allowedPanes: ["vol", "macd", "obv", "risk", "rs", "osc", "atr_bbw", "kdj", "rsi"],
+        minBarSpacing: 0.06,
+        getPalette,
+        getColors: () => ({ up: upCol(), dn: dnCol(), greenUp: ST.greenUp, lightCanvas: ST.lightCanvas }),
+        onMainResize: () => scheduleOverlay(),
+        onCrossIdx: (idx) => {
+          const bars = ST.tvBars;
+          if (!bars.length) return;
+          if (idx < 0) {
+            ST.hoverIdx = -1;
+            try { mainChart.clearCrosshairPosition(); } catch {}
+            updateHuds(bars.length - 1);
+            hideHoverCard();
+          } else {
+            ST.hoverIdx = idx;
+            const b = bars[idx];
+            try { mainChart.setCrosshairPosition(b.c, b._tvTime, getActivePriceSeries()); } catch {}
+            updateHuds(idx);
+            hideHoverCard();
+          }
+        },
+        onPanesChanged: (panes) => {
+          const hasVol = panes.includes("vol");
+          TV.volBg?.applyOptions({ visible: !isIntraday() && !hasVol });
+          syncHeaderUI();
+        }
+      });
+    }
   }
 
   function pushLine(ser, bars, arr) {
@@ -1170,62 +1156,6 @@
     }
   }
 
-  function applySubVisibility() {
-    if (!TV.subChart || !LWC()) return;
-    const lwc = LWC(), sp = ST.subTab;
-    TV.subLines.forEach((pl) => {
-      try { TV.subSeries.risk?.removePriceLine(pl); } catch {}
-      try { TV.subSeries.oscJ?.removePriceLine(pl); } catch {}
-      try { TV.subSeries.rs?.removePriceLine(pl); } catch {}
-    });
-    TV.subLines = [];
-
-    const vis = {
-      hist: sp === "macd" || sp === "risk",
-      dif: sp === "macd", dea: sp === "macd",
-      risk: sp === "risk", oscJ: sp === "osc",
-      rs: sp === "rs", rsMa: sp === "rs",
-      kdjK: sp === "kdj", kdjD: sp === "kdj", kdjJ: sp === "kdj",
-      rsi6: sp === "rsi", rsi12: sp === "rsi"
-    };
-    Object.entries(vis).forEach(([k, v]) => TV.subSeries[k]?.applyOptions({ visible: v }));
-
-    const bars = ST.tvBars, R = ST.chanRes, TR = ST.tmRes;
-    if (bars.length) {
-      const macdSrc = R?.ind?.hist ? R.ind : calcMacd(bars.map((b) => b.c));
-      if (sp === "macd") {
-        TV.subSeries.hist.setData(bars.map((b, i) => ({
-          time: b._tvTime, value: macdSrc.hist[i] || 0,
-          color: (macdSrc.hist[i] || 0) >= 0 ? "rgba(242,54,69,0.78)" : "rgba(8,153,129,0.78)"
-        })));
-        pushLine(TV.subSeries.dif, bars, macdSrc.dif);
-        pushLine(TV.subSeries.dea, bars, macdSrc.dea);
-      } else if (sp === "risk" && TR) {
-        TV.subSeries.hist.setData(bars.map((b, i) => ({
-          time: b._tvTime, value: TR.riskCoeff[i] < 30 ? (30 - TR.riskCoeff[i]) : 0,
-          color: TR.riskCoeff[i] < 30 ? "rgba(242,54,69,0.4)" : "rgba(0,0,0,0)"
-        })));
-        [[80, "#3B82F6", "高位80"], [70, "#EF4444", "超买70"], [30, "#10B981", "超卖30"], [20, "#B45309", "底部20"]].forEach(([p, c, t]) => {
-          TV.subLines.push(TV.subSeries.risk.createPriceLine({ price: p, color: c, lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: t }));
-        });
-      } else if (sp === "osc" && TR) {
-        [[100, "#10B981", "上线100"], [85, "#EF4444", "警戒85"], [0, "#B45309", "下线0"]].forEach(([p, c, t]) => {
-          TV.subLines.push(TV.subSeries.oscJ.createPriceLine({ price: p, color: c, lineWidth: p === 85 ? 1.4 : 1, lineStyle: p === 85 ? lwc.LineStyle.Solid : lwc.LineStyle.Dashed, axisLabelVisible: true, title: t }));
-        });
-      } else if (sp === "rs") {
-        if (ST.rsData) {
-          pushLine(TV.subSeries.rs, bars, ST.rsData.rs);
-          pushLine(TV.subSeries.rsMa, bars, ST.rsData.ma);
-          TV.subLines.push(TV.subSeries.rs.createPriceLine({ price: 100, color: "#94A3B8", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "强弱基准100" }));
-        } else {
-          TV.subSeries.rs.setData([]); TV.subSeries.rsMa.setData([]);
-        }
-      }
-    }
-    TVC()?.resetPriceScale?.(TV.subChart);
-    updateHuds(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, bars.length - 1));
-  }
-
   function applyThemeAndColors() {
     const pal = getPalette();
     const opts = {
@@ -1235,8 +1165,7 @@
       rightPriceScale: { borderColor: pal.border }, timeScale: { borderColor: pal.border }
     };
     TV.mainChart?.applyOptions(opts);
-    TV.volChart?.applyOptions(opts);
-    TV.subChart?.applyOptions(opts);
+    TV.subMgr?.applyTheme(pal);
     TV.candle?.applyOptions({ upColor: upCol(), downColor: dnCol(), wickUpColor: upCol(), wickDownColor: dnCol() });
     if (isIntraday() && ST.tvBars.length) {
       const lastC = ST.tvBars[ST.tvBars.length - 1].c;
@@ -1288,6 +1217,16 @@
     return { from: Math.max(-1, fs - 1), to: total + Math.max(4, Math.round(visibleCnt * 0.04)) };
   }
 
+  function getKlineDefaultRange(total) {
+    if (!total) return { from: -1, to: 40 };
+    const cap = ST.tf === "week" ? 110 : 125;
+    if (total <= cap) {
+      // Short-history / recent IPO stocks (e.g. SKHY 104K): stretch edge-to-edge cleanly!
+      return { from: -1, to: total + Math.max(8, Math.round(total * 0.12)) };
+    }
+    return { from: Math.max(-0.5, total - cap), to: total + 22 };
+  }
+
   // --- Main Render Dispatcher (Intraday 分时 / 5日 Mode with Full 108-Lesson Chan + Technical Indicators!) ---
   function renderIntradayView(bars, meta, keepView = false) {
     ST.tvBars = bars;
@@ -1314,8 +1253,6 @@
       // CRITICAL: Clear inactive price series so TradingView timescale never mixes timestamps!
       TV.volBg.setData([]);
       TV.volBg.applyOptions({ visible: false });
-      ["rs", "rsMa"].forEach((k) => TV.subSeries[k]?.setData([]));
-      if (!ST.tmRes) { TV.subSeries.risk?.setData([]); TV.subSeries.oscJ?.setData([]); }
 
       if (useCandle) {
         TV.tsArea.setData([]);
@@ -1331,9 +1268,8 @@
 
       TV.tsVwap.applyOptions({ visible: true });
       pushLine(TV.tsVwap, bars, meta?.vwapArr || []);
-      TV.subChart.applyOptions({ timeScale: { timeVisible: true, secondsVisible: false } });
 
-      // Technical Overlays (MA / Institutional 20-50-200 / BOLL / Anchored VWAP) — active unless ✨纯净分时
+      // Technical Overlays (MA / Institutional 20-50-200 / BOLL / Anchored VWAP)
       applyMaSeries();
 
       if (ST.avwapArr?.arr?.length) {
@@ -1354,56 +1290,26 @@
         [TV.bollU, TV.bollM, TV.bollL].forEach((s) => { s.setData([]); s.applyOptions({ visible: false }); });
       }
 
-      // Middle Volume Pane (always visible in 分时 / 5日 mode, matching Futu!)
-      TV.volHist.setData(bars.map((b, i) => {
-        const up = useCandle ? b.c >= b.o : (i === 0 ? b.c >= pc : b.c >= bars[i - 1].c);
-        return { time: b._tvTime, value: b.v || 0, color: up ? `${upCol()}B8` : `${dnCol()}B8` };
-      }));
-      if (ST.tmRes && showInd) {
-        pushLine(TV.mv5, bars, ST.tmRes.vol5);
-        pushLine(TV.mv20, bars, ST.tmRes.vol20);
-      } else {
-        TV.mv5.setData([]); TV.mv20.setData([]);
-      }
-
-      // Subpane Indicators (MACD / Timing Risk / Osc / KDJ / RSI all work on 分时 & 5日!)
-      if (ST.tmRes) {
-        pushLine(TV.subSeries.risk, bars, ST.tmRes.riskCoeff);
-        pushLine(TV.subSeries.oscJ, bars, ST.tmRes.rangeOsc.J);
-      }
-      if (ind?.kdj) {
-        pushLine(TV.subSeries.kdjK, bars, ind.kdj.k);
-        pushLine(TV.subSeries.kdjD, bars, ind.kdj.d);
-        pushLine(TV.subSeries.kdjJ, bars, ind.kdj.j);
-      } else {
-        ["kdjK", "kdjD", "kdjJ"].forEach((k) => TV.subSeries[k]?.setData([]));
-      }
-      if (ind?.rsi) {
-        pushLine(TV.subSeries.rsi6, bars, ind.rsi.r6);
-        pushLine(TV.subSeries.rsi12, bars, ind.rsi.r12);
-      } else {
-        ["rsi6", "rsi12"].forEach((k) => TV.subSeries[k]?.setData([]));
-      }
-
       applyMainPriceLines();
-      applySubVisibility();
+
+      // Feed ALL active dynamic sub-panes cleanly (100% isolated per indicator, ZERO stale series!)
+      TV.subMgr?.setData({
+        bars, chanRes: ST.chanRes, tmRes: ST.tmRes, rsData: null,
+        isMin: true, isIntraday: true, prevClose: pc
+      }, keepView);
 
       if (!keepView) {
         try {
           if (bars.length < 10) {
             TV.mainChart.timeScale().fitContent();
-            TV.volChart.timeScale().fitContent();
-            TV.subChart.timeScale().fitContent();
           } else {
             const rng = getIntradayDefaultRange();
             TV.mainChart.timeScale().setVisibleLogicalRange(rng);
-            TV.volChart.timeScale().setVisibleLogicalRange(rng);
-            TV.subChart.timeScale().setVisibleLogicalRange(rng);
+            TV.subMgr?.syncRange(rng);
           }
         } catch {}
         TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay);
-        TVC()?.resetPriceScale?.(TV.volChart);
-        TVC()?.resetPriceScale?.(TV.subChart);
+        TV.subMgr?.resetPriceScales();
       }
     }
     syncHeaderUI();
@@ -1418,6 +1324,7 @@
     const tvBars = TVC()?.normalizeBars ? TVC().normalizeBars(rawBars, isMin) : rawBars;
     ST.tvBars = tvBars;
     ST.tsMeta = null;
+    ST.rsData = null;
     ST.chanRes = CE().analyze(tvBars, { biMode: ST.biMode, allowGapBi: true, code: ST.ticker, isIdx: ST.isIdx, tf: ST.tf });
     ST.tmRes = TE()?.analyze(tvBars, { isMin, isUS: true }) || null;
 
@@ -1435,21 +1342,16 @@
       TV.tsArea.applyOptions({ visible: false });
       TV.tsVwap.applyOptions({ visible: false });
       TV.candle.applyOptions({ visible: true });
-      TV.volBg.applyOptions({ visible: !ST.dualSub });
+      const hasVolPane = TV.subMgr ? TV.subMgr.getPanes().includes("vol") : true;
+      TV.volBg.applyOptions({ visible: !hasVolPane });
       TV.avwapLine.applyOptions({ visible: !!ST.layers.avwap });
 
-      TV.subChart.applyOptions({ timeScale: { timeVisible: isMin, secondsVisible: false } });
       TV.candle.setData(tvBars.map((b) => ({ time: b._tvTime, open: b.o, high: b.h, low: b.l, close: b.c })));
       const volBars = tvBars.map((b) => ({
         time: b._tvTime, value: b.v || 0,
-        color: b.c >= b.o ? (ST.greenUp ? "rgba(16,185,129,0.68)" : "rgba(242,54,69,0.68)") : (ST.greenUp ? "rgba(242,54,69,0.68)" : "rgba(8,153,129,0.68)")
+        color: b.c >= b.o ? (ST.greenUp ? "rgba(16,185,129,0.30)" : "rgba(242,54,69,0.30)") : (ST.greenUp ? "rgba(242,54,69,0.30)" : "rgba(8,153,129,0.30)")
       }));
-      TV.volBg.setData(volBars.map((x) => ({ ...x, color: x.color.replace("0.68", "0.30") })));
-      TV.volHist.setData(volBars);
-      if (ST.tmRes) {
-        pushLine(TV.mv5, tvBars, ST.tmRes.vol5);
-        pushLine(TV.mv20, tvBars, ST.tmRes.vol20);
-      }
+      TV.volBg.setData(volBars);
 
       applyMaSeries();
       pushLine(TV.avwapLine, tvBars, ST.avwapArr?.arr || []);
@@ -1459,36 +1361,25 @@
         pushLine(TV.bollU, tvBars, ind.boll.upper);
         pushLine(TV.bollM, tvBars, ind.boll.mid);
         pushLine(TV.bollL, tvBars, ind.boll.lower);
+      } else {
+        [TV.bollU, TV.bollM, TV.bollL].forEach((s) => s.setData([]));
       }
       [TV.bollU, TV.bollM, TV.bollL].forEach((s) => s.applyOptions({ visible: !!ST.layers.boll }));
 
-      if (ST.tmRes) {
-        pushLine(TV.subSeries.risk, tvBars, ST.tmRes.riskCoeff);
-        pushLine(TV.subSeries.oscJ, tvBars, ST.tmRes.rangeOsc.J);
-      }
-      if (ind.kdj) {
-        pushLine(TV.subSeries.kdjK, tvBars, ind.kdj.k);
-        pushLine(TV.subSeries.kdjD, tvBars, ind.kdj.d);
-        pushLine(TV.subSeries.kdjJ, tvBars, ind.kdj.j);
-      }
-      if (ind.rsi) {
-        pushLine(TV.subSeries.rsi6, tvBars, ind.rsi.r6);
-        pushLine(TV.subSeries.rsi12, tvBars, ind.rsi.r12);
-      }
-
       applyMainPriceLines();
-      applySubVisibility();
+
+      // Feed ALL active dynamic sub-panes cleanly (ZERO hidden stale series!)
+      TV.subMgr?.setData({
+        bars: tvBars, chanRes: ST.chanRes, tmRes: ST.tmRes, rsData: null,
+        isMin, isIntraday: false, prevClose: tvBars[0]?.c || 0
+      }, keepView);
 
       if (!keepView) {
-        const total = tvBars.length;
-        const win = Math.min(total, ST.tf === "week" ? 110 : 125);
-        const rng = { from: Math.max(-0.5, total - win), to: total + 22 };
+        const rng = getKlineDefaultRange(tvBars.length);
         TV.mainChart.timeScale().setVisibleLogicalRange(rng);
-        TV.volChart.timeScale().setVisibleLogicalRange(rng);
-        TV.subChart.timeScale().setVisibleLogicalRange(rng);
+        TV.subMgr?.syncRange(rng);
         TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay);
-        TVC()?.resetPriceScale?.(TV.volChart);
-        TVC()?.resetPriceScale?.(TV.subChart);
+        TV.subMgr?.resetPriceScales();
       }
     }
 
@@ -1503,7 +1394,7 @@
     computeRsVsQqq(tvBars, curTf).then((rsObj) => {
       if (ST.ticker === curTk && ST.tf === curTf && !isIntraday()) {
         ST.rsData = rsObj;
-        if (ST.subTab === "rs") applySubVisibility();
+        TV.subMgr?.updateRsData(rsObj);
       }
     });
   }
@@ -2426,9 +2317,9 @@
                 </div>
               </div>
               <div class="tv-tb-grp">
+                <button class="tv-ico-btn on" id="usIndBtn" data-us-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由添加/删减/排序多个副图指标（支持背驰/量能/OBV吸筹/RS强弱/风险系数/变盘压缩等标注）">＋ 指标</button>
                 <button class="tv-ico-btn" id="usCostBtn" data-us-act="cost" data-cost-trigger="1" style="color:#FBBF24;border-color:rgba(245,158,11,0.38);" type="button" title="设置美股持仓成本线并在分时与K线实时显示浮盈/浮亏">💰 成本</button>
                 <button class="tv-ico-btn" id="usWatchBtn" data-us-act="watch" type="button">☆ 自选</button>
-                <button class="tv-ico-btn on" id="usDualSubBtn" data-us-act="dualsub" type="button" title="显示/隐藏中间成交量副图（分时模式自动双副图）">▤ 双副图</button>
                 <button class="tv-ico-btn" id="usExtKBtn" data-us-act="extk" type="button" title="在 5日分时 与 1分/5分/15分/30分/60分 K线中叠加盘前/盘后/夜盘时段">🌙 含盘外</button>
                 <button class="tv-ico-btn" id="usDualBtn" data-us-act="dual" type="button">⊞ 双屏</button>
                 <button class="tv-ico-btn" id="usThemeBtn" data-us-act="theme" type="button">☀ 浅色</button>
@@ -2467,7 +2358,7 @@
 
           <div class="tv-body">
             <div class="tv-stage tool-pan" id="usStage" style="display:flex;flex-direction:column;">
-              <div id="usMainWrap" style="position:relative;flex:1 1 58%;min-height:210px;width:100%;">
+              <div id="usMainWrap" style="position:relative;flex:0 0 auto;min-height:220px;width:100%;">
                 <div class="tv-hud" id="usMainHud"></div>
                 <div id="usMainMount" style="width:100%;height:100%;"></div>
                 <canvas id="usMainOverlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;"></canvas>
@@ -2480,19 +2371,7 @@
                   <button class="tv-zf-btn" data-us-zoom="reset" type="button">适应</button>
                 </div>
               </div>
-              <div id="usVolWrap" style="position:relative;flex:0 0 16%;min-height:68px;width:100%;border-top:1px solid var(--tv-border);">
-                <div class="tm-mini-hud" id="usVolHud"></div>
-                <div id="usVolMount" style="width:100%;height:100%;"></div>
-              </div>
-              <div style="position:relative;flex:0 0 26%;min-height:112px;width:100%;border-top:1px solid var(--tv-border);">
-                <div class="tv-subpane-bar">
-                  <div class="tv-subpane-tabs">
-                    ${SUB_TABS.map((sp) => `<button class="tv-sp-tab" data-us-sub="${sp.id}" type="button">${sp.label}</button>`).join("")}
-                  </div>
-                  <div class="tv-subpane-hud" id="usSubHud"></div>
-                </div>
-                <div id="usSubMount" style="width:100%;height:100%;"></div>
-              </div>
+              <div class="tv-sub-stack" id="usSubStack"></div>
               <div class="tv-status-toast" id="usToast"></div>
             </div>
 
@@ -2557,10 +2436,12 @@
     if (wBtn) { wBtn.textContent = watched ? "★ 已自选" : "☆ 自选"; wBtn.classList.toggle("on", watched); }
 
     const inTs = isIntraday();
-    const vWrap = document.getElementById("usVolWrap");
-    const showVolPane = inTs || ST.dualSub;
-    if (vWrap) vWrap.style.display = showVolPane ? "block" : "none";
-    document.getElementById("usDualSubBtn")?.classList.toggle("on", ST.dualSub);
+    const indBtn = document.getElementById("usIndBtn");
+    if (indBtn) {
+      const cnt = TV.subMgr ? TV.subMgr.getPanes().length : 2;
+      indBtn.textContent = `＋ 指标(${cnt})`;
+      indBtn.classList.toggle("on", cnt > 0);
+    }
     document.getElementById("usExtKBtn")?.classList.toggle("on", ST.extCandles && !!ST.gatewayUrl);
     document.getElementById("usDualBtn")?.classList.toggle("on", ST.dualScreen);
     document.getElementById("usDock")?.classList.toggle("hidden", !ST.dockOpen);
@@ -2615,12 +2496,24 @@
 
     shell.querySelectorAll("[data-us-tf]").forEach((b) => b.classList.toggle("active", b.dataset.usTf === ST.tf));
     shell.querySelectorAll("[data-us-bi]").forEach((b) => b.classList.toggle("active", b.dataset.usBi === ST.biMode));
-    shell.querySelectorAll("[data-us-sub]").forEach((b) => b.classList.toggle("active", b.dataset.usSub === ST.subTab));
     shell.querySelectorAll("[data-us-dtab]").forEach((b) => b.classList.toggle("active", b.dataset.usDtab === ST.dockTab));
     shell.querySelectorAll("[data-us-layer]").forEach((b) => {
       b.classList.toggle("on", !indMuted && !!ST.layers[b.dataset.usLayer]);
       b.style.opacity = indMuted ? "0.45" : "1";
     });
+  }
+
+  function refitAfterLayoutChange() {
+    TV.subMgr?.relayout();
+    setTimeout(() => {
+      TV.subMgr?.relayout();
+      if (!isIntraday() && ST.tvBars.length > 0 && ST.tvBars.length <= 150 && TV.mainChart) {
+        const rng = getKlineDefaultRange(ST.tvBars.length);
+        TV.mainChart.timeScale().setVisibleLogicalRange(rng);
+        TV.subMgr?.syncRange(rng);
+      }
+      scheduleOverlay();
+    }, 65);
   }
 
   function bindOnce() {
@@ -2676,9 +2569,6 @@
         return;
       }
 
-      const spBtn = e.target.closest("[data-us-sub]");
-      if (spBtn) { ST.subTab = spBtn.dataset.usSub; savePrefs(); syncHeaderUI(); applySubVisibility(); return; }
-
       const lBtn = e.target.closest("[data-us-layer]");
       if (lBtn) {
         const k = lBtn.dataset.usLayer;
@@ -2713,8 +2603,7 @@
         const z = zBtn.dataset.usZoom;
         if (z === "autoy") {
           TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay);
-          TVC()?.resetPriceScale?.(TV.volChart);
-          TVC()?.resetPriceScale?.(TV.subChart);
+          TV.subMgr?.resetPriceScales();
           showToast("已恢复美股纵轴自适应", 1400);
           return;
         }
@@ -2724,11 +2613,10 @@
         if (z === "in") rng = { from: Math.max(-0.5, (cur?.to ?? total) - Math.max(20, span * 0.72)), to: cur?.to ?? total + 12 };
         else if (z === "out") rng = { from: Math.max(-2, (cur?.to ?? total) - Math.min(total + 24, span * 1.48)), to: cur?.to ?? total + 12 };
         else if (z === "all") rng = { from: -2, to: total + 20 };
-        else rng = isIntraday() ? getIntradayDefaultRange() : { from: Math.max(-0.5, total - Math.min(total, 125)), to: total + 22 };
+        else rng = isIntraday() ? getIntradayDefaultRange() : getKlineDefaultRange(total);
         TV.mainChart.timeScale().setVisibleLogicalRange(rng);
-        TV.volChart?.timeScale()?.setVisibleLogicalRange(rng);
-        TV.subChart?.timeScale()?.setVisibleLogicalRange(rng);
-        if (z === "reset" || z === "all") { TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay); TVC()?.resetPriceScale?.(TV.subChart); }
+        TV.subMgr?.syncRange(rng);
+        if (z === "reset" || z === "all") { TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay); TV.subMgr?.resetPriceScales(); }
         return;
       }
 
@@ -2748,6 +2636,9 @@
             pop.classList.remove("open");
           }
         }
+        else if (a === "ind-picker") {
+          TV.subMgr?.openPicker(act);
+        }
         else if (a === "ts-style") {
           ST.intradayStyle = ST.intradayStyle === "candle" ? "area" : "candle";
           savePrefs();
@@ -2763,13 +2654,8 @@
         else if (a === "gateway") openGatewayModal();
         else if (a === "color") { ST.greenUp = !ST.greenUp; savePrefs(); syncHeaderUI(); applyThemeAndColors(); renderTickerStrip(); renderDock(); }
         else if (a === "theme") { ST.lightCanvas = !ST.lightCanvas; savePrefs(); syncHeaderUI(); applyThemeAndColors(); }
-        else if (a === "dock") { ST.dockOpen = !ST.dockOpen; syncHeaderUI(); }
-        else if (a === "fullscreen") { ST.fullscreen = !ST.fullscreen; syncHeaderUI(); }
-        else if (a === "dualsub") {
-          ST.dualSub = !ST.dualSub; savePrefs(); syncHeaderUI();
-          TV.volBg?.applyOptions({ visible: !isIntraday() && !ST.dualSub });
-          setTimeout(scheduleOverlay, 60);
-        }
+        else if (a === "dock") { ST.dockOpen = !ST.dockOpen; syncHeaderUI(); refitAfterLayoutChange(); }
+        else if (a === "fullscreen") { ST.fullscreen = !ST.fullscreen; syncHeaderUI(); refitAfterLayoutChange(); }
         else if (a === "mapreset") {
           if (isIntraday() && ST.intradayClean) ST.intradayClean = false;
           ST.maPreset = ST.maPreset === "inst" ? "short" : "inst";
@@ -2812,7 +2698,7 @@
           if (pane) pane.style.display = ST.dualScreen ? "flex" : "none";
           syncHeaderUI();
           if (ST.dualScreen) refreshDualPane();
-          setTimeout(scheduleOverlay, 60);
+          refitAfterLayoutChange();
         }
         else if (a === "reanalyze") { loadTicker({ ticker: ST.ticker, qq: ST.qq, sina: ST.sina, yahoo: ST.yahoo, name: ST.name, isIdx: ST.isIdx }, ST.tf, true); }
       }
@@ -2833,17 +2719,16 @@
       if (!e.target.closest("#usTsPop") && !e.target.closest("#usTsBtn")) closeTsMenu();
     });
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && ST.fullscreen) { ST.fullscreen = false; syncHeaderUI(); }
+      if (e.key === "Escape" && ST.fullscreen) { ST.fullscreen = false; syncHeaderUI(); refitAfterLayoutChange(); }
       else if (e.altKey && (e.key === "r" || e.key === "R") && getLM()?.ST?.activeTab === "p08" && TV.mainChart) {
         e.preventDefault();
         const total = ST.tvBars.length;
         if (total) {
-          const rng = isIntraday() ? getIntradayDefaultRange() : { from: Math.max(-0.5, total - Math.min(total, 125)), to: total + 22 };
+          const rng = isIntraday() ? getIntradayDefaultRange() : getKlineDefaultRange(total);
           TV.mainChart.timeScale().setVisibleLogicalRange(rng);
-          TV.volChart?.timeScale()?.setVisibleLogicalRange(rng);
-          TV.subChart?.timeScale()?.setVisibleLogicalRange(rng);
+          TV.subMgr?.syncRange(rng);
           TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay);
-          TVC()?.resetPriceScale?.(TV.subChart);
+          TV.subMgr?.resetPriceScales();
           showToast("Alt+R · 已自适应重置美股视图", 1400);
         }
       }
@@ -2879,6 +2764,7 @@
       loadTicker("NVDA", "day");
     } else {
       syncHeaderUI();
+      TV.subMgr?.relayout();
       TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay);
       scheduleOverlay();
       pollUsQuotes();

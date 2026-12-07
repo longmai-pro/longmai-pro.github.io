@@ -12,7 +12,7 @@
   if (window.__LM18_BOOTED) return;
   window.__LM18_BOOTED = true;
 
-  const VERSION = "v26.5";
+  const VERSION = "v27.0";
   const SEEN_KEY = "longmai_seen_version";
   const PREFS_KEY = "longmai_v19_prefs";
 
@@ -1549,14 +1549,14 @@
         <div class="v18-log-body">
           <div class="v18-log-ver current">
             <div class="v18-log-vh">
-              <b>${VERSION}（最新）· 美股富途级 7 日连续分时 × 5日含盘外 × 全套缠论与技术指标叠加 × 3.5s 实时延伸</b>
+              <b>${VERSION}（最新）· 全站自由增减副图(+指标) × 拖拽调高与上下滚动 × 副图智能背驰标注 × 根治黑边/缩团</b>
               <span>2026-12-07</span>
             </div>
             <ul>
-              <li><b>7 日连续盘前/盘中/盘后无缝缩小回溯</b>：分时（全天/盘前/盘中/盘后）与 5 日保留完整近 5–7 个交易日 1m 全时段曲线，默认满屏聚焦今日，鼠标滚轮缩小或点「全史」即可丝滑回看前 5–7 个交易日（含蓝紫跨日竖线日期标）。</li>
-              <li><b>根治橙色均价线(VWAP)骤降与成交量压扁</b>：修复盘外累计成交量写入缺陷与零量盘前/盘后段权重畸变，采用分时段自适应 VWAP/TWAP 均价算法，盘前/盘中/盘后橙色均价线平滑贴合走势。</li>
-              <li><b>3.5s 实时向右延伸 + 5日含盘前/盘后/夜盘开关</b>：行情轮询每 3.5 秒通过 <code>series.update()</code> 零闪烁实时推进最新分时点；顶部「🌙 含盘外」一键控制 <code>5日</code> 与 <code>1分–60分</code> 是否包含盘前/盘后/夜盘。</li>
-              <li><b>分时 &amp; 5日全线开放 108 课缠论 + 全套技术指标</b>：笔/线段/笔中枢/类中枢/买卖点/趋势线/完全分类/机构三线(EMA20/SMA50/SMA200)/BOLL/锚定VWAP/MACD/KDJ/RSI 均可在分时曲线或 <code>🕯 1分K</code> 上直接叠加，并新增 <code>✨ 纯净分时</code> 与 <code>📈 曲线 / 🕯 1分K</code> 一键切换。</li>
+              <li><b>全站 06 缠论 / 07 择时 / 08 美股统一升级「＋ 指标」自由副图引擎</b>：自由勾选叠加任意多个副图（<code>VOL成交量</code> / <code>MACD缠论背驰</code> / <code>OBV资金吸筹</code> / <code>RS相对强弱</code> / <code>浮筹风险系数</code> / <code>多空搏杀</code> / <code>ATR·BBW变盘压缩</code> / <code>KDJ</code> / <code>RSI</code>），每个副图均带 <code>↑/↓ 排序</code>、<code>🏷 标注开关</code>、<code>✕ 一键关闭</code>，并支持快捷预设与持久化记忆。</li>
+              <li><b>可拖拽调节高度 + 多副图上下丝滑滚动</b>：主图与每个副图之间加入 TradingView 同款横向拖拽分隔条（双击恢复默认高度），叠加 3–5 个副图时不压扁主图，图表区支持上下滚动查看。</li>
+              <li><b>副图 Canvas 自动智能标注</b>：MACD 自动画<b>底/顶背驰连线 + 柱体面积衰减%</b> + 零轴金死叉；VOL 标<b>倍量/地量</b>；OBV 标<b>暗中吸筹/拉高派发</b>；RS 标<b>RS领先新高</b>；风险系数/KDJ/RSI/BBW 标<b>超卖底/高危顶/低位金叉/低波变盘</b>。</li>
+              <li><b>根治 3 项画布与数据 Bug</b>：直接监听每个画布容器彻底消灭底部空白黑边；每个副图完全独立零隐藏残留，根治次新股（如 SKHY 104K）被旧股时间轴挤缩居中与紫线拉直问题；美股日K/周K新增免费网关 Yahoo 10年/最大历史兜底补全。</li>
             </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
               <button type="button" class="zbtn on" data-v18-jump="timing-studio">⏱ 打开 07 择时工作台 →</button>
