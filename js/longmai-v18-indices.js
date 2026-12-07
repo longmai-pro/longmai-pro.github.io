@@ -12,7 +12,7 @@
   if (window.__LM18_BOOTED) return;
   window.__LM18_BOOTED = true;
 
-  const VERSION = "v25.0";
+  const VERSION = "v26.0";
   const SEEN_KEY = "longmai_seen_version";
   const PREFS_KEY = "longmai_v19_prefs";
 

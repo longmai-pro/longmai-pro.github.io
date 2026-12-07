@@ -722,6 +722,12 @@
     if (ST.layers.anomaly && anom?.active) {
       TV.hubLines.push(TV.candleSeries.createPriceLine({ price: anom.trig10, color: "#EF4444", lineWidth: 1.4, lineStyle: lwc.LineStyle.Dotted, axisLabelVisible: true, title: `10日异动红线(${anom.gain10}%)` }));
     }
+    const costObj = TVC()?.CostStore?.get?.("CN", ST.code);
+    const curPx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c || 0;
+    if (costObj) {
+      const cl = TVC().CostStore.applyPriceLine(TV.candleSeries, lwc, curPx, costObj, "¥", false);
+      if (cl) TV.hubLines.push(cl);
+    }
   }
 
   function updateSidebarSub() {
@@ -2035,6 +2041,7 @@
               <button class="tv-menu-trigger" id="tvMenuIndBtn" data-tv-menu="ind" type="button">📊 指标库(16) <span class="tv-menu-badge" id="tvIndCntBadge">0</span> ▾</button>
             </div>
             <div class="tv-tb-grp">
+              <button class="tv-ico-btn" id="tvCostBtn" data-tv-act="cost" data-cost-trigger="1" style="height:25px;font-size:10.6px;color:#FBBF24;border-color:rgba(245,158,11,0.35);" type="button" title="设置持仓成本线并在图表实时显示浮盈/浮亏">💰 成本</button>
               <button class="tv-ico-btn" style="height:25px;font-size:10.6px;" data-tv-act="reanalyze" type="button" title="拉取最新全周期历史K线并重新推演">↻ 重新推演</button>
             </div>
           </div>
@@ -2151,11 +2158,14 @@
       const livePx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c;
       const pctStr = Number.isFinite(pct) ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "";
       const pctCls = Number.isFinite(pct) ? (pct >= 0 ? "up" : "dn") : "";
+      const costObj = TVC()?.CostStore?.get?.("CN", ST.code);
+      const costHtml = costObj ? TVC().CostStore.formatBadge(costObj, livePx, "¥", false) : "";
       badge.innerHTML = `
         <span id="tvSymName">${esc(ST.name)}</span>
         <span class="tv-sym-code" id="tvSymCode">${ST.code}</span>
         ${Number.isFinite(livePx) ? `<span style="font-family:var(--font-mono);font-size:11.6px;">${fmtPx(livePx)}</span>` : ""}
         ${pctStr ? `<span class="tv-sym-pct ${pctCls}" id="tvSymPct">${pctStr}</span>` : ""}
+        ${costHtml}
       `;
     }
 
@@ -2453,6 +2463,13 @@
         }
         else if (a === "to-timing") {
           window.LongMaiTimingStudio?.openStockInTiming?.(ST.code, ST.name, ST.isIdx);
+        }
+        else if (a === "cost") {
+          const curPx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c || 0;
+          TVC()?.CostStore?.openPopover?.(act, {
+            market: "CN", code: ST.code, name: ST.name, curPx, currency: "¥", greenUp: false,
+            onChange: () => { syncHubPriceLines(); syncHeaderUI(); showToast("已更新持仓成本线", 1400); }
+          });
         }
         else if (a === "reanalyze") { await loadStock(ST.code, ST.name, ST.isIdx, ST.tf, true); showToast(`已完成 ${ST.name} 完整历史推演`); }
         else if (a === "undo") { const arr = getDrawings(); if (arr.length) { arr.pop(); scheduleOverlayDraw(); showToast("已撤销上一笔手绘"); } }

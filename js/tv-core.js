@@ -1491,6 +1491,144 @@
     });
   }
 
+  // =========================================================================
+  // 6. SHARED POSITION COST-BASIS LINE & P&L POPOVER (06 缠论 / 07 择时 / 08 美股)
+  // =========================================================================
+  const COST_STORE_KEY = "longmai_cost_basis_v26";
+  function _readCostMap() {
+    try { return JSON.parse(localStorage.getItem(COST_STORE_KEY) || "{}") || {}; } catch { return {}; }
+  }
+  function _writeCostMap(m) {
+    try { localStorage.setItem(COST_STORE_KEY, JSON.stringify(m)); } catch {}
+  }
+  function _costKey(market, code) {
+    return `${String(market || "CN").toUpperCase()}:${String(code || "").trim().toUpperCase()}`;
+  }
+  const CostStore = {
+    get(market, code) {
+      const rec = _readCostMap()[_costKey(market, code)];
+      return (rec && Number.isFinite(+rec.price) && +rec.price > 0) ? { price: +rec.price, shares: +rec.shares || 0 } : null;
+    },
+    set(market, code, price, shares = 0) {
+      const m = _readCostMap();
+      const k = _costKey(market, code);
+      if (!Number.isFinite(+price) || +price <= 0) delete m[k];
+      else m[k] = { price: +price, shares: Math.max(0, +shares || 0), ts: Date.now() };
+      _writeCostMap(m);
+    },
+    clear(market, code) {
+      const m = _readCostMap();
+      delete m[_costKey(market, code)];
+      _writeCostMap(m);
+    },
+    calcPnl(costObj, curPx) {
+      if (!costObj || !costObj.price || !Number.isFinite(+curPx) || +curPx <= 0) return null;
+      const diff = +curPx - costObj.price;
+      const pct = (diff / costObj.price) * 100;
+      const amt = costObj.shares > 0 ? diff * costObj.shares : null;
+      return { diff, pct, amt };
+    },
+    applyPriceLine(series, lwc, curPx, costObj, currency = "¥", greenUp = false) {
+      if (!series || !lwc || !costObj || !costObj.price) return null;
+      const pnl = CostStore.calcPnl(costObj, curPx);
+      const isProfit = pnl ? pnl.pct >= 0 : true;
+      const col = pnl ? (isProfit ? (greenUp ? "#10B981" : "#F23645") : (greenUp ? "#F23645" : "#089981")) : "#F59E0B";
+      const pctTxt = pnl ? ` ${pnl.pct >= 0 ? "+" : ""}${pnl.pct.toFixed(2)}%` : "";
+      const pxTxt = costObj.price >= 1000 ? costObj.price.toFixed(1) : costObj.price.toFixed(2);
+      return series.createPriceLine({
+        price: costObj.price,
+        color: col,
+        lineWidth: 1.5,
+        lineStyle: lwc.LineStyle.LargeDashed,
+        axisLabelVisible: true,
+        title: `持仓成本 ${currency}${pxTxt}${pctTxt}`
+      });
+    },
+    formatBadge(costObj, curPx, currency = "¥", greenUp = false) {
+      if (!costObj || !costObj.price) return "";
+      const pnl = CostStore.calcPnl(costObj, curPx);
+      const pxTxt = costObj.price >= 1000 ? costObj.price.toFixed(1) : costObj.price.toFixed(2);
+      if (!pnl) return `<span class="lm-cost-pill">成本 ${currency}${pxTxt}</span>`;
+      const isProfit = pnl.pct >= 0;
+      const col = isProfit ? (greenUp ? "#10B981" : "#F23645") : (greenUp ? "#F23645" : "#10B981");
+      const amtTxt = pnl.amt != null ? ` (${pnl.amt >= 0 ? "+" : ""}${currency}${Math.abs(pnl.amt) >= 10000 ? (pnl.amt / 10000).toFixed(2) + "万" : pnl.amt.toFixed(0)})` : "";
+      return `<span class="lm-cost-pill" style="border-color:${col}66;color:${col};">成本 ${currency}${pxTxt} · ${pnl.pct >= 0 ? "+" : ""}${pnl.pct.toFixed(2)}%${amtTxt}</span>`;
+    },
+    openPopover(anchorEl, { market = "CN", code = "", name = "", curPx = 0, currency = "¥", greenUp = false, onChange } = {}) {
+      let pop = document.getElementById("lmCostPop");
+      if (!pop) {
+        pop = document.createElement("div");
+        pop.id = "lmCostPop";
+        pop.className = "lm-cost-pop";
+        document.body.appendChild(pop);
+        document.addEventListener("click", (e) => {
+          if (pop.classList.contains("open") && !e.target.closest("#lmCostPop") && !e.target.closest("[data-cost-trigger]")) {
+            pop.classList.remove("open");
+          }
+        });
+      }
+      const existing = CostStore.get(market, code);
+      const esc = (s) => String(s || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+      pop.innerHTML = `
+        <div class="lm-cp-head">
+          <span>💰 持仓成本线 · ${esc(name || code)}</span>
+          <button type="button" id="lmCpClose">✕</button>
+        </div>
+        <div class="lm-cp-row">
+          <label>持仓成本 (${currency})</label>
+          <input type="number" step="any" id="lmCpPrice" value="${existing?.price || ""}" placeholder="${curPx > 0 ? curPx.toFixed(2) : "输入均价"}" />
+        </div>
+        <div class="lm-cp-row">
+          <label>持仓股数 (选填)</label>
+          <input type="number" step="1" id="lmCpShares" value="${existing?.shares || ""}" placeholder="算实时浮盈亏金额" />
+        </div>
+        <div class="lm-cp-preview" id="lmCpPreview"></div>
+        <div class="lm-cp-acts">
+          <button type="button" class="lm-cp-save" id="lmCpSave">画到图上</button>
+          <button type="button" class="lm-cp-del" id="lmCpDel">清除成本线</button>
+        </div>
+      `;
+      const pInp = pop.querySelector("#lmCpPrice");
+      const sInp = pop.querySelector("#lmCpShares");
+      const pre = pop.querySelector("#lmCpPreview");
+      const updPreview = () => {
+        const p = parseFloat(pInp.value), sh = parseFloat(sInp.value) || 0;
+        const pnl = (p > 0 && curPx > 0) ? CostStore.calcPnl({ price: p, shares: sh }, curPx) : null;
+        if (!pnl) { pre.textContent = curPx > 0 ? `现价 ${currency}${curPx.toFixed(2)} · 输入成本后自动显示盈亏与成本虚线` : "输入成本价后保存即可"; return; }
+        const col = pnl.pct >= 0 ? (greenUp ? "#10B981" : "#F23645") : (greenUp ? "#F23645" : "#10B981");
+        pre.innerHTML = `现价 <b>${currency}${curPx.toFixed(2)}</b> · 预计盈亏 <b style="color:${col};">${pnl.pct >= 0 ? "+" : ""}${pnl.pct.toFixed(2)}%${pnl.amt != null ? ` (${pnl.amt >= 0 ? "+" : ""}${currency}${pnl.amt.toFixed(0)})` : ""}</b>`;
+      };
+      updPreview();
+      pInp.oninput = updPreview;
+      sInp.oninput = updPreview;
+      pop.querySelector("#lmCpClose").onclick = () => pop.classList.remove("open");
+      pop.querySelector("#lmCpSave").onclick = () => {
+        const p = parseFloat(pInp.value), sh = parseFloat(sInp.value) || 0;
+        if (p > 0) CostStore.set(market, code, p, sh);
+        else CostStore.clear(market, code);
+        pop.classList.remove("open");
+        onChange?.();
+      };
+      pop.querySelector("#lmCpDel").onclick = () => {
+        CostStore.clear(market, code);
+        pop.classList.remove("open");
+        onChange?.();
+      };
+      pInp.onkeydown = (e) => { if (e.key === "Enter") pop.querySelector("#lmCpSave").click(); };
+      sInp.onkeydown = (e) => { if (e.key === "Enter") pop.querySelector("#lmCpSave").click(); };
+
+      pop.classList.add("open");
+      const r = anchorEl?.getBoundingClientRect();
+      if (r) {
+        const left = Math.max(10, Math.min(window.innerWidth - 285, r.left - 80));
+        const top = Math.min(window.innerHeight - 230, r.bottom + 6);
+        pop.style.left = `${left}px`;
+        pop.style.top = `${top}px`;
+      }
+      setTimeout(() => pInp.focus(), 30);
+    }
+  };
+
   window.LongMaiTVCore = {
     toTvTime,
     normalizeBars,
@@ -1499,6 +1637,7 @@
     linkTimeScales,
     resetPriceScale,
     bindDblClickAutoScale,
+    CostStore,
     renderHero,
     renderStockKline,
     paintMiniCard,

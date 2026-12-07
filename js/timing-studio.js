@@ -604,6 +604,12 @@
           lineStyle: LWC().LineStyle.Dashed, axisLabelVisible: true, title: "前低防守"
         }));
       }
+      const costObj = !ST.isSyn ? TVC()?.CostStore?.get?.("CN", ST.code) : null;
+      const curPx = ST.qt?.px || tvBars[tvBars.length - 1]?.c || 0;
+      if (costObj && LWC()) {
+        const cl = TVC().CostStore.applyPriceLine(TV.candle, LWC(), curPx, costObj, "¥", false);
+        if (cl) TV.priceLines.push(cl);
+      }
 
       applyFactorMode();
 
@@ -1181,6 +1187,7 @@
                 <button class="tm-layer-chip on" data-tm-layer="signals" type="button">自动择时标</button>
               </div>
               <div class="tv-tb-grp">
+                <button class="tv-ico-btn" id="tmCostBtn" data-tm-act="cost" data-cost-trigger="1" style="height:24px;font-size:10.5px;color:#FBBF24;border-color:rgba(245,158,11,0.35);" type="button" title="设置持仓成本线并在图表实时显示浮盈/浮亏">💰 成本</button>
                 <button class="tv-ico-btn" style="height:24px;font-size:10.5px;" data-tm-doc="ma5_10" type="button">ⓘ 规则说明</button>
                 <button class="tv-ico-btn" style="height:24px;font-size:10.5px;" data-tm-act="reanalyze" type="button">↻ 刷新数据</button>
               </div>
@@ -1281,7 +1288,9 @@
       const px = ST.qt?.px || last?.c || 0;
       const pct = Number.isFinite(ST.qt?.pct) ? ST.qt.pct : (last && prev?.c ? ((last.c / prev.c) - 1) * 100 : 0);
       const col = pct >= 0 ? "#F23645" : "#10B981";
-      curBadge.innerHTML = `<b>${esc(ST.name)}</b> <span style="color:#60A5FA;">${esc(ST.isSyn ? "合成" : ST.code)}</span> <b>${fmtPx(px)}</b> <span style="color:${col};">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span>`;
+      const costObj = !ST.isSyn ? TVC()?.CostStore?.get?.("CN", ST.code) : null;
+      const costHtml = costObj ? TVC().CostStore.formatBadge(costObj, px, "¥", false) : "";
+      curBadge.innerHTML = `<b>${esc(ST.name)}</b> <span style="color:#60A5FA;">${esc(ST.isSyn ? "合成" : ST.code)}</span> <b>${fmtPx(px)}</b> <span style="color:${col};">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span> ${costHtml}`;
     }
 
     shell.querySelectorAll("[data-tm-pill]").forEach((b) => b.classList.toggle("active", b.dataset.tmPill === ST.sym));
@@ -1456,6 +1465,14 @@
         else if (a === "to-chan") {
           if (ST.isSyn) { showToast("合成指数请选个股或标准指数切入缠论"); return; }
           CS()?.openStockInChan?.(ST.code, ST.name, ST.isIdx);
+        }
+        else if (a === "cost") {
+          if (ST.isSyn) { showToast("合成指数暂不支持持仓成本线"); return; }
+          const curPx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c || 0;
+          TVC()?.CostStore?.openPopover?.(act, {
+            market: "CN", code: ST.code, name: ST.name, curPx, currency: "¥", greenUp: false,
+            onChange: () => { runTimingAnalysis(ST.tvBars, true); showToast("已更新持仓成本线", 1400); }
+          });
         }
         else if (a === "reanalyze") { loadStock(ST.code, ST.name, ST.isIdx, ST.tf, true, ST.isSyn); showToast("已重新拉取最新数据"); }
       }

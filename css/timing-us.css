@@ -1201,6 +1201,226 @@
 }
 
 /* --------------------------------------------------------------------------
+   5b. v26.0 FUTU-STYLE INTRADAY SESSION DROPDOWN + SHARED COST-BASIS POPOVER
+   -------------------------------------------------------------------------- */
+.us-session-pill.night {
+  background: rgba(124, 58, 237, 0.24);
+  color: #DDD6FE;
+  border: 1px solid rgba(167, 139, 250, 0.55);
+}
+.us-ts-trigger {
+  font-weight: 800;
+}
+.us-ts-pop {
+  position: absolute;
+  z-index: 70;
+  width: 215px;
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--tv-panel);
+  border: 1px solid rgba(129, 140, 248, 0.55);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.48);
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+}
+.us-ts-pop.open {
+  display: flex;
+}
+.tv-light .us-ts-pop {
+  background: #FFFFFF;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+}
+.us-ts-opt {
+  width: 100%;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 7px;
+  padding: 6.5px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: inherit;
+  color: var(--tv-ink-1);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.us-ts-opt:hover {
+  background: var(--tv-blue-soft);
+  border-color: rgba(96, 165, 250, 0.35);
+}
+.us-ts-opt.active {
+  background: rgba(79, 70, 229, 0.18);
+  border-color: rgba(129, 140, 248, 0.55);
+}
+.us-ts-opt > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.us-ts-opt b {
+  font-size: 11.6px;
+  font-weight: 800;
+}
+.us-ts-opt small {
+  font-family: var(--font-mono);
+  font-size: 9.6px;
+  color: var(--tv-ink-3);
+}
+.us-ts-chk {
+  font-size: 12px;
+  font-weight: 900;
+  color: #818CF8;
+  opacity: 0;
+}
+.us-ts-opt.active .us-ts-chk {
+  opacity: 1;
+}
+
+.us-night-mini {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(167, 139, 250, 0.32);
+  font-family: var(--font-mono);
+  font-size: 9.8px;
+  color: #E9D5FF;
+}
+.tv-light .us-night-mini {
+  color: #5B21B6;
+}
+
+.us-cost-card {
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.6px;
+  color: var(--tv-ink-1);
+}
+.us-cost-card b {
+  font-family: var(--font-mono);
+}
+
+/* Shared Cost-Basis Badge & Floating Popover (06 缠论 / 07 择时 / 08 美股) */
+.lm-cost-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.12);
+  font-family: var(--font-mono);
+  font-size: 10.2px;
+  font-weight: 800;
+  margin-left: 5px;
+  white-space: nowrap;
+}
+.lm-cost-pop {
+  position: fixed;
+  z-index: 1250;
+  width: 272px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  background: #141A28;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  color: #F1F5F9;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--font-sans);
+}
+.lm-cost-pop.open {
+  display: flex;
+}
+.lm-cp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 900;
+  color: #FBBF24;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  padding-bottom: 5px;
+}
+.lm-cp-head button {
+  border: none;
+  background: transparent;
+  color: #94A3B8;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+}
+.lm-cp-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lm-cp-row label {
+  font-size: 10.4px;
+  font-weight: 700;
+  color: #94A3B8;
+}
+.lm-cp-row input {
+  height: 31px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid #334155;
+  background: #0B101C;
+  color: #F8FAFC;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  outline: none;
+}
+.lm-cp-row input:focus {
+  border-color: #F59E0B;
+}
+.lm-cp-preview {
+  font-size: 10.6px;
+  color: #CBD5E1;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.lm-cp-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.lm-cp-save {
+  height: 30px;
+  border: none;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #D97706, #EA580C);
+  color: #FFFFFF;
+  font-size: 11.4px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.lm-cp-del {
+  height: 30px;
+  border: 1px solid #334155;
+  border-radius: 7px;
+  background: transparent;
+  color: #CBD5E1;
+  font-size: 11.2px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.lm-cp-del:hover {
+  border-color: #EF4444;
+  color: #F87171;
+}
+
+/* --------------------------------------------------------------------------
    6. RESPONSIVE RULES
    -------------------------------------------------------------------------- */
 @media (max-width: 1260px) {
