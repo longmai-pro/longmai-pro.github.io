@@ -323,7 +323,7 @@
         delta,
         tag,
         metric: rateFmt ? `${rateFmt}热度` : popTag,
-        reason: analyse || (rateVal > 0 ? `同花顺人气热度 ${Math.round(rateVal)}` : ""),
+        reason: analyse || "",
         pct,
         px: null,
         amtYi: null
@@ -614,9 +614,9 @@
 
             let resHtml = "";
             if (resCnt >= 6) {
-              resHtml = `<span class="hr-res-cnt king" title="全网 ${resCnt} 个平台同步霸榜">🔥 ${resCnt}榜霸榜</span>`;
+              resHtml = `<span class="hr-res-cnt king" title="全网 ${resCnt} 个平台同步霸榜">${resCnt}榜同现</span>`;
             } else if (resCnt >= 4) {
-              resHtml = `<span class="hr-res-cnt strong" title="全网 ${resCnt} 个平台强共振">⚡ ${resCnt}榜共振</span>`;
+              resHtml = `<span class="hr-res-cnt strong" title="全网 ${resCnt} 个平台强共振">${resCnt}榜共振</span>`;
             } else if (resCnt >= 2) {
               resHtml = `<span class="hr-res-cnt mid" title="跨 ${resCnt} 平台上榜">${resCnt}榜共振</span>`;
             }
@@ -627,24 +627,22 @@
 
             const starred = isStar(it.code);
             const pCls = pctBadgeCls(q.pct, st, it.code);
-            const barW = Math.max(18, Math.round(100 - (Math.min(it.rank, 25) - 1) * 3.3));
             return `
               <div class="hr-row ${top3Cls}" data-open-code="${it.code}" data-hr-sync="${it.code}" title="悬停全网联动高亮 · 点击打开 ${esc(q.name)} (${it.code}) 完整日K与分时图">
                 <span class="hr-rk ${rkCls}">${it.rank}</span>
                 <div class="hr-row-mid">
                   <div class="hr-row-top">
                     <span class="hr-stk-name">${esc(q.name)}</span>
-                    <span class="hr-stk-code">${it.code}</span>
                     ${deltaHtml}
                     ${boardHtml}
                   </div>
                   <div class="hr-row-meta">
-                    <span class="hr-tag-pill">${esc(it.tag || p.badge)}</span>
+                    <span class="hr-stk-code">${it.code}</span>
+                    ${it.tag && it.tag !== "东方财富人气" ? `<span class="hr-tag-pill">${esc(it.tag)}</span>` : ""}
                     ${metricTxt ? `<span class="hr-metric">${esc(metricTxt)}</span>` : ""}
                     ${resHtml}
                   </div>
-                  ${it.reason ? `<div class="hr-reason">${esc(it.reason)}</div>` : ""}
-                  <div class="hr-heat-line"><i style="width:${barW}%"></i></div>
+                  ${it.reason && !/^(?:同花顺人气热度\s*[\d,.]+|东方财富人气第\d+名)$/.test(it.reason) ? `<div class="hr-reason">${esc(it.reason)}</div>` : ""}
                 </div>
                 <div class="hr-row-right">
                   <button class="hr-row-star ${starred ? "starred" : ""}" data-star-code="${it.code}" type="button" title="${starred ? "移出自选盯盘" : "加入自选盯盘"}">${starred ? "★" : "☆"}</button>

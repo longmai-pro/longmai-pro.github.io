@@ -1590,8 +1590,9 @@
 
     // 1. Unfilled Gaps
     if (L.gaps && R.ind?.gaps?.length && !wideView) {
-      for (const g of R.ind.gaps) {
-        if (g.idx > end) continue;
+      const compact = window.LongMaiChartLayout.compact("usShell");
+      const gaps = R.ind.gaps.filter(g => g.idx <= end);
+      for (const g of compact ? gaps.slice(-1) : gaps) {
         const x1 = xOf(g.idx), y1 = yOf(g.top), y2 = yOf(g.bot);
         if (x1 == null || y1 == null || y2 == null) continue;
         const rx = Math.max(4, x1 - 4), ry = Math.min(y1, y2), rh = Math.max(3, Math.abs(y2 - y1));
@@ -1740,7 +1741,8 @@
         return true;
       });
       // Render from newest to oldest when zoomed wide so the most actionable recent signals always win!
-      const ordered = minXGap > 0 ? [...visSigs].reverse() : visSigs;
+      const visibleSignals = window.LongMaiChartLayout.compact("usShell") ? visSigs.slice(-2) : visSigs;
+      const ordered = minXGap > 0 ? [...visibleSignals].reverse() : visibleSignals;
       const usedX = { buy: [], sell: [] };
       let drawn = 0;
       const maxBadges = ultraWide ? 14 : (wideView ? 22 : 999);
@@ -2393,7 +2395,8 @@
                   </div>
                 </div>
                 <span class="tv-sep"></span>
-                <div class="tv-tf-group">
+                <button class="chart-settings" type="button" aria-expanded="false">图表设置</button>
+              <div class="tv-tf-group">
                   <button class="tv-tf-btn us-ts-trigger" id="usTsBtn" data-us-act="ts-menu" type="button" title="富途风分时时段切换：盘前 / 盘中 / 盘后 / 24h夜盘 / 全天（滚轮可缩小回溯近7日）">分时 ▾</button>
                   ${TF_LIST.map((t) => `<button class="tv-tf-btn" data-us-tf="${t.id}" type="button">${t.label}</button>`).join("")}
                 </div>
@@ -2406,6 +2409,7 @@
               </div>
               <div class="tv-tb-grp">
                 <button class="tv-ico-btn on tv-ind-sticky-btn" id="usIndBtn" data-us-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由勾选/删减主图叠加图层与多个副图指标">⚙️ 指标</button>
+                <button class="tv-ico-btn chart-labels" type="button" aria-pressed="false">完整标注</button>
                 <button class="tv-ico-btn" id="usCostBtn" data-us-act="cost" data-cost-trigger="1" style="color:#FBBF24;border-color:rgba(245,158,11,0.38);" type="button" title="设置美股持仓成本线并在分时与K线实时显示浮盈/浮亏">💰 成本</button>
                 <button class="tv-ico-btn" id="usWatchBtn" data-us-act="watch" type="button">☆ 自选</button>
                 <button class="tv-ico-btn" id="usExtKBtn" data-us-act="extk" type="button" title="在 5日分时 与 1分/5分/15分/30分/60分 K线中叠加盘前/盘后/夜盘时段">🌙 含盘外</button>
@@ -2501,6 +2505,7 @@
         </div>
       </div>
     `;
+    window.LongMaiChartLayout.attach(document.getElementById("usShell"), scheduleOverlay);
 
     renderTickerStrip();
     syncHeaderUI();
@@ -2574,14 +2579,14 @@
     if (curBadge) {
       const q = ST.quotes.get(ST.ticker.toUpperCase());
       const last = ST.tvBars[ST.tvBars.length - 1], prev = ST.tvBars[ST.tvBars.length - 2];
-      const px = q?.px || last?.c || 0;
+      const px = q?.px || last?.c;
       const pct = q ? q.pct : (last && prev?.c ? ((last.c / prev.c) - 1) * 100 : 0);
       const col = pct >= 0 ? upCol() : dnCol();
       const extName = q?.extTag === "night" ? "夜盘" : q?.extTag === "post" ? "盘后" : "盘前";
       const extHtml = q?.extPx > 0 ? `<span class="us-hdr-ext">${extName} $${fmtPx(q.extPx)} (${q.extPct >= 0 ? "+" : ""}${q.extPct.toFixed(2)}%)</span>` : "";
       const costObj = !ST.isIdx ? TVC()?.CostStore?.get?.("US", ST.ticker) : null;
       const costHtml = costObj ? TVC().CostStore.formatBadge(costObj, q?.extPx || px, "$", ST.greenUp) : "";
-      curBadge.innerHTML = `<b>${esc(ST.name)}</b> <span style="color:#818CF8;">${esc(ST.ticker)}</span> <b>${ST.isIdx ? "" : "$"}${fmtPx(px)}</b> <span style="color:${col};">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span> ${extHtml} ${costHtml}`;
+      curBadge.innerHTML = `<b>${esc(ST.name)}</b> <span style="color:#818CF8;">${esc(ST.ticker)}</span> <b>${px ? (ST.isIdx ? "" : "$") + fmtPx(px) : "—"}</b> <span style="color:${col};">${q || prev?.c ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : ""}</span> ${extHtml} ${costHtml}`;
     }
 
     shell.querySelectorAll("[data-us-tf]").forEach((b) => b.classList.toggle("active", b.dataset.usTf === ST.tf));

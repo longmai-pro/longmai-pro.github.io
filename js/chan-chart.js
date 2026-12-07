@@ -805,8 +805,9 @@
 
     // --- 1. Unclosed Gap Shaded Zones (未补跳空缺口) ---
     if (L.ztGaps && R.ind?.gaps?.length) {
-      for (const g of R.ind.gaps) {
-        if (g.idx > end) continue;
+      const compact = window.LongMaiChartLayout.compact("tvChanShell");
+      const gaps = R.ind.gaps.filter(g => g.idx <= end);
+      for (const g of compact ? gaps.slice(-1) : gaps) {
         const x1 = xOf(g.idx), y1 = yOf(g.top), y2 = yOf(g.bot);
         if (x1 == null || y1 == null || y2 == null) continue;
         const rx = Math.max(padLeft, x1 - candleW * 0.5);
@@ -1212,8 +1213,8 @@
       const sigColor = (code) => ({ "1B": "#10B981", "2B": "#06B6D4", "L2B": "#0D9488", "3B": "#F59E0B", "1S": "#EF4444", "2S": "#F43F5E", "3S": "#EA580C" })[code] || "#2962FF";
       ctx.font = "900 10px Inter, sans-serif";
       ctx.textAlign = "center";
-      for (const sig of R.signals) {
-        if (sig.rawIdx < start || sig.rawIdx > end) continue;
+      const visible = R.signals.filter(sig => sig.rawIdx >= start && sig.rawIdx <= end);
+      for (const sig of window.LongMaiChartLayout.compact("tvChanShell") ? visible.slice(-2) : visible) {
         if (wideView && sig.code !== "1B" && sig.code !== "1S" && sig.code !== "3B" && sig.code !== "3S") continue;
         const x = xOf(sig.rawIdx), y = yOf(sig.price);
         if (x == null || y == null) continue;
@@ -2016,6 +2017,7 @@
               <span class="tv-sep"></span>
               ${DEFAULT_INDICES.map((idx) => `<button class="tv-idx-pill" data-tv-idx-pill="${idx.sym}" data-tv-pick="${idx.sym}|${idx.code}|${idx.name}|1" type="button">${idx.short}</button>`).join("")}
               <span class="tv-sep"></span>
+              <button class="chart-settings" type="button" aria-expanded="false">图表设置</button>
               <div class="tv-tf-group" role="group" aria-label="K线周期切换">
                 ${TF_LIST.map((t) => `<button class="tv-tf-btn" data-tv-tf="${t.id}" type="button">${t.label}</button>`).join("")}
               </div>
@@ -2024,6 +2026,7 @@
             <div class="tv-tb-grp">
               <span id="tvStarWrap"></span>
               <button class="tv-ico-btn on tv-ind-sticky-btn" id="tvDynIndBtn" data-tv-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由勾选/删减主图叠加图层与多个副图指标">⚙️ 指标</button>
+                <button class="tv-ico-btn chart-labels" type="button" aria-pressed="false">完整标注</button>
               <button class="tv-ico-btn" id="tvDualBtn" data-tv-act="dual" type="button" title="双屏同看：左屏当前周期 × 右屏次级别周期联动">⊞ 双屏</button>
               <button class="tv-ico-btn" data-tv-act="to-timing" type="button" title="携带当前标的直入 07 择时工作台验证时点" style="color:#FBBF24;border-color:rgba(245,158,11,0.35);">⏱ 择时</button>
               <button class="tv-ico-btn" id="tvThemeBtn" data-tv-act="theme" type="button">☀ 浅色</button>
@@ -2118,6 +2121,7 @@
         <div class="tv-menu-pop" id="tvMenuPop"></div>
       </div>
     `;
+    window.LongMaiChartLayout.attach(document.getElementById("tvChanShell"), scheduleOverlayDraw);
 
     syncHeaderUI();
     initTradingViewCharts();
