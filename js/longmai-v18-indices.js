@@ -12,7 +12,7 @@
   if (window.__LM18_BOOTED) return;
   window.__LM18_BOOTED = true;
 
-  const VERSION = "v26.0";
+  const VERSION = "v26.5";
   const SEEN_KEY = "longmai_seen_version";
   const PREFS_KEY = "longmai_v19_prefs";
 
@@ -1549,14 +1549,14 @@
         <div class="v18-log-body">
           <div class="v18-log-ver current">
             <div class="v18-log-vh">
-              <b>${VERSION}（最新）· 全能择时工作台 × 美股缠论(含盘前/盘后/夜盘网关) × 全站Y轴自适应修复</b>
+              <b>${VERSION}（最新）· 美股富途级 7 日连续分时 × 5日含盘外 × 全套缠论与技术指标叠加 × 3.5s 实时延伸</b>
               <span>2026-12-07</span>
             </div>
             <ul>
-              <li><b>根治切股 / 切周期 Y 轴锁死跑飞 Bug</b>：全站 TradingView 图表在换股、切周期、点击「适应/自动Y轴」或双击右侧价格轴及按 <code>Alt+R</code> 时，先清空旧标的价位线并强制主/副图复位 <code>autoScale: true</code>，从 4000 点指数切到几元个股瞬间满屏自适应。</li>
-              <li><b>新开「07 择时」独立工作台（TradingView 官方内核）</b>：顶部大势四维指挥舱（六阶段自动定性 + 两市成交额 4 档量能尺 + 昨成交×热股双温度计四象限 + 全A/科技/微盘强弱对照）+ <b>择时双均线 (MA5/MA10)</b> + <b>浮筹风险系数 (RSI12-CM)</b> + <b>区间震荡 (多空搏杀 75/20/15)</b> + <b>MACD 顶背离</b> + <b>5 年真实回测胜率</b> + <b>全池择时雷达扫描</b> + <b>每日复盘表一键复制</b>。</li>
-              <li><b>新开「08 美股」缠论 &amp; 择时工作台</b>：默认精选纳指/标普/QQQ/SOXX 与英伟达/苹果/微软/博通/美光/闪迪等核心科技，支持任意美股中英文搜索；日线 6+ 年（1,600+ 根）、周线 15 年、5–60 分钟各 <b>1,023 根</b>，完整搭载 108 课缠论引擎 + <b>30 行免费 Cloudflare Worker 盘前/盘后/24h夜盘实时网关</b>。</li>
-              <li><b>全站体验精修</b>：新增 <code>⊞ 双屏</code> 多周期同步联动画布、<code>06 缠论 ↔ 07 择时 ↔ 个股抽屉</code> 三向一键互穿、浅色模式高定配色调优，并彻底清除新浪跨域控制台报错。</li>
+              <li><b>7 日连续盘前/盘中/盘后无缝缩小回溯</b>：分时（全天/盘前/盘中/盘后）与 5 日保留完整近 5–7 个交易日 1m 全时段曲线，默认满屏聚焦今日，鼠标滚轮缩小或点「全史」即可丝滑回看前 5–7 个交易日（含蓝紫跨日竖线日期标）。</li>
+              <li><b>根治橙色均价线(VWAP)骤降与成交量压扁</b>：修复盘外累计成交量写入缺陷与零量盘前/盘后段权重畸变，采用分时段自适应 VWAP/TWAP 均价算法，盘前/盘中/盘后橙色均价线平滑贴合走势。</li>
+              <li><b>3.5s 实时向右延伸 + 5日含盘前/盘后/夜盘开关</b>：行情轮询每 3.5 秒通过 <code>series.update()</code> 零闪烁实时推进最新分时点；顶部「🌙 含盘外」一键控制 <code>5日</code> 与 <code>1分–60分</code> 是否包含盘前/盘后/夜盘。</li>
+              <li><b>分时 &amp; 5日全线开放 108 课缠论 + 全套技术指标</b>：笔/线段/笔中枢/类中枢/买卖点/趋势线/完全分类/机构三线(EMA20/SMA50/SMA200)/BOLL/锚定VWAP/MACD/KDJ/RSI 均可在分时曲线或 <code>🕯 1分K</code> 上直接叠加，并新增 <code>✨ 纯净分时</code> 与 <code>📈 曲线 / 🕯 1分K</code> 一键切换。</li>
             </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
               <button type="button" class="zbtn on" data-v18-jump="timing-studio">⏱ 打开 07 择时工作台 →</button>
