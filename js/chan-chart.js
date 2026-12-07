@@ -459,6 +459,7 @@
       if (!param || param.logical == null || !param.point || param.point.x < 0) {
         ST.hoverIdx = -1;
         TV.subMgr?.onMainCross(-1);
+        TV.replayHook?.updateHoveredDate(bars[bars.length - 1], ST.tf === "day");
         updateHud(bars.length - 1);
         hideHoverCard();
         return;
@@ -466,6 +467,7 @@
       const idx = Math.max(0, Math.min(bars.length - 1, Math.round(param.logical)));
       ST.hoverIdx = idx;
       TV.subMgr?.onMainCross(idx);
+      TV.replayHook?.updateHoveredDate(bars[idx], ST.tf === "day");
       updateHud(idx);
       checkHoverTargets(param.point.x, param.point.y);
     });
@@ -476,6 +478,28 @@
     TV.volBgSeries = volBgSeries;
 
     TVC()?.bindDblClickAutoScale?.(mainMount, mainChart, () => scheduleOverlayDraw());
+
+    const hudEl = document.getElementById("tvHud");
+    if (hudEl && hudEl.dataset.mobHudBound !== "1") {
+      hudEl.dataset.mobHudBound = "1";
+      hudEl.addEventListener("click", () => { if (window.innerWidth <= 768) hudEl.classList.toggle("mob-hud-expanded"); });
+    }
+
+    if (window.LongMaiReplay) {
+      TV.replayHook = window.LongMaiReplay.attachDailyChartReplay({
+        containerEl: mainWrap,
+        getChart: () => TV.mainChart,
+        getContext: () => ({
+          market: "cn",
+          isDaily: ST.tf === "day",
+          sym: ST.sym,
+          code: ST.code,
+          name: ST.name,
+          dailyBars: ST.tvBars,
+          lastDate: ST.tvBars[ST.tvBars.length - 1]
+        })
+      });
+    }
 
     if (window.LongMaiSubPanes) {
       TV.subMgr = window.LongMaiSubPanes.createManager({
@@ -609,15 +633,17 @@
 
       if (!keepView) {
         const total = tvBars.length;
-        const win = Math.min(total, ST.tf === "week" ? 110 : 125);
+        const isMob = window.innerWidth <= 768;
+        const win = Math.min(total, isMob ? 52 : (ST.tf === "week" ? 110 : 125));
         const range = total <= win
-          ? { from: -1, to: total + Math.max(8, Math.round(total * 0.12)) }
-          : { from: Math.max(-0.5, total - win), to: total + 22 };
+          ? { from: -1, to: total + Math.max(6, Math.round(total * 0.12)) }
+          : { from: Math.max(-0.5, total - win), to: total + (isMob ? 6 : 22) };
         TV.mainChart.timeScale().setVisibleLogicalRange(range);
         TV.subMgr?.syncRange(range);
         TVC()?.resetPriceScale?.(TV.mainChart, () => scheduleOverlayDraw());
         TV.subMgr?.resetPriceScales();
       }
+      TV.replayHook?.updateHoveredDate(tvBars[tvBars.length - 1], ST.tf === "day");
     }
 
     updateHud(tvBars.length - 1);

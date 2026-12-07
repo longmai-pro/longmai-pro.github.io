@@ -12,7 +12,7 @@
   if (window.__LM18_BOOTED) return;
   window.__LM18_BOOTED = true;
 
-  const VERSION = "v27.0";
+  const VERSION = "v28.0";
   const SEEN_KEY = "longmai_seen_version";
   const PREFS_KEY = "longmai_v19_prefs";
 
@@ -1549,20 +1549,29 @@
         <div class="v18-log-body">
           <div class="v18-log-ver current">
             <div class="v18-log-vh">
-              <b>${VERSION}（最新）· 全站自由增减副图(+指标) × 拖拽调高与上下滚动 × 副图智能背驰标注 × 根治黑边/缩团</b>
+              <b>${VERSION}（最新）· A股每日择时流(滑到哪儿就在哪儿) × 长按日K历史分时回放 × 移动端旗舰重构</b>
               <span>2026-12-07</span>
             </div>
             <ul>
-              <li><b>全站 06 缠论 / 07 择时 / 08 美股统一升级「＋ 指标」自由副图引擎</b>：自由勾选叠加任意多个副图（<code>VOL成交量</code> / <code>MACD缠论背驰</code> / <code>OBV资金吸筹</code> / <code>RS相对强弱</code> / <code>浮筹风险系数</code> / <code>多空搏杀</code> / <code>ATR·BBW变盘压缩</code> / <code>KDJ</code> / <code>RSI</code>），每个副图均带 <code>↑/↓ 排序</code>、<code>🏷 标注开关</code>、<code>✕ 一键关闭</code>，并支持快捷预设与持久化记忆。</li>
-              <li><b>可拖拽调节高度 + 多副图上下丝滑滚动</b>：主图与每个副图之间加入 TradingView 同款横向拖拽分隔条（双击恢复默认高度），叠加 3–5 个副图时不压扁主图，图表区支持上下滚动查看。</li>
-              <li><b>副图 Canvas 自动智能标注</b>：MACD 自动画<b>底/顶背驰连线 + 柱体面积衰减%</b> + 零轴金死叉；VOL 标<b>倍量/地量</b>；OBV 标<b>暗中吸筹/拉高派发</b>；RS 标<b>RS领先新高</b>；风险系数/KDJ/RSI/BBW 标<b>超卖底/高危顶/低位金叉/低波变盘</b>。</li>
-              <li><b>根治 3 项画布与数据 Bug</b>：直接监听每个画布容器彻底消灭底部空白黑边；每个副图完全独立零隐藏残留，根治次新股（如 SKHY 104K）被旧股时间轴挤缩居中与紫线拉直问题；美股日K/周K新增免费网关 Yahoo 10年/最大历史兜底补全。</li>
+              <li><b>07 择时新增「📅 每日择时流」时间轴（手机默认直达，电脑一键切换）</b>：近 30 个交易日精美竖向复盘流，顶部毛玻璃吸顶日期条随滚动实时锁死你滑到的那一天；每日醒目标注<b>六大阶段定性</b>、<b>「⚡ 是否共振」发光印章</b>、<b>是否反包</b>、<b>三大指数（上证/全A/创业板+科创50 均线与RSI12）</b>与<b>三大核心指标（两市绝对成交额四档、双温度计四象限·昨成交前十×热股前十、浮筹风险系数超跌信号）</b>，点卡片原地展开「昨成交前十逐股明细」并一键复制当日复盘表。</li>
+              <li><b>全站打通「长按/双击日K → 历史详细分时回放」</b>：在 <code>06 缠论</code> / <code>07 择时</code> / <code>08 美股</code> 的日K图上长按（手机）或双击（电脑），或点击十字光标胶囊/每日择时流个股/龙头抽屉按钮，即可弹出当日真实分时曲线 + 实时均价线 + 成交量柱，支持切换<b>分时曲线 / 分钟K线</b>、美股盘前盘后开关与<b>◀ 前一交易日 / 后一交易日 ▶</b>连续翻页复盘。</li>
+              <li><b>全站手机端深度重构（零影响电脑端）</b>：看盘页 HUD 移出画布上方实现 0% K线遮挡、隐藏重复 A 股搜索框与遮挡买点的底部按钮、美股顶部大盘默认折叠单行、副图数值防截断与单层页面顺滑滚动；<code>03 龙头</code> 连板天梯消除左右切字；手机底栏升级为 <b>5 大核心入口（总览/龙头/缠论/择时/美股）+「更多」抽屉</b>，彻底根治底部导航切字。</li>
             </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-              <button type="button" class="zbtn on" data-v18-jump="timing-studio">⏱ 打开 07 择时工作台 →</button>
+              <button type="button" class="zbtn on" data-v18-jump="timing-studio">📅 打开 07 每日择时流 →</button>
               <button type="button" class="zbtn on" data-v18-jump="us-studio">🌎 打开 08 美股缠论 →</button>
               <button type="button" class="zbtn" data-v18-jump="chan-studio">📐 打开 06 缠论分析 →</button>
             </div>
+          </div>
+
+          <div class="v18-log-ver">
+            <div class="v18-log-vh">
+              <b>v27.0 · 全站自由增减副图(+指标) × 拖拽调高与上下滚动 × 副图智能背驰标注</b>
+              <span>2026-12-07</span>
+            </div>
+            <ul>
+              <li>全站 06/07/08 统一升级「＋ 指标」自由副图引擎、独立画布隔离与副图 Canvas 自动背驰/量能/OBV/RS/风险系数标注。</li>
+            </ul>
           </div>
 
           <div class="v18-log-ver">

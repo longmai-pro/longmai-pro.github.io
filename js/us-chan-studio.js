@@ -1034,6 +1034,7 @@
       if (!param || param.logical == null || !param.point || param.point.x < 0) {
         ST.hoverIdx = -1;
         TV.subMgr?.onMainCross(-1);
+        TV.replayHook?.updateHoveredDate(bars[bars.length - 1], ST.tf === "day");
         updateHuds(bars.length - 1);
         hideHoverCard();
         return;
@@ -1041,6 +1042,7 @@
       const idx = Math.max(0, Math.min(bars.length - 1, Math.round(param.logical)));
       ST.hoverIdx = idx;
       TV.subMgr?.onMainCross(idx);
+      TV.replayHook?.updateHoveredDate(bars[idx], ST.tf === "day");
       updateHuds(idx);
       checkHover(param.point.x, param.point.y);
     });
@@ -1049,6 +1051,22 @@
 
     TV.mainChart = mainChart;
     TV.candle = candle; TV.tsArea = tsArea; TV.tsVwap = tsVwap; TV.avwapLine = avwapLine; TV.volBg = volBg;
+
+    if (window.LongMaiReplay) {
+      TV.replayHook = window.LongMaiReplay.attachDailyChartReplay({
+        containerEl: mWrap,
+        getChart: () => TV.mainChart,
+        getContext: () => ({
+          market: "us",
+          isDaily: ST.tf === "day",
+          sym: ST.ticker,
+          code: ST.ticker,
+          name: ST.name,
+          dailyBars: ST.tvBars,
+          lastDate: ST.tvBars[ST.tvBars.length - 1]
+        })
+      });
+    }
 
     if (window.LongMaiSubPanes) {
       TV.subMgr = window.LongMaiSubPanes.createManager({
@@ -1219,12 +1237,13 @@
 
   function getKlineDefaultRange(total) {
     if (!total) return { from: -1, to: 40 };
-    const cap = ST.tf === "week" ? 110 : 125;
+    const isMob = window.innerWidth <= 768;
+    const cap = isMob ? 52 : (ST.tf === "week" ? 110 : 125);
     if (total <= cap) {
       // Short-history / recent IPO stocks (e.g. SKHY 104K): stretch edge-to-edge cleanly!
-      return { from: -1, to: total + Math.max(8, Math.round(total * 0.12)) };
+      return { from: -1, to: total + Math.max(6, Math.round(total * 0.12)) };
     }
-    return { from: Math.max(-0.5, total - cap), to: total + 22 };
+    return { from: Math.max(-0.5, total - cap), to: total + (isMob ? 6 : 22) };
   }
 
   // --- Main Render Dispatcher (Intraday 分时 / 5日 Mode with Full 108-Lesson Chan + Technical Indicators!) ---
@@ -1381,6 +1400,7 @@
         TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay);
         TV.subMgr?.resetPriceScales();
       }
+      TV.replayHook?.updateHoveredDate(tvBars[tvBars.length - 1], ST.tf === "day");
     }
 
     syncHeaderUI();
@@ -2210,14 +2230,14 @@
       modal.className = "us-gw-modal";
       document.body.appendChild(modal);
     }
-    const workerSnippet = `export default {\n  async fetch(req) {\n    const h = {"Access-Control-Allow-Origin":"*","Cache-Control":"no-store","Content-Type":"application/json; charset=utf-8"};\n    if (req.method === "OPTIONS") return new Response(null, {headers: h});\n    const u = new URL(req.url), m = u.searchParams.get("mode") || "ping";\n    if (m === "ping") return new Response(JSON.stringify({ok:true,ver:"26.0"}), {headers: h});\n    if (m === "sina") {\n      const s = (u.searchParams.get("syms")||"gb_nvda").replace(/[^a-zA-Z0-9_.,$-]/g,"");\n      const r = await fetch("https://hq.sinajs.cn/list="+s, {headers:{Referer:"https://finance.sina.com.cn"}});\n      const txt = new TextDecoder("gb18030").decode(await r.arrayBuffer()), out = {};\n      for (const x of txt.matchAll(/hq_str_([a-zA-Z0-9_.$]+)="([^"]*)";/g)) {\n        const f = x[2].split(","); if (f.length < 26) continue;\n        const px=+f[1]||0, nH=+f[31]||0, nL=+f[32]||0, nA=+f[33]||0, nP=+f[34]||0, nPrev=+f[35]||px, nV=+f[36]||0;\n        out[x[1]] = {name:f[0],px,pct:+f[2]||0,chg:+f[4]||0,vol:+f[10]||0,prev:+f[26]||0,extPx:+f[21]||0,extPct:+f[22]||0,extChg:+f[23]||0,extTime:f[24]||"",regTime:f[25]||"",nightPx:nP,nightPct:nP&&nPrev?+(((nP/nPrev)-1)*100).toFixed(2):0,nightHigh:nH,nightLow:nL,nightAmt:nA,nightVol:nV,nightVwap:nA&&nV?+(nA/nV).toFixed(4):0,nightTs:parseInt(f[37],10)||0,extVol:nV||+f[27]||0};\n      }\n      return new Response(JSON.stringify({ok:true,data:out}), {headers: h});\n    }\n    if (m === "yahoo") {\n      const sym = encodeURIComponent(u.searchParams.get("sym")||"NVDA");\n      const iv = u.searchParams.get("interval")||"1m", rg = u.searchParams.get("range")||"2d";\n      const r = await fetch(\`https://query1.finance.yahoo.com/v8/finance/chart/\${sym}?interval=\${iv}&range=\${rg}&includePrePost=true\`,{headers:{"User-Agent":"Mozilla/5.0"}});\n      return new Response(await r.text(), {status:r.status, headers: h});\n    }\n    return new Response('{"ok":false}', {status:400, headers: h});\n  }\n};`;
+    const workerSnippet = `export default {\n  async fetch(req) {\n    const h = {"Access-Control-Allow-Origin":"*","Cache-Control":"no-store","Content-Type":"application/json; charset=utf-8"};\n    if (req.method === "OPTIONS") return new Response(null, {headers: h});\n    const u = new URL(req.url), m = u.searchParams.get("mode") || "ping";\n    if (m === "ping") return new Response(JSON.stringify({ok:true,ver:"28.0"}), {headers: h});\n    if (m === "sina") {\n      const s = (u.searchParams.get("syms")||"gb_nvda").replace(/[^a-zA-Z0-9_.,$-]/g,"");\n      const r = await fetch("https://hq.sinajs.cn/list="+s, {headers:{Referer:"https://finance.sina.com.cn"}});\n      const txt = new TextDecoder("gb18030").decode(await r.arrayBuffer()), out = {};\n      for (const x of txt.matchAll(/hq_str_([a-zA-Z0-9_.$]+)="([^"]*)";/g)) {\n        const f = x[2].split(","); if (f.length < 26) continue;\n        const px=+f[1]||0, nH=+f[31]||0, nL=+f[32]||0, nA=+f[33]||0, nP=+f[34]||0, nPrev=+f[35]||px, nV=+f[36]||0;\n        out[x[1]] = {name:f[0],px,pct:+f[2]||0,chg:+f[4]||0,vol:+f[10]||0,prev:+f[26]||0,extPx:+f[21]||0,extPct:+f[22]||0,extChg:+f[23]||0,extTime:f[24]||"",regTime:f[25]||"",nightPx:nP,nightPct:nP&&nPrev?+(((nP/nPrev)-1)*100).toFixed(2):0,nightHigh:nH,nightLow:nL,nightAmt:nA,nightVol:nV,nightVwap:nA&&nV?+(nA/nV).toFixed(4):0,nightTs:parseInt(f[37],10)||0,extVol:nV||+f[27]||0};\n      }\n      return new Response(JSON.stringify({ok:true,data:out}), {headers: h});\n    }\n    if (m === "yahoo") {\n      const sym = encodeURIComponent(u.searchParams.get("sym")||"NVDA");\n      const iv = u.searchParams.get("interval")||"1m", rg = u.searchParams.get("range")||"2d";\n      const p1 = u.searchParams.get("period1"), p2 = u.searchParams.get("period2");\n      const span = (p1 && p2) ? \`period1=\${encodeURIComponent(p1)}&period2=\${encodeURIComponent(p2)}\` : \`range=\${encodeURIComponent(rg)}\`;\n      const r = await fetch(\`https://query1.finance.yahoo.com/v8/finance/chart/\${sym}?interval=\${iv}&\${span}&includePrePost=true\`,{headers:{"User-Agent":"Mozilla/5.0"}});\n      return new Response(await r.text(), {status:r.status, headers: h});\n    }\n    return new Response('{"ok":false}', {status:400, headers: h});\n  }\n};`;
 
     modal.innerHTML = `
       <div class="us-gw-card">
         <div class="us-gw-head">
           <div>
-            <b>⚡ 美股 24h 夜盘 × 盘前/盘后全时段免费网关 (v26.0)</b>
-            <div style="font-size:11px;color:#94A3B8;margin-top:2px;">免配置已支持实时盘前/盘后价与当日/5日分时；部署下方免费 Worker 后解锁 <b>24h夜盘全字段(最新/高/低/均价VWAP) + 完整1m盘前/盘后曲线</b></div>
+            <b>⚡ 美股 24h 夜盘 × 盘前/盘后 × 30日历史分时网关 (v28.0)</b>
+            <div style="font-size:11px;color:#94A3B8;margin-top:2px;">免配置已支持实时盘前/盘后价与当日/5日分时；部署下方免费 Worker 后解锁 <b>24h夜盘全字段 + 完整1m盘前/盘后曲线 + A股/美股近30日任意日1分钟历史分时回放</b></div>
           </div>
           <button type="button" class="tv-ico-btn" id="usGwClose">✕</button>
         </div>
@@ -2278,19 +2298,20 @@
 
     root.innerHTML = `
       <div class="us-wrap" id="usWrap">
-        <div class="us-matrix-card">
+        <div class="us-matrix-card mob-collapsed" id="usMatrixCard">
           <div class="us-matrix-top">
             <div class="us-mt-left">
               <span class="us-session-pill" id="usSessionPill">美股实时</span>
               <span class="us-clock-txt" id="usClockTxt">--</span>
             </div>
             <div class="us-mt-right">
+              <button type="button" class="tv-ico-btn mob-only-btn" id="usMobMatrixBtn" data-us-mob="matrix" style="height:25px;font-size:10.5px;">展开龙头 ▾</button>
               <button type="button" class="tv-ico-btn" id="usGwBtn" data-us-act="gateway" style="height:25px;font-size:10.6px;color:#A78BFA;border-color:rgba(167,139,250,0.4);">⚡ 夜盘/盘外网关</button>
               <button type="button" class="tv-ico-btn" id="usColorBtn" data-us-act="color" style="height:25px;font-size:10.6px;">红涨绿跌</button>
             </div>
           </div>
-          <div class="us-strip-row"><span class="us-strip-lbl">核心指数</span><div class="us-strip-list" id="usIdxStrip"></div></div>
-          <div class="us-strip-row"><span class="us-strip-lbl">科技龙头</span><div class="us-strip-list" id="usTechStrip"></div></div>
+          <div class="us-strip-row" data-us-row="indices"><span class="us-strip-lbl">核心指数</span><div class="us-strip-list" id="usIdxStrip"></div></div>
+          <div class="us-strip-row" data-us-row="leaders"><span class="us-strip-lbl">科技龙头</span><div class="us-strip-list" id="usTechStrip"></div></div>
         </div>
 
         <div class="tv-shell us-shell" id="usShell">
@@ -2318,6 +2339,7 @@
               </div>
               <div class="tv-tb-grp">
                 <button class="tv-ico-btn on" id="usIndBtn" data-us-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由添加/删减/排序多个副图指标（支持背驰/量能/OBV吸筹/RS强弱/风险系数/变盘压缩等标注）">＋ 指标</button>
+                <button class="tv-ico-btn mob-only-btn" id="usMobLayersBtn" data-us-mob="layers" type="button">叠加 ▾</button>
                 <button class="tv-ico-btn" id="usCostBtn" data-us-act="cost" data-cost-trigger="1" style="color:#FBBF24;border-color:rgba(245,158,11,0.38);" type="button" title="设置美股持仓成本线并在分时与K线实时显示浮盈/浮亏">💰 成本</button>
                 <button class="tv-ico-btn" id="usWatchBtn" data-us-act="watch" type="button">☆ 自选</button>
                 <button class="tv-ico-btn" id="usExtKBtn" data-us-act="extk" type="button" title="在 5日分时 与 1分/5分/15分/30分/60分 K线中叠加盘前/盘后/夜盘时段">🌙 含盘外</button>
@@ -2328,7 +2350,7 @@
               </div>
             </div>
 
-            <div class="tv-subbar">
+            <div class="tv-subbar mob-subbar-closed" id="usSubbar">
               <div class="tv-tb-grp">
                 <div class="tv-cur-badge" id="usCurBadge"></div>
                 <span class="tv-sep"></span>
@@ -2733,6 +2755,29 @@
         }
       }
     });
+    document.addEventListener("click", (e) => {
+      const mb = e.target.closest("[data-us-mob]");
+      if (mb) {
+        const k = mb.dataset.usMob;
+        if (k === "matrix") {
+          const card = document.getElementById("usMatrixCard");
+          if (card) {
+            const col = card.classList.toggle("mob-collapsed");
+            mb.textContent = col ? "展开龙头 ▾" : "收起龙头 ▲";
+          }
+        } else if (k === "layers") {
+          const sb = document.getElementById("usSubbar");
+          if (sb) {
+            const closed = sb.classList.toggle("mob-subbar-closed");
+            mb.classList.toggle("on", !closed);
+            mb.textContent = closed ? "叠加 ▾" : "叠加 ▲";
+          }
+        }
+        return;
+      }
+      const hud = e.target.closest("#usMainHud");
+      if (hud && window.innerWidth <= 768) hud.classList.toggle("mob-hud-expanded");
+    });
   }
 
   let _intradayResyncTick = 0;
@@ -2774,6 +2819,8 @@
   window.LongMaiUSStudio = {
     onTabActivated,
     loadTicker,
+    openStock: (ticker) => { bindOnce(); mountShellOnce(); ST.mounted = true; loadTicker(ticker, "day"); },
+    getGatewayUrl: () => ST.gatewayUrl,
     pollUsQuotes,
     openGatewayModal,
     state: ST

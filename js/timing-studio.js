@@ -360,6 +360,7 @@
       if (!param || param.logical == null || !param.point || param.point.x < 0) {
         ST.hoverIdx = -1;
         TV.subMgr?.onMainCross(-1);
+        TV.replayHook?.updateHoveredDate(bars[bars.length - 1], ST.tf === "day" && !ST.isSyn);
         updateHuds(bars.length - 1);
         hideHoverCard();
         return;
@@ -367,6 +368,7 @@
       const idx = Math.max(0, Math.min(bars.length - 1, Math.round(param.logical)));
       ST.hoverIdx = idx;
       TV.subMgr?.onMainCross(idx);
+      TV.replayHook?.updateHoveredDate(bars[idx], ST.tf === "day" && !ST.isSyn);
       updateHuds(idx);
       checkHover(param.point.x, param.point.y);
     });
@@ -375,6 +377,22 @@
 
     TV.mainChart = mainChart;
     TV.candle = candle; TV.ma5 = ma5; TV.ma10 = ma10; TV.ma20 = ma20;
+
+    if (window.LongMaiReplay) {
+      TV.replayHook = window.LongMaiReplay.attachDailyChartReplay({
+        containerEl: mWrap,
+        getChart: () => TV.mainChart,
+        getContext: () => ({
+          market: "cn",
+          isDaily: ST.tf === "day" && !ST.isSyn,
+          sym: ST.sym,
+          code: ST.code,
+          name: ST.name,
+          dailyBars: ST.tvBars,
+          lastDate: ST.tvBars[ST.tvBars.length - 1]
+        })
+      });
+    }
 
     if (window.LongMaiSubPanes) {
       TV.subMgr = window.LongMaiSubPanes.createManager({
@@ -481,13 +499,15 @@
 
       if (!keepView) {
         const total = tvBars.length;
-        const win = Math.min(total, ST.tf === "week" ? 110 : 120);
-        const rng = total <= win ? { from: -1, to: total + Math.max(8, Math.round(total * 0.12)) } : { from: Math.max(-0.5, total - win), to: total + 16 };
+        const isMob = window.innerWidth <= 768;
+        const win = Math.min(total, isMob ? 52 : (ST.tf === "week" ? 110 : 120));
+        const rng = total <= win ? { from: -1, to: total + Math.max(6, Math.round(total * 0.12)) } : { from: Math.max(-0.5, total - win), to: total + (isMob ? 6 : 16) };
         TV.mainChart.timeScale().setVisibleLogicalRange(rng);
         TV.subMgr?.syncRange(rng);
         TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay);
         TV.subMgr?.resetPriceScales();
       }
+      TV.replayHook?.updateHoveredDate(tvBars[tvBars.length - 1], ST.tf === "day" && !ST.isSyn);
     }
 
     syncHeaderUI();
@@ -995,7 +1015,17 @@
     ST.shellBuilt = true;
 
     root.innerHTML = `
-      <div class="tm-wrap" id="tmWrap">
+      <div class="tm-mode-bar" id="tmModeBar">
+        <div class="tm-mode-seg">
+          <button type="button" class="tm-mode-btn active" data-tm-view="feed">📅 每日择时流</button>
+          <button type="button" class="tm-mode-btn" data-tm-view="studio">📈 专业看盘台</button>
+        </div>
+        <span class="tm-mode-hint">上下滑动近30日大势 · 三大指数 × 三大指标 × 共振判定 · 点个股直看当日历史分时</span>
+      </div>
+
+      <div id="tmFeedHost"></div>
+
+      <div class="tm-wrap" id="tmWrap" style="display:none;">
         <div class="tm-dash-shell" id="tmDashShell">
           <div class="tm-dash-bar">
             <div class="tm-dash-bar-l">
@@ -1343,12 +1373,49 @@
         }
       }
     });
+    document.addEventListener("click", (e) => {
+      const vb = e.target.closest("[data-tm-view]");
+      if (vb) { setViewMode(vb.dataset.tmView); return; }
+      const hud = e.target.closest("#tmMainHud");
+      if (hud && window.innerWidth <= 768) hud.classList.toggle("mob-hud-expanded");
+    });
+  }
+
+  function setViewMode(mode, persist = true) {
+    const next = mode === "studio" ? "studio" : "feed";
+    ST.viewMode = next;
+    if (persist) {
+      try { localStorage.setItem("lm_tm_view_mode_v28", next); } catch (_) {}
+    }
+    const feedHost = document.getElementById("tmFeedHost");
+    const studioWrap = document.getElementById("tmWrap");
+    if (feedHost) feedHost.style.display = next === "feed" ? "" : "none";
+    if (studioWrap) studioWrap.style.display = next === "studio" ? "" : "none";
+    document.querySelectorAll("[data-tm-view]").forEach((b) => b.classList.toggle("active", b.dataset.tmView === next));
+    if (next === "feed") {
+      window.LongMaiTimingFeed?.mount?.(feedHost);
+    } else {
+      refreshMarketDashboard();
+      if (!ST.mounted) {
+        ST.mounted = true;
+        loadStock("000001", "上证指数", true, "day");
+      } else {
+        requestAnimationFrame(() => {
+          syncHeaderUI();
+          TV.subMgr?.relayout();
+          TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay);
+          TV.subMgr?.resetPriceScales();
+          scheduleOverlay();
+        });
+      }
+    }
   }
 
   function openStockInTiming(code, name = "", isIdx = false) {
     getLM()?.switchTab?.("p07");
     bindOnce();
     mountShellOnce();
+    setViewMode("studio", false);
     ST.mounted = true;
     loadStock(code, name, isIdx, "day");
     refreshMarketDashboard();
@@ -1358,22 +1425,16 @@
     if (tabId !== "p07") return;
     bindOnce();
     mountShellOnce();
-    refreshMarketDashboard();
-    if (!ST.mounted) {
-      ST.mounted = true;
-      loadStock("000001", "上证指数", true, "day");
-    } else {
-      syncHeaderUI();
-      TV.subMgr?.relayout();
-      TVC()?.resetPriceScale?.(TV.mainChart, scheduleOverlay);
-      TV.subMgr?.resetPriceScales();
-      scheduleOverlay();
-    }
+    let savedMode = "";
+    try { savedMode = localStorage.getItem("lm_tm_view_mode_v28") || ""; } catch (_) {}
+    const initialMode = ST.viewMode || savedMode || "feed";
+    setViewMode(initialMode, false);
   }
 
   window.LongMaiTimingStudio = {
     onTabActivated,
     openStockInTiming,
+    setViewMode,
     loadStock,
     refreshMarketDashboard,
     state: ST
