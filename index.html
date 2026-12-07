@@ -1515,7 +1515,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg>
           <span class="sb-nav-meta">
             <span class="sb-nav-title">07 择时</span>
-            <span class="sb-nav-sub" id="tabSub07">大势四维 · 风险系数 · 5年回测</span>
+            <span class="sb-nav-sub" id="tabSub07">盘中实时 · 大势过滤 · 指数体检</span>
           </span>
         </button>
         <button class="sb-nav-btn" data-tab-go="p08" type="button">
@@ -1836,13 +1836,8 @@
               <div id="chanStudioRoot"></div>
             </div>
 
-            <!-- WORKSPACE 07 (panel-p07): INDEPENDENT TIMING WORKSTATION (择时 · v25.0) -->
             <div class="tab-panel" id="panel-p07">
-              <div class="sec-h" id="sec07" style="margin-bottom:8px;">
-                <div class="sec-t"><span class="sec-n">07</span><span>择时工作台 · TradingView 大势四维 × 核心择时因子 × 5年真实回测</span></div>
-                <span class="sec-sub">先择时·后选股 · MA5/MA10双均线 · 浮筹风险系数(RSI12-CM) · 区间震荡多空搏杀 · MACD顶背离 · 全池雷达与每日复盘表</span>
-              </div>
-              <div id="timingStudioRoot"></div>
+              <iframe id="sec07" title="A股择时体检" style="display:block;width:100%;height:calc(100dvh - 120px);min-height:380px;border:0"></iframe>
             </div>
 
             <!-- WORKSPACE 08 (panel-p08): US STOCKS FUTU-STYLE 7D INTRADAY + 24H OVERNIGHT + FULL CHAN (美股 · v26.5) -->
@@ -1930,7 +1925,7 @@
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
         <button class="zbtn" id="btnDrawerReplay" type="button" style="color:#0284C7;border-color:rgba(2,132,199,0.38);background:rgba(56,189,248,0.1);font-weight:800;" title="回放该股所选交易日的历史详细分时图（支持◀前一日/后一日▶连翻）">📈 历史分时</button>
         <button class="zbtn" id="btnDrawerChan" type="button" style="color:var(--blue);border-color:rgba(41,98,255,0.35);background:rgba(41,98,255,0.08);font-weight:800;" title="在 TradingView 缠论工作台深度分析该股笔/段/中枢/买卖点">📐 缠论分析</button>
-        <button class="zbtn" id="btnDrawerTiming" type="button" style="color:var(--gold);border-color:rgba(217,119,6,0.38);background:rgba(217,119,6,0.09);font-weight:800;" title="在 07 择时工作台分析该股双均线、浮筹风险系数与5年历史回测">⏱ 择时</button>
+        <button class="zbtn" id="btnDrawerTiming" type="button" style="color:var(--gold);border-color:rgba(217,119,6,0.38);background:rgba(217,119,6,0.09);font-weight:800;" title="在 A股择时体检中查看该股">⏱ 择时</button>
         <button class="zbtn" id="btnPrevStock" type="button" title="上一只">← 上一只</button>
         <button class="zbtn" id="btnNextStock" type="button" title="下一只">下一只 →</button>
         <button class="zbtn" id="btnFullscreen" type="button">⛶ 全屏</button>
@@ -7368,7 +7363,7 @@
     const nextPanel = document.getElementById(`panel-${tabId}`);
     if (nextPanel) nextPanel.classList.add("active");
 
-    const TAB_TITLES = { p01: "市场总览", p03: "龙头周期", p04: "异动雷达", p02: "明日预案 & 中军", p05: "全网人气聚合", p06: "缠论分析 · TradingView", p07: "择时 · TradingView", p08: "美股 · 缠论与择时" };
+    const TAB_TITLES = { p01: "市场总览", p03: "龙头周期", p04: "异动雷达", p02: "明日预案 & 中军", p05: "全网人气聚合", p06: "缠论分析 · TradingView", p07: "A股择时体检", p08: "美股 · 缠论与择时" };
     const ac = document.getElementById("appContent"); if (ac) ac.classList.toggle("compact-kpi", tabId !== "p01");
     document.body.classList.toggle("mobile-chart-tab", ["p06", "p07", "p08"].includes(tabId));
     const crumb = document.getElementById("pageCrumb");
@@ -8079,8 +8074,7 @@
   <script src="./js/tv-subpanes.js?v=290"></script>
   <script src="./js/chan-chart.js?v=290"></script>
   <script src="./js/timing-engine.js?v=250"></script>
-  <script src="./js/timing-feed.js?v=290"></script>
-  <script src="./js/timing-studio.js?v=290"></script>
+  <script src="./js/timing-review.js"></script>
   <script src="./js/us-chan-studio.js?v=290"></script>
 </body>
 </html>
