@@ -419,6 +419,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .rt-d-head { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; font-size: 13px; color: var(--muted); }
 .rt-d-head .big { font-family: var(--font-data); font-size: 26px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .rt-d-checks { display: flex; flex-wrap: wrap; gap: 6px; }
+#rt-detail:not([data-state=ready]) .chart-box,
+#rt-detail:not([data-state=ready]) :is(.chart-bar,.marks,.hover,.legend,#rt-d-ma) { display:none; }
+#rt-detail { scroll-margin-top: 88px; }
+.rt-detail-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+#rt-d-ma { font-size: 12px; min-height: 40px; }
 #rtchart { width: 100%; height: clamp(380px, 56vh, 560px); }
 @media (max-width: 560px) { #rtchart { height: 420px; } .rt-d-head .big { font-size: 22px; } }
 
@@ -713,8 +718,8 @@ body::before { background: #000; }
       </div>
       <div class="rt-d-head" id="rt-d-head"></div>
       <div class="rt-d-checks" id="rt-d-checks"></div>
-      <div class="chart-bar"><span class="seg tf" id="rt-d-tf" role="group" aria-label="周期"><button type="button" data-m="D" aria-pressed="true">日K</button><button type="button" data-m="fs">分时</button><button type="button" data-m="30">30分</button><button type="button" data-m="60">60分</button></span></div>
-      <div class="marks" id="rt-band-row"><button type="button" class="mk band-btn" id="rt-band" aria-pressed="true" style="--c: var(--up)"><i></i>符合 / 不符合区间</button><span class="cap">深红是买点，浅红是还在主升里（可以拿着），绿色是不符合。</span></div>
+      <div class="chart-bar rt-detail-controls"><span class="seg tf" id="rt-d-tf" role="group" aria-label="周期"><button type="button" data-m="D" aria-pressed="true">日K</button><button type="button" data-m="fs">分时</button><button type="button" data-m="30">30分</button><button type="button" data-m="60">60分</button></span><button type="button" class="ghost" id="rt-d-ma" aria-pressed="false">展开 10 / 20 日线</button></div>
+      <div class="marks" id="rt-band-row"><button type="button" class="mk band-btn" id="rt-band" aria-pressed="true" style="--c: var(--up)"><i></i>显示状态带</button><span class="cap">状态带按交易日标出买点、主升持有及条件未齐。点图查看当天的依据。</span></div>
       <div class="hover" id="rt-d-hover"></div>
       <div class="chart-box"><div id="rtchart"></div><div id="rt-di-chart" class="ichart" hidden></div></div>
       <div class="legend" id="rt-d-legend"></div>
@@ -1690,6 +1695,8 @@ body::before { background: #000; }
   // ---------- detail ----------
   const dEl = $('rtchart');
   let dc = null, dBand, dCandle, dM5, dM10, dM20, dVol, dMk;
+  let detailRequest = 0;
+  let showDetailMA = store.get('rt-detail-ma') === '1';
   S.band = store.get('rt-band') !== '0';
   function makeChart() {
     dc = LWC.createChart(dEl, {
@@ -1703,17 +1710,28 @@ body::before { background: #000; }
       handleScroll: { vertTouchDrag: false }
     });
     const pP = { type: 'price', precision: 2, minMove: 0.01 }, quiet = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
-    dBand = dc.addSeries(LWC.HistogramSeries, { priceScaleId: 'band', base: 0, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'custom', minMove: 1, formatter: () => '' }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) }, 0);
-    dBand.priceScale().applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
+
     dCandle = dc.addSeries(LWC.CandlestickSeries, { priceFormat: pP, priceLineVisible: false }, 0);
     dM5 = dc.addSeries(LWC.LineSeries, Object.assign({ lineWidth: 1, priceFormat: pP }, quiet), 0);
     dM10 = dc.addSeries(LWC.LineSeries, Object.assign({ lineWidth: 2, priceFormat: pP }, quiet), 0);
     dM20 = dc.addSeries(LWC.LineSeries, Object.assign({ lineWidth: 1, priceFormat: pP }, quiet), 0);
     dVol = dc.addSeries(LWC.HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false, lastValueVisible: false }, 1);
+    dBand = dc.addSeries(LWC.HistogramSeries, {
+      priceScaleId: 'band', base: 0, priceLineVisible: false, lastValueVisible: false,
+      autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } })
+    }, 2);
+    dBand.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 }, visible: false });
     dMk = LWC.createSeriesMarkers(dCandle, []);
-    const ps = dc.panes(); if (ps[1] && ps[0].setStretchFactor) { ps[0].setStretchFactor(3); ps[1].setStretchFactor(1); }
+    const ps = dc.panes(); if (ps[1] && ps[0].setStretchFactor) { ps[0].setStretchFactor(5); ps[1].setStretchFactor(1.15); ps[2]?.setStretchFactor(.38); }
     dCandle.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.04 } });
     paintChart();
+    dc.subscribeClick(p => {
+      if (!S.detail || !p?.time) return;
+      const index = S.detail.idx.get(p.time);
+      if (index == null) return;
+      const selected = evalAt(S.detail.bars, S.detail.P, index, S.detail.code, S.detail.name, S.detail.tech);
+      renderDetailChecks(selected, S.detail.tech, p.time);
+    });
     dc.subscribeCrosshairMove(p => {
       const D = S.detail; if (!D) return;
       const k = p && p.time ? D.idx.get(p.time) : D.bars.length - 1; const b = D.bars[k == null ? D.bars.length - 1 : k]; if (!b) return;
@@ -1732,51 +1750,82 @@ body::before { background: #000; }
   }
   function renderDetailStar() { const D = S.detail; if (!D) return; $('rt-d-star').textContent = inWatch(D.id) ? '★ 移出自选' : '☆ 加入自选'; }
   async function openDetail(st, focus) {
+    const request = ++detailRequest;
     S.focus = focus || null;
+    S.detail = null;
     if (DI.mode !== 'D') detailTf('D');
-    const sec = $('rt-detail'); sec.hidden = false;
+    const sec = $('rt-detail');
+    sec.hidden = false;
+    sec.dataset.state = 'loading';
     $('rt-d-title').textContent = st.name + ' ' + st.code;
-    $('rt-d-head').innerHTML = '<span>读取中……</span>'; $('rt-d-checks').innerHTML = '';
-    sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('rt-d-head').innerHTML = '<span>读取行情…</span>';
+    $('rt-d-checks').replaceChildren();
+    sec.scrollIntoView({ behavior: 'instant', block: 'start' });
+    const initialScroll = window.scrollY;
+    const brand = $('brand-rt');
+    if (brand) brand.textContent = focus ? '历史复盘 · ' + focus : '实时行情 · 北京时间';
     if (!dc) makeChart();
+    let source, short = false;
     try {
-      const k = await emKline(st.id, 750);
-      try { await ensureIx(await loadBase().catch(() => null)); } catch (e) {}
-      const i = k.bars.length - 1, sess = session(); const { P, r, tech } = evalBars(k.bars, { id: st.id, code: st.code, name: k.name || st.name });
-      if (r) r.live = (sess === 'open' || sess === 'noon') && k.bars[i].t === bj().date;
-      S.detail = { id: st.id, code: st.code, name: k.name || st.name, bars: k.bars, P, r, tech, idx: new Map(k.bars.map((b, j) => [b.t, j])) };
-      $('rt-d-title').textContent = S.detail.name + ' ' + st.code;
-      renderDetailStar(); drawDetail(true);
-    } catch (e) {
-      // the history sources refused: draw the last 60 days from the base file instead
+      source = await emKline(st.id, 750);
+      try { await ensureIx(await loadBase().catch(() => null)); } catch {}
+    } catch {
       try {
-        const B = await loadBase(); let snap = {}; try { snap = await emSnap([st.id]); } catch (e2) {}
-        const x = baseBars(B, st.id, snap[st.id]); if (!x) throw e;
-        const { P, r, tech } = evalBars(x.bars, st, x);
-        S.detail = { id: st.id, code: st.code, name: x.name || st.name, bars: x.bars, P, r, tech, idx: new Map(x.bars.map((b, j) => [b.t, j])), short: true };
-        $('rt-d-title').textContent = S.detail.name + ' ' + st.code + '（最近 60 天）';
-        renderDetailStar(); drawDetail(true);
-      } catch (e3) { $('rt-d-head').innerHTML = '<span>这只股票的行情暂时没拉到（' + e.message + '），稍后再试。</span>'; }
+        const base = await loadBase();
+        let snap = {};
+        if (!focus) { try { snap = await emSnap([st.id]); } catch {} }
+        source = baseBars(base, st.id, snap[st.id]);
+        short = true;
+      } catch {}
     }
+    if (request !== detailRequest) return false;
+    const bars = (source?.bars || []).filter(bar => !focus || bar.t <= focus);
+    if (!bars.length || (focus && bars.at(-1).t !== focus)) {
+      $('rt-d-head').textContent = focus ? focus + ' 暂无该股日线记录。' : '该股行情暂未取得。';
+      sec.dataset.state = 'empty';
+      return false;
+    }
+    const name = source.name || st.name;
+    const { P, r, tech } = evalBars(bars, { ...st, name }, short && !focus ? source : undefined);
+    if (r) r.live = !focus && ['open', 'noon'].includes(session()) && bars.at(-1).t === bj().date;
+    S.detail = { ...st, name, bars, P, r, tech, short, idx: new Map(bars.map((bar, j) => [bar.t, j])) };
+    $('rt-d-title').textContent = name + ' ' + st.code;
+    sec.dataset.state = 'ready';
+    [...$('rt-d-tf').children].forEach(button => {
+      button.disabled = Boolean(focus) && button.dataset.m !== 'D';
+      button.title = button.disabled ? '历史复盘提供日线' : '';
+    });
+    renderDetailStar();
+    drawDetail(true);
+    if (Math.abs(window.scrollY - initialScroll) < 100) sec.scrollIntoView({ behavior: 'instant', block: 'start' });
+    return true;
   }
+
+  function renderDetailChecks(r, tech, date) {
+    let html = '<span class="cap">' + date + ' · 主升条件</span>';
+    if (r) {
+      html += r.sell.length ? chip('sg-chip sell', (r.live ? '盘中' : '卖出：') + r.sell[0]) : '';
+      html += r.warn.map(x => chip('sg-chip warn', x)).join('');
+      html += stateChip(r) + (tech ? chip('kind-chip', '科技：看科创50 / 创业板指') : chip('kind-chip', '非科技：看大盘'));
+      html += Object.keys(HOLD_TXT).map(k => chip(r.hold[k] ? 'ok-chip' : 'no-chip', HOLD_TXT[k])).join('');
+      html += bonusChips(r);
+    } else html += '<span class="cap">历史长度不足，暂不能核对主升条件。</span>';
+    $('rt-d-checks').innerHTML = html;
+  }
+
   function drawDetail(fit) {
     const D = S.detail, b = D.bars, P = D.P, r = D.r, n = b.length;
     const prev = b[n - 2], last = b[n - 1], ch = prev ? last.c / prev.c - 1 : NaN;
     $('rt-d-head').innerHTML = '<span class="big ' + cls(ch) + '">' + px(last.c) + '</span><span class="' + cls(ch) + '">' + pct(ch) + '</span><span>' + last.t + (r && r.live ? '（盘中）' : '') + '</span><span>成交 <b class="num">' + yi(last.a) + '</b></span>' +
       (r ? '<span>5日线 <b class="num">' + px(r.m5) + '</b></span><span>10日线 <b class="num">' + px(r.m10) + '</b></span><span>20日线 <b class="num">' + px(r.m20) + '</b></span>' : '');
-    let h = '';
-    if (r) {
-      const s = r.sell.length ? chip('sg-chip sell', (r.live ? '盘中' : '卖出：') + r.sell[0]) : chip('sg-chip hold', '持有条件还在');
-      h += s + r.warn.map(x => chip('sg-chip warn', x)).join('');
-      h += stateChip(r) + (D.tech ? chip('kind-chip', '科技：看科创50 / 创业板指') : chip('kind-chip', '非科技：看大盘'));
-      h += Object.keys(HOLD_TXT).map(k => chip(r.hold[k] ? 'ok-chip' : 'no-chip', HOLD_TXT[k])).join('');
-      h += bonusChips(r);
-    } else h = '<span class="cap">上市时间太短，算不了这些条件。</span>';
-    $('rt-d-checks').innerHTML = h;
+    renderDetailChecks(r, D.tech, last.t);
     const u = css('--up'), d = css('--down');
     dCandle.setData(b.map(x => ({ time: x.t, open: x.o, high: x.h, low: x.l, close: x.c })));
     const line = A => b.map((x, j) => ok(A[j]) ? { time: x.t, value: A[j] } : { time: x.t });
     dM5.setData(line(P.m5)); dM10.setData(line(P.m10)); dM20.setData(line(P.m20));
+    dM10.applyOptions({ visible: showDetailMA }); dM20.applyOptions({ visible: showDetailMA });
+    $('rt-d-ma').setAttribute('aria-pressed', String(showDetailMA));
+    $('rt-d-ma').textContent = showDetailMA ? '收起 10 / 20 日线' : '展开 10 / 20 日线';
     dVol.setData(b.map((x, j) => ({ time: x.t, value: x.v, color: (j && x.c >= b[j - 1].c ? u : d) + '99' })));
     const mk = [];
     for (let j = Math.max(61, n - 120); j < n; j++) {
@@ -1790,13 +1839,16 @@ body::before { background: #000; }
     const pass = stv.map(v => (v == null ? null : v !== 'no'));
     const upc = css('--up'), dnc = css('--down');
     dBand.applyOptions({ visible: S.band });
-    dBand.setData(b.map((x, j) => stv[j] == null ? { time: x.t } : { time: x.t, value: 1, color: stv[j] === 'buy' ? upc + '4d' : stv[j] === 'hold' ? upc + '2e' : dnc + '24' }));
+    dBand.setData(b.map((x, j) => stv[j] == null ? { time: x.t } : { time: x.t, value: 1, color: stv[j] === 'buy' ? upc + 'c0' : stv[j] === 'hold' ? upc + '60' : dnc + '70' }));
     if (S.band) for (let j = 65; j < n; j++) if (pass[j] != null && pass[j - 1] != null && pass[j] !== pass[j - 1]) mk.push({ time: b[j].t, position: pass[j] ? 'belowBar' : 'aboveBar', color: pass[j] ? upc : dnc, shape: pass[j] ? 'arrowUp' : 'arrowDown', text: pass[j] ? '进主升' : '出主升' });
     if (S.focus && D.idx.has(S.focus)) mk.push({ time: S.focus, position: 'aboveBar', color: css('--accent'), shape: 'square', text: '查看日' });
     mk.sort((x, y) => (x.time < y.time ? -1 : x.time > y.time ? 1 : 0));
     dMk.setMarkers(mk);
     $('rt-band').setAttribute('aria-pressed', String(S.band));
-    $('rt-d-legend').innerHTML = (S.band ? '<span><i class="bar" style="background:' + upc + '80"></i>深红：买点</span><span><i class="bar" style="background:' + upc + '45"></i>浅红：主升持有</span><span><i class="bar" style="background:' + dnc + '40"></i>绿色：不符合</span>' : '') + '<span><i style="background:' + css('--ink') + '"></i>MA5</span><span><i style="background:' + css('--accent') + ';height:3px"></i>MA10</span><span><i style="background:' + css('--faint') + '"></i>MA20</span><span>▲爆发 / 反包 / 上5日 / 新高 ●低吸：买点类型</span><span>▼破5日：收盘跌破 5 日线</span>';
+    $('rt-d-legend').innerHTML = (S.band ? '<span><i class="bar" style="background:' + upc + 'c0"></i>买点</span><span><i class="bar" style="background:' + upc + '60"></i>主升持有</span><span><i class="bar" style="background:' + dnc + '70"></i>条件未齐</span>' : '') +
+      '<span><i style="background:' + css('--ink') + '"></i>MA5</span>' +
+      (showDetailMA ? '<span><i style="background:' + css('--accent') + '"></i>MA10</span><span><i style="background:' + css('--faint') + '"></i>MA20</span>' : '') +
+      '<span>▼ 破 5 日线</span>';
     if (fit) {
       const fi = S.focus && D.idx.has(S.focus) ? D.idx.get(S.focus) : -1;
       if (fi >= 0) dc.timeScale().setVisibleLogicalRange({ from: Math.max(0, fi - 80), to: Math.min(n + 2, fi + 40) });
@@ -1804,7 +1856,12 @@ body::before { background: #000; }
     }
   }
   $('rt-band').addEventListener('click', () => { S.band = !S.band; store.set('rt-band', S.band ? '1' : '0'); if (S.detail) drawDetail(false); else $('rt-band').setAttribute('aria-pressed', String(S.band)); });
-  $('rt-d-close').addEventListener('click', () => { $('rt-detail').hidden = true; S.detail = null; });
+  $('rt-d-ma').addEventListener('click', () => {
+    showDetailMA = !showDetailMA;
+    store.set('rt-detail-ma', showDetailMA ? '1' : '0');
+    if (S.detail) drawDetail(false);
+  });
+  $('rt-d-close').addEventListener('click', () => { ++detailRequest; $('rt-detail').hidden = true; S.detail = null; if ($('brand-rt')) $('brand-rt').textContent = '实时行情 · 北京时间'; });
   $('rt-d-star').addEventListener('click', () => { const D = S.detail; if (D) toggleWatch({ id: D.id, code: D.code, name: D.name }); });
 
 
@@ -1982,7 +2039,9 @@ body::before { background: #000; }
   // the stock detail card: 日K / 分时 / 30分 / 60分
   const DI = { mode: 'D', o: null };
   async function detailTf(m, fit) {
+    if (!['D', 'fs', '30', '60'].includes(m) || (S.focus && m !== 'D')) return;
     DI.mode = m;
+    if (S.detail && parent !== window) parent.LongMaiWorkspace?.recordInstrument('p07', S.detail.code, m);
     [...$('rt-d-tf').children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === m)));
     const intra = m !== 'D';
     $('rtchart').hidden = intra; $('rt-di-chart').hidden = !intra; $('rt-band-row').hidden = intra;
@@ -2041,6 +2100,7 @@ body::before { background: #000; }
     return q && q['1'] && ok(+q['11']) ? { t: ymd(q['1']), o: +q['7'], h: +q['8'], l: +q['9'], c: +q['11'], v: +q['13'], a: +q['19'] } : null;
   }
   const RT = window.RT = {
+    selectDetailTf: tf => detailTf(tf, true),
     session, today: () => bj().date, indexBars, thsToday, snap: emSnap, thsDaily: code => thsDaily(code).then(d => d.bars),
     openDetail,
     visible: false,

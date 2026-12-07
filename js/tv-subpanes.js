@@ -398,9 +398,16 @@
 
     function applyLayoutHeights() {
       const stageH = Math.max(460, stageEl.clientHeight || 580);
-      const splitterTotal = (S.panes.length > 0 ? 6 : 0) + S.panes.length * 6;
+      const compact = stageEl.closest(".tv-shell")?.classList.contains("simple-mode");
+      const visiblePanes = compact ? S.panes.filter(id => id === "vol") : S.panes;
+      paneMap.forEach(pane => {
+        const visible = visiblePanes.includes(pane.id);
+        pane.wrap.hidden = !visible;
+        pane.splitter.style.display = visible ? "" : "none";
+      });
+      const splitterTotal = (visiblePanes.length > 0 ? 6 : 0) + visiblePanes.length * 6;
       let subSum = 0;
-      S.panes.forEach((id) => {
+      visiblePanes.forEach((id) => {
         const def = DEF_MAP.get(id);
         const h = S.paneHeights[id] || def?.defH || 138;
         subSum += h;
@@ -411,9 +418,9 @@
       let mh;
       if (S.mainHeight != null) {
         mh = S.mainHeight;
-      } else if (S.panes.length === 0) {
+      } else if (visiblePanes.length === 0) {
         mh = Math.max(360, stageH);
-      } else if (S.panes.length <= 2) {
+      } else if (visiblePanes.length <= 2) {
         // Fill exact viewport cleanly with zero dead gap!
         mh = Math.max(280, stageH - subSum - splitterTotal);
       } else {
@@ -422,14 +429,14 @@
       }
       mainWrapEl.style.flex = "0 0 auto";
       mainWrapEl.style.height = `${mh}px`;
-      mainSplitter.style.display = S.panes.length > 0 ? "flex" : "none";
+      mainSplitter.style.display = visiblePanes.length > 0 ? "flex" : "none";
 
       // Update time-axis visibility: ONLY the bottom-most pane shows X-axis dates/times!
-      mainChart.applyOptions({ timeScale: { visible: S.panes.length === 0 } });
-      S.panes.forEach((id, idx) => {
+      mainChart.applyOptions({ timeScale: { visible: visiblePanes.length === 0 } });
+      visiblePanes.forEach((id, idx) => {
         const p = paneMap.get(id);
         if (!p) return;
-        const isLast = idx === S.panes.length - 1;
+        const isLast = idx === visiblePanes.length - 1;
         p.chart.applyOptions({
           timeScale: { visible: isLast, timeVisible: !!(ctxData.isMin || ctxData.isIntraday), secondsVisible: false }
         });

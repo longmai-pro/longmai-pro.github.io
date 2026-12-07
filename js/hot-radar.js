@@ -525,6 +525,8 @@
     const sourceScroll = root.querySelector(".source-tabs")?.scrollLeft || 0;
     if (!activePlatforms.some(platform => platform.id === HR.source)) HR.source = activePlatforms[0]?.id;
     const isDark = document.documentElement.classList.contains("dark");
+    const oldList = root.querySelector(".hr-col.current-source .hr-col-list");
+    const sourceListScroll = oldList?.scrollTop || 0;
 
     updateSidebarSub(top10, activeCount);
 
@@ -562,7 +564,10 @@
       const statusTitle = isLive
         ? (p.id === "baidu" ? "浏览器 JSONP 直连实时榜单" : "浏览器直连官方实时 API")
         : "云端定时快照 + 浏览器实时行情补齐";
-      const subText = `${isLive ? p.descLive : p.descSnap}${HR.updatedAt[p.id] ? ` · ${HR.updatedAt[p.id]}` : ""}`;
+      const rankTime = HR.updatedAt[p.id];
+      const rankStamp = rankTime ? `榜单 ${rankTime}` : "榜单时间待补齐";
+      const quoteStamp = HR.lastSyncStr ? `行情最近同步 ${HR.lastSyncStr}` : "行情同步中";
+      const subText = rankStamp + " · " + quoteStamp;
 
       const rowsHtml = filtered.length
         ? filtered.map((it) => {
@@ -610,7 +615,7 @@
                 <span class="hr-rk ${rkCls}">${it.rank}</span>
                 <div class="hr-row-mid">
                   <div class="hr-row-top">
-                    <span class="hr-stk-name">${esc(q.name)}</span>
+                    <button type="button" class="hr-stk-name rank-stock-button">${esc(q.name)}</button>
                     ${deltaHtml}
                     ${boardHtml}
                   </div>
@@ -641,7 +646,7 @@
                 <div class="hr-col-title-wrap">
                   <span class="hr-col-name">${p.name}</span>
                   <span class="hr-col-tag">${p.badge}</span>
-                  <span class="hr-col-status ${isLive ? "live" : "snap"}" title="${statusTitle}">${statusLabel}</span>
+                  <span class="hr-col-status ${isLive ? "live" : "snap"}" title="${esc(statusTitle + " · " + (isLive ? p.descLive : p.descSnap))}">${statusLabel}</span>
                 </div>
               </div>
               <div class="hr-col-actions">
@@ -694,6 +699,8 @@
         </section>
       </div>`;
     root.querySelector(".source-tabs").scrollLeft = sourceScroll;
+    const list = root.querySelector(".hr-col.current-source .hr-col-list");
+    if (list) list.scrollTop = sourceListScroll;
     if (selection) {
       const input = root.querySelector("#hrSearchInp");
       input.focus({ preventScroll: true });

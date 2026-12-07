@@ -1580,7 +1580,9 @@
 
     const activeSeries = getActivePriceSeries();
     if (!activeSeries || !ST.chanRes) { ctx.restore(); return; }
-    const bars = ST.tvBars, R = ST.chanRes, TR = ST.tmRes, L = ST.layers;
+    const bars = ST.tvBars, R = ST.chanRes, TR = ST.tmRes;
+    const simple = document.getElementById("usShell")?.classList.contains("simple-mode");
+    const L = simple ? { signals: ST.layers.signals } : ST.layers;
     const start = Math.max(0, Math.floor(vr.from) - 2);
     const end = Math.min(bars.length - 1, Math.ceil(vr.to) + 2);
     const wideView = (end - start) > 320;
@@ -2228,6 +2230,7 @@
       ST.tf = tf;
       if (tf.startsWith("ts_") && tf !== "ts_5d") { ST.lastTsMode = tf; savePrefs(); }
     }
+    window.LongMaiWorkspace?.recordInstrument("p08", ST.ticker, ST.tf, ST.isIdx);
     ST.loading = true;
     syncHeaderUI();
 
@@ -2370,6 +2373,7 @@
         <div class="tv-shell us-shell" id="usShell">
           <div class="tv-header-stack">
             <div class="tv-cur-badge" id="usCurBadge"></div>
+            <div class="chart-view-action"><button class="chart-mode" type="button" aria-label="切换简洁图或分析图" aria-pressed="false">简洁图</button></div>
             <div class="tv-topbar">
               <div class="tv-tb-grp">
                 <div class="tv-sym-wrap">
@@ -2507,6 +2511,10 @@
       </div>
     `;
     window.LongMaiChartLayout.attach(document.getElementById("usShell"), scheduleOverlay);
+    document.getElementById("usShell").addEventListener("chartmode", () => {
+      TV.subMgr?.relayout();
+      applyMainPriceLines();
+    });
 
     renderTickerStrip();
     syncHeaderUI();
@@ -2582,10 +2590,11 @@
       const q = ST.quotes.get(ST.ticker.toUpperCase());
       const last = !ST.loading && ST.tvBars.at(-1), prev = !ST.loading && ST.tvBars.at(-2);
       const px = q?.px || last?.c;
-      const pct = q ? q.pct : (last && prev?.c ? ((last.c / prev.c) - 1) * 100 : 0);
+      const pct = q?.px && Number.isFinite(q.pct) ? q.pct : last && prev?.c ? ((last.c / prev.c) - 1) * 100 : null;
+      const quoteLabel = q?.px ? ["常规盘报价", q.regTime].filter(Boolean).join(" · ") : last?.t ? String(last.t).slice(0, 10) + " K 线" : "";
       const col = pct >= 0 ? upCol() : dnCol();
       const extName = q?.extTag === "night" ? "夜盘" : q?.extTag === "post" ? "盘后" : "盘前";
-      const extHtml = q?.extPx > 0 ? `<span class="us-hdr-ext">${extName} $${fmtPx(q.extPx)} (${q.extPct >= 0 ? "+" : ""}${q.extPct.toFixed(2)}%)</span>` : "";
+      const extHtml = q?.extPx > 0 ? `<span class="us-hdr-ext">${extName} $${fmtPx(q.extPx)} (${q.extPct >= 0 ? "+" : ""}${q.extPct.toFixed(2)}%) ${esc(q.extTime || "")}</span>` : "";
       const costObj = !ST.isIdx ? TVC()?.CostStore?.get?.("US", ST.ticker) : null;
       const costHtml = costObj ? TVC().CostStore.formatBadge(costObj, q?.extPx || px, "$", ST.greenUp) : "";
       curBadge.innerHTML = `
@@ -2593,7 +2602,7 @@
           <strong>${esc(ST.name)} <i class="chevron"></i></strong><span>${esc(ST.ticker)}</span>
         </button>
         <div class="instrument-price"><strong>${px ? (ST.isIdx ? "" : "$") + fmtPx(px) : "—"}</strong>
-          <span style="color:${col};">${q || prev?.c ? (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" : ""}</span></div>
+          <span style="color:${col};">${Number.isFinite(pct) ? (pct > 0 ? "+" : "") + pct.toFixed(2) + "%" : ""}</span><small class="instrument-quote-meta">${esc(quoteLabel)}</small></div>
         ${extHtml} ${costHtml}`;
     }
 
@@ -2898,6 +2907,8 @@
     getGatewayUrl: () => ST.gatewayUrl,
     pollUsQuotes,
     openGatewayModal,
-    state: ST
+    state: ST,
+    timeframes: TF_LIST.map(item => item.id),
+    isIntraday
   };
 })();

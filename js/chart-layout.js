@@ -1,4 +1,4 @@
-// Shared phone layout for the A-share and US chart workstations.
+// Shared display modes for the A-share and US chart workstations.
 window.LongMaiChartLayout = (() => {
   const phone = matchMedia("(max-width: 768px)");
 
@@ -7,12 +7,33 @@ window.LongMaiChartLayout = (() => {
     const quote = shell.querySelector(".tv-cur-badge");
     const settings = shell.querySelector(".chart-settings");
     const labels = shell.querySelector(".chart-labels");
+    const button = shell.querySelector(".chart-mode");
+    const key = "longmai_chart_display_" + shell.id;
+    let analysis = false;
+    try { analysis = localStorage.getItem(key) === "analysis"; } catch {}
+
+    function setMode(full, save) {
+      analysis = full;
+      shell.classList.toggle("simple-mode", !full);
+      button.setAttribute("aria-pressed", String(full));
+      button.textContent = full ? "分析图" : "简洁图";
+      button.title = full ? "切换到简洁图" : "切换到分析图";
+      shell.dispatchEvent(new Event("chartmode"));
+      if (save) { try { localStorage.setItem(key, full ? "analysis" : "simple"); } catch {} }
+      redraw();
+    }
 
     function setSettings(open) {
       shell.classList.toggle("settings-open", open);
       settings.setAttribute("aria-expanded", String(open));
     }
-    settings.addEventListener("click", () => setSettings(!shell.classList.contains("settings-open")));
+    setMode(analysis, false);
+    button.addEventListener("click", () => setMode(!analysis, true));
+    settings.addEventListener("click", () => {
+      const opening = !shell.classList.contains("settings-open");
+      setSettings(opening);
+      if (opening && !analysis) setMode(true, true);
+    });
     quote.addEventListener("click", event => {
       if (!event.target.closest(".instrument-pick")) return;
       if (phone.matches) setSettings(true);
@@ -40,7 +61,9 @@ window.LongMaiChartLayout = (() => {
       banner.querySelector("button").hidden = loading;
     },
     compact(shellId) {
-      return phone.matches && !document.getElementById(shellId)?.classList.contains("full-annotations");
+      const shell = document.getElementById(shellId);
+      return shell?.classList.contains("simple-mode") ||
+        (phone.matches && !shell?.classList.contains("full-annotations"));
     }
   };
 })();

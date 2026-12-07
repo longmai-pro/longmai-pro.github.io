@@ -157,28 +157,30 @@
 
   // --- Historical Date Time-Travel View Projection ---
   function getViewItem(def) {
-    let raw = LM18.dataMap.get(def.id);
-    if (def.id === "syn_top_amt" && LM18.amtVariants[LM18.amtMode]) {
-      raw = LM18.amtVariants[LM18.amtMode];
+    const raw = def.id === "syn_top_amt" && LM18.amtVariants[LM18.amtMode] || LM18.dataMap.get(def.id);
+    const missing = status => ({ def, bars: [], livePx: null, livePct: null, ma: analyzeMaTouch([]), quoteStatus: status });
+    if (isHistoricalRecap()) {
+      if (def.isBasket) return missing("无当日成分归档");
+      const bars = (raw?.bars || []).filter(bar => bar.ymd && bar.ymd <= LM18.recapYmd);
+      const last = bars.at(-1);
+      if (last?.ymd !== LM18.recapYmd) return missing("无当日数据");
+      return {
+        ...raw, bars, livePx: last.c, livePct: Number.isFinite(last.pct) ? last.pct : null,
+        ma: analyzeMaTouch(bars), isSliced: true
+      };
     }
-    if (!raw) {
-      return { def, bars: [], livePx: 0, livePct: 0, ma: analyzeMaTouch([]) };
-    }
-    if (!def.isBasket && isHistoricalRecap() && raw.bars?.length) {
-      const sliced = raw.bars.filter(b => b.ymd && b.ymd <= LM18.recapYmd);
-      if (sliced.length >= 2) {
-        const last = sliced[sliced.length - 1];
-        return {
-          ...raw,
-          bars: sliced,
-          livePx: last.c,
-          livePct: last.pct ?? 0,
-          ma: analyzeMaTouch(sliced),
-          isSliced: true
-        };
-      }
-    }
-    return raw;
+    if (!raw) return missing(LM18.loading || LM18.basketsLoading || !LM18.basketsLoaded ? "数据同步中" : "暂未取得");
+    return { ...raw, quoteStatus: (!raw.livePx && !Number.isFinite(raw.livePct)) ? "暂未取得" :
+      raw.quoteAt ? raw.quoteAt : raw.bars.at(-1)?.full ? raw.bars.at(-1).full + " 日线" : "组合快照" };
+  }
+
+  function displayPct(value) {
+    if (!Number.isFinite(value)) return "—";
+    return (value > 0 ? "+" : "") + value.toFixed(2) + "%";
+  }
+
+  function pctClass(value) {
+    return value > 0 ? "up" : value < 0 ? "dn" : "flat";
   }
 
   // --- Sina Daily K-Line JSONP (Empirically verified 100% live for sh/sz/bj indices & stocks!) ---
@@ -241,8 +243,11 @@
         const o = +p[5] || px;
         const h = +p[33] || px;
         const l = +p[34] || px;
-        const pct = Number.isFinite(+p[32]) ? +p[32] : (prev > 0 ? +(((px - prev) / prev) * 100).toFixed(2) : 0);
-        if (px > 0) out.set(m[1].toLowerCase(), { name: p[1], px, prev, o, h, l, pct });
+        const pct = p[32]?.trim() && Number.isFinite(+p[32]) ? +p[32] : prev > 0 ? +(((px - prev) / prev) * 100).toFixed(2) : null;
+        const clock = (p[30] || "").match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/);
+        const ymd = clock ? clock[1] + clock[2] + clock[3] : "";
+        const quoteAt = clock ? `${clock[2]}-${clock[3]} ${clock[4]}:${clock[5]} 行情` : "";
+        if (px > 0) out.set(m[1].toLowerCase(), { name: p[1], px, prev, o, h, l, pct, ymd, quoteAt });
       });
     } catch {}
     return out;
@@ -412,7 +417,8 @@
         def,
         bars: seedBars,
         livePx: q?.px || last?.c || 0,
-        livePct: q ? q.pct : (last?.pct ?? 0),
+        livePct: q?.pct ?? last?.pct ?? null,
+        quoteAt: q?.quoteAt || "",
         ma: analyzeMaTouch(seedBars)
       });
     });
@@ -430,12 +436,9 @@
         const q = qMap.get(def.sym);
         if (bars.length && q && q.px > 0) {
           const last = bars[bars.length - 1];
-          if (Math.abs(last.c - q.px) / Math.max(1, q.px) < 0.15) {
-            last.c = q.px;
-            last.pct = q.pct;
-            if (q.h > last.h) last.h = q.h;
-            if (q.l > 0 && q.l < last.l) last.l = q.l;
-            bars = attachMAsLocal(bars);
+          if (last.ymd === q.ymd && Math.abs(last.c - q.px) / Math.max(1, q.px) < 0.15) {
+            const updated = { ...last, c: q.px, pct: q.pct ?? last.pct, h: Math.max(last.h, q.h), l: q.l > 0 ? Math.min(last.l, q.l) : last.l };
+            bars = attachMAsLocal([...bars.slice(0, -1), updated]);
           }
         }
         const last = bars[bars.length - 1];
@@ -443,7 +446,8 @@
           def,
           bars,
           livePx: q?.px || last?.c || 0,
-          livePct: q ? q.pct : (last?.pct ?? 0),
+          livePct: q?.pct ?? last?.pct ?? null,
+          quoteAt: q?.quoteAt || "",
           ma: analyzeMaTouch(bars)
         });
       });
@@ -584,7 +588,8 @@
     };
 
     const buildStats = (def, members, kList, extra = {}) => {
-      const avgPct = members.length ? +(members.reduce((s, m) => s + (m.pct || 0), 0) / members.length).toFixed(2) : 0;
+      const priced = members.filter(m => Number.isFinite(m.pct));
+      const avgPct = priced.length ? +(priced.reduce((s, m) => s + m.pct, 0) / priced.length).toFixed(2) : null;
       const redCnt = members.filter(m => m.pct > 0).length;
       const greenCnt = members.filter(m => m.pct < 0).length;
       let synBars = synthesizeBasketIndex(kList);
@@ -613,6 +618,7 @@
         bars: synBars,
         livePx: synBars.length ? synBars[synBars.length - 1].c : 1000,
         livePct: avgPct,
+        quoteAt: latestYmd ? latestYmd.slice(4,6) + "-" + latestYmd.slice(6) + " 组合快照" : "",
         ma: analyzeMaTouch(synBars),
         members,
         redCnt,
@@ -988,7 +994,7 @@
                 </div>
                 <div style="text-align:right;font-family:var(--font-mono);flex-shrink:0;">
                   <div style="font-size:12px;font-weight:800;color:${cCum};">${s.lastCum >= 0 ? "+" : ""}${s.lastCum.toFixed(2)}%</div>
-                  <div style="font-size:9.8px;font-weight:700;color:${cDay};">${it.livePct >= 0 ? "+" : ""}${it.livePct.toFixed(2)}%</div>
+                  <div style="font-size:9.8px;font-weight:700;color:${cDay};">${displayPct(it.livePct)}</div>
                 </div>
               </div>
             `;
@@ -1046,7 +1052,7 @@
                 ? "🔥 同花顺实时人气热股前十 · 点击任意个股看日K与分时"
                 : (isYday ? `⏳ 昨日(${item.yDate || "昨"})成交额前十 · 今日实时溢价（点击个股看日K/分时）` : "💰 今日全市场成交额前十中军 · 点击任意个股看日K与分时")}
             </span>
-            <span class="badge ${item.livePct >= 0 ? "b-err" : "b-ok"}">${isYday ? "昨前十今均溢价" : "前十等权均涨"} ${item.livePct >= 0 ? "+" : ""}${item.livePct.toFixed(2)}% · ${item.redCnt || 0}红 / ${item.greenCnt || 0}绿</span>
+            <span class="badge ${item.livePct >= 0 ? "b-err" : "b-ok"}">${isYday ? "昨前十今均溢价" : "前十等权均涨"} ${displayPct(item.livePct)} · ${item.redCnt || 0}红 / ${item.greenCnt || 0}绿</span>
             ${!isThs ? `
               <div class="v19-yday-seg">
                 <button type="button" class="v19-yday-btn ${LM18.amtMode === "today" ? "active" : ""}" data-amt-mode="today">今成交前十</button>
@@ -1220,7 +1226,7 @@
     });
     const host = hub.querySelector("#v18BasketHost");
     if (host) {
-      const openBasketItem = LM18.openBasketId
+      const openBasketItem = !isHistoricalRecap() && LM18.openBasketId
         ? (LM18.openBasketId === "syn_top_amt" ? (LM18.amtVariants[LM18.amtMode] || LM18.dataMap.get("syn_top_amt")) : LM18.dataMap.get(LM18.openBasketId))
         : null;
       host.innerHTML = openBasketItem ? renderBasketDrawer(openBasketItem) : "";
@@ -1260,6 +1266,7 @@
     const upCount = allItems.filter(it => it.livePct > 0).length;
     const divAlert = computeDivergenceAlert(allItems);
     const histMode = isHistoricalRecap();
+    const mode = histMode && LM18.mode === "intraday" ? "list" : LM18.mode;
     const histLbl = histMode ? `${LM18.recapYmd.slice(4, 6)}.${LM18.recapYmd.slice(6, 8)}` : "";
 
     const filtered = allItems.filter(it => {
@@ -1268,15 +1275,15 @@
       return it.def.cat === LM18.cat;
     });
 
-    const openBasketItem = LM18.openBasketId
+    const openBasketItem = !isHistoricalRecap() && LM18.openBasketId
       ? (LM18.openBasketId === "syn_top_amt" ? (LM18.amtVariants[LM18.amtMode] || LM18.dataMap.get("syn_top_amt")) : LM18.dataMap.get(LM18.openBasketId))
       : null;
 
     let bodyHtml = "";
     if (!LM18.collapsed) {
-      if (LM18.mode === "merge") {
+      if (mode === "merge") {
         bodyHtml = `<div id="v18MergeHost"></div>`;
-      } else if (LM18.mode === "list") {
+      } else if (mode === "list") {
         // Priority order: Baskets (成交前十 / 热股前十) & Core Anchors (上证 / 全A / 创业 / 科创50) right at top!
         const priorityOrder = ["sh000001", "sz399317", "sz399006", "sh000688", "syn_top_amt", "syn_ths_hot", "sz399001", "sh000680", "sh000300", "sh000852", "sz399303", "bj899050"];
         const ordered = [...allItems].sort((a, b) => {
@@ -1312,14 +1319,14 @@
                           <span class="v29-tag">${esc(it.def.tag)}</span>
                           ${isAmt ? `<span class="v19-yday-seg" data-stop-card="1" style="margin-left:4px;"><button type="button" class="v19-yday-btn ${LM18.amtMode === "today" ? "active" : ""}" data-amt-mode="today">今</button><button type="button" class="v19-yday-btn ${LM18.amtMode === "yesterday" ? "active" : ""}" data-amt-mode="yesterday">昨</button></span>` : ""}
                         </div>
-                        <small class="index-ma-mobile">${esc(ma.summary)}</small>
+                        <small class="index-ma-mobile">${esc(it.quoteStatus || ma.summary)}</small>
                       </td>
                       <td class="num v29-px">
                         ${it.def.isBasket
                           ? `<span style="color:#E11D48;font-weight:800;">${it.redCnt ?? "-"}红</span>/<span style="color:#059669;font-weight:800;">${it.greenCnt ?? "-"}绿</span>`
                           : (it.livePx > 0 ? it.livePx.toFixed(1) : "--")}
                       </td>
-                      <td class="num"><span class="v29-pct-pill ${up ? "up" : "dn"}">${it.livePct >= 0 ? "+" : ""}${it.livePct.toFixed(2)}%</span></td>
+                      <td class="num"><span class="v29-pct-pill ${pctClass(it.livePct)}">${displayPct(it.livePct)}</span>${it.quoteStatus ? `<small class="index-quote-meta">${esc(it.quoteStatus)}</small>` : ""}</td>
                       <td>
                         <div class="v29-ma-pair">
                           <span class="v18-ma-tag ${ma.s5.cls}">${ma.s5.txt}</span>
@@ -1336,7 +1343,7 @@
           </div>
           <div id="v18BasketHost">${openBasketItem ? renderBasketDrawer(openBasketItem) : ""}</div>
         `;
-      } else if (LM18.mode === "compact") {
+      } else if (mode === "compact") {
         bodyHtml = `
           <div class="v19-compact-strip">
             ${allItems.map(it => {
@@ -1350,7 +1357,7 @@
                 <div class="v19-cs-chip ${up ? "is-up" : "is-dn"} ${tCls} ${isHero || isOpenB ? "is-selected" : ""}" data-idx-card="${it.def.id}" title="点击切入下方主图放大K线（热股/成交同步展开前十成分股）">
                   <div class="v19-cs-top">
                     <span class="v19-cs-name">${esc(it.def.name)}</span>
-                    <span class="v19-cs-pct ${up ? "up" : "dn"}">${it.livePct >= 0 ? "+" : ""}${it.livePct.toFixed(2)}%</span>
+                    <span class="v19-cs-pct ${pctClass(it.livePct)}">${displayPct(it.livePct)}</span>
                   </div>
                   <div class="v19-cs-sub">
                     <span>${it.def.isBasket ? `${it.redCnt ?? "-"}红/${it.greenCnt ?? "-"}绿` : (it.livePx > 0 ? it.livePx.toFixed(1) : "--")}</span>
@@ -1364,7 +1371,7 @@
         `;
       } else {
         // "split" (分开看·日K) OR "intraday" (盘中分时)
-        const isIntra = LM18.mode === "intraday";
+        const isIntra = mode === "intraday";
         bodyHtml = `
           <div class="v18-cat-bar">
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
@@ -1402,8 +1409,8 @@
                         ${ma.cum5 != null ? `<span class="v18-cum5">5日<b style="color:${ma.cum5 >= 0 ? "#E11D48" : "#059669"};">${ma.cum5 >= 0 ? "+" : ""}${ma.cum5.toFixed(1)}%</b></span>` : ""}
                       </div>
                     </div>
-                    <div class="v18-pct-pill ${up ? "up" : "dn"}">
-                      ${it.livePct >= 0 ? "+" : ""}${it.livePct.toFixed(2)}%
+                    <div class="v18-pct-pill ${pctClass(it.livePct)}">
+                      ${displayPct(it.livePct)}
                     </div>
                   </div>
 
@@ -1450,17 +1457,17 @@
       <div class="v18-hub-head">
         <div class="v18-hub-title">
           <h2 class="module-title">指数与热门组合</h2>
-          <span class="badge ${upCount >= 6 ? "b-err" : "b-ok"}">${upCount}/${allItems.length} 收红</span>
+          <span class="badge ${upCount >= 6 ? "b-err" : "b-ok"}">${upCount}/${allItems.filter(it => Number.isFinite(it.livePct)).length || "—"} 收红</span>
           ${touchCount ? `<span class="badge b-warn">${touchCount} 项触及均线</span>` : ""}
           ${histMode ? `<span class="v19-hist-pill">🕒 历史切片 ${histLbl}</span>` : ""}
         </div>
         <div class="v18-hub-actions">
           <div class="v18-mode-seg" role="tablist">
-            <button type="button" class="v18-mode-btn ${LM18.mode === "list" ? "active" : ""}" data-v18-mode="list" title="高密度一眼看尽列表（上证/全A/创业/科创50/昨成交前十/同花顺热股一屏尽览）">列表</button>
-            <button type="button" class="v18-mode-btn ${LM18.mode === "compact" ? "active" : ""}" data-v18-mode="compact" title="单排紧凑条">紧凑条</button>
-            <button type="button" class="v18-mode-btn ${LM18.mode === "split" ? "active" : ""}" data-v18-mode="split">日K卡片</button>
-            <button type="button" class="v18-mode-btn ${LM18.mode === "intraday" ? "active" : ""}" data-v18-mode="intraday">盘中分时</button>
-            <button type="button" class="v18-mode-btn ${LM18.mode === "merge" ? "active" : ""}" data-v18-mode="merge">叠图</button>
+            <button type="button" class="v18-mode-btn ${mode === "list" ? "active" : ""}" data-v18-mode="list" title="高密度一眼看尽列表（上证/全A/创业/科创50/昨成交前十/同花顺热股一屏尽览）">列表</button>
+            <button type="button" class="v18-mode-btn ${mode === "compact" ? "active" : ""}" data-v18-mode="compact" title="单排紧凑条">紧凑条</button>
+            <button type="button" class="v18-mode-btn ${mode === "split" ? "active" : ""}" data-v18-mode="split">日K卡片</button>
+            <button type="button" class="v18-mode-btn ${mode === "intraday" ? "active" : ""}" data-v18-mode="intraday">盘中分时</button>
+            <button type="button" class="v18-mode-btn ${mode === "merge" ? "active" : ""}" data-v18-mode="merge">叠图</button>
           </div>
           <button type="button" class="zbtn" id="btnV18Refresh" title="强制刷新全部12个指数与热股/成交前十">↻ 刷新</button>
           <button type="button" class="zbtn" id="btnV18Collapse">${LM18.collapsed ? "展开 ▾" : "收起 ▴"}</button>
@@ -1472,11 +1479,11 @@
       ${bodyHtml}
     `;
 
-    if (!LM18.collapsed && LM18.mode === "merge") {
+    if (!LM18.collapsed && mode === "merge") {
       const host = hub.querySelector("#v18MergeHost");
       if (host) renderMergedComparison(host);
-    } else if (!LM18.collapsed && window.LongMaiTVCore?.paintMiniCard && (LM18.mode === "split" || LM18.mode === "intraday")) {
-      const isIntra = LM18.mode === "intraday";
+    } else if (!LM18.collapsed && window.LongMaiTVCore?.paintMiniCard && (mode === "split" || mode === "intraday")) {
+      const isIntra = mode === "intraday";
       const itemMap = new Map(filtered.map((it) => [it.def.id, it]));
       hub.querySelectorAll("canvas[data-v18-canvas]").forEach((cv) => {
         const id = cv.dataset.v18Canvas;
@@ -1494,6 +1501,7 @@
   // --- Switch Main Hero Interactive K-Line to ANY Standard Index OR Synthesized Basket (同花顺热股前十 / 今成交前十 / 昨成交前十) ---
   async function switchHeroToIndex(id) {
     const lm = getLM();
+    if (isHistoricalRecap() && id.startsWith("syn_")) return;
     // Handle the 3 Synthesized Basket K-Lines in the Big Hero Chart!
     if (id === "syn_ths_hot" || id === "syn_top_amt" || id === "syn_top_amt_yday") {
       LM18.activeHeroId = id;

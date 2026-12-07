@@ -287,7 +287,7 @@
       const pct = Number.isFinite(parseFloat(qtArr[32]))
         ? parseFloat(qtArr[32])
         : (prev > 0 ? +(((px / prev) - 1) * 100).toFixed(2) : 0);
-      qt = { name: (qtArr[1] || "").trim(), px, prev, pct };
+      qt = { name: (qtArr[1] || "").trim(), px, prev, pct, time: String(qtArr[30] || "") };
     }
     return { bars, qt };
   }
@@ -591,8 +591,9 @@
 
   function applySeriesVisibility() {
     if (!TV.mainChart) return;
-    const L = ST.layers;
-    for (const k of ["ma5", "ma10", "ma20", "ma60", "ma120", "ma250"]) TV.mainLines[k]?.applyOptions({ visible: !!L.ma });
+    const simple = document.getElementById("tvChanShell")?.classList.contains("simple-mode");
+    const L = simple ? { ma: ST.layers.ma, signals: ST.layers.signals } : ST.layers;
+    for (const k of ["ma5", "ma10", "ma20", "ma60", "ma120", "ma250"]) TV.mainLines[k]?.applyOptions({ visible: !!L.ma && (!simple || k === "ma5") });
     for (const k of ["ema12", "ema26", "ema50"]) TV.mainLines[k]?.applyOptions({ visible: !!L.ema });
     for (const k of ["bollU", "bollM", "bollL"]) TV.mainLines[k]?.applyOptions({ visible: !!L.boll });
     TV.mainLines.bbi?.applyOptions({ visible: !!L.bbi });
@@ -628,7 +629,8 @@
 
   function runAnalysis(keepView = false) {
     const cached = ST.cache.get(`${ST.sym}_${ST.tf}`);
-    const rawBars = cached?.bars || [];
+    const availableBars = cached?.bars || [];
+    const rawBars = ST.reviewYmd ? availableBars.filter(bar => String(bar.t).slice(0, 10).replaceAll("-", "") <= ST.reviewYmd) : availableBars;
     if (!rawBars.length || !window.LongMaiChanEngine) {
       ST.result = null;
       ST.tvBars = [];
@@ -711,7 +713,7 @@
       TV.hubLines.push(TV.candleSeries.createPriceLine({ price: hub.zd, color: "#38BDF8", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZD支撑" }));
     }
     const anom = ST.result?.ind?.anomaly;
-    if (ST.layers.anomaly && anom?.active) {
+    if (!document.getElementById("tvChanShell").classList.contains("simple-mode") && ST.layers.anomaly && anom?.active) {
       TV.hubLines.push(TV.candleSeries.createPriceLine({ price: anom.trig10, color: "#EF4444", lineWidth: 1.4, lineStyle: lwc.LineStyle.Dotted, axisLabelVisible: true, title: `10日异动红线(${anom.gain10}%)` }));
     }
     const costObj = TVC()?.CostStore?.get?.("CN", ST.code);
@@ -780,7 +782,8 @@
     const yOf = (p) => TV.candleSeries.priceToCoordinate(p);
 
     const isLight = ST.lightCanvas;
-    const L = ST.layers;
+    const simple = document.getElementById("tvChanShell")?.classList.contains("simple-mode");
+    const L = simple ? { signals: ST.layers.signals } : ST.layers;
     const C = {
       up: "#F23645", dn: "#089981",
       biUp: isLight ? "#D97706" : "#F59E0B",
@@ -2006,6 +2009,7 @@
       <div class="tv-shell" id="tvChanShell">
         <div class="tv-header-stack">
           <div class="tv-cur-badge" id="tvCurBadge"></div>
+            <div class="chart-view-action"><button class="chart-mode" type="button" aria-label="切换简洁图或分析图" aria-pressed="false">简洁图</button></div>
           <div class="tv-topbar">
             <div class="tv-tb-grp">
               <div class="tv-sym-wrap">
@@ -2123,6 +2127,11 @@
       </div>
     `;
     window.LongMaiChartLayout.attach(document.getElementById("tvChanShell"), scheduleOverlayDraw);
+    document.getElementById("tvChanShell").addEventListener("chartmode", () => {
+      TV.subMgr?.relayout();
+      applySeriesVisibility();
+      syncHubPriceLines();
+    });
 
     syncHeaderUI();
     initTradingViewCharts();
@@ -2137,7 +2146,11 @@
     shell.classList.toggle("tv-fullscreen", ST.fullscreen);
 
     shell.querySelectorAll("[data-tv-idx-pill]").forEach((b) => b.classList.toggle("active", b.dataset.tvIdxPill === ST.sym));
-    shell.querySelectorAll(".tv-tf-btn[data-tv-tf]").forEach((b) => b.classList.toggle("active", b.dataset.tvTf === ST.tf));
+    shell.querySelectorAll(".tv-tf-btn[data-tv-tf]").forEach(b => {
+      b.classList.toggle("active", b.dataset.tvTf === ST.tf);
+      b.disabled = Boolean(ST.reviewYmd) && b.dataset.tvTf !== "day";
+      b.title = b.disabled ? "历史复盘提供日线" : "";
+    });
     shell.querySelectorAll("[data-tv-bi]").forEach((b) => b.classList.toggle("active", b.dataset.tvBi === ST.biMode));
     shell.querySelectorAll("[data-tv-preset]").forEach((b) => b.classList.toggle("active", b.dataset.tvPreset === ST.preset));
     shell.querySelectorAll(".tv-sp-tab[data-tv-subpane]").forEach((b) => b.classList.toggle("active", b.dataset.tvSubpane === ST.subPane));
@@ -2162,8 +2175,12 @@
 
     const badge = document.getElementById("tvCurBadge");
     if (badge) {
-      const pct = ST.loading ? null : ST.qt?.pct;
-      const livePx = ST.loading ? null : ST.qt?.px || ST.tvBars.at(-1)?.c;
+      const last = ST.loading ? null : ST.tvBars.at(-1);
+      const prev = ST.loading ? null : ST.tvBars.at(-2);
+      const pct = ST.loading ? null : ST.qt?.pct ?? (last && prev?.c ? (last.c / prev.c - 1) * 100 : null);
+      const livePx = ST.loading ? null : ST.qt?.px || last?.c;
+      const quoteLabel = ST.reviewYmd ? "历史复盘 · " + window.LongMaiCycle.fullDate(ST.reviewYmd) :
+        ST.qt?.px ? "行情快照" + (/^\d{12}/.test(ST.qt.time) ? " · " + ST.qt.time.slice(4,6) + "-" + ST.qt.time.slice(6,8) + " " + ST.qt.time.slice(8,10) + ":" + ST.qt.time.slice(10,12) : "") : last?.t ? last.t.slice(0, 10) + " K 线" : "";
       const pctStr = Number.isFinite(pct) ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "";
       const pctCls = Number.isFinite(pct) ? (pct >= 0 ? "up" : "dn") : "";
       const costObj = TVC()?.CostStore?.get?.("CN", ST.code);
@@ -2174,7 +2191,7 @@
           <span id="tvSymCode">${esc(String(ST.code))}</span>
         </button>
         <div class="instrument-price"><strong>${Number.isFinite(livePx) ? fmtPx(livePx) : "—"}</strong>
-          <span class="tv-sym-pct ${pctCls}" id="tvSymPct">${pctStr}</span></div>
+          <span class="tv-sym-pct ${pctCls}" id="tvSymPct">${pctStr}</span><small class="instrument-quote-meta">${esc(quoteLabel)}</small></div>
         ${costHtml}
       `;
     }
@@ -2305,7 +2322,7 @@
   // 9. Load Stock & Delegated Root Events
   // -------------------------------------------------------------------------
   let _chanLoadSeq = 0;
-  async function loadStock(code, name = "", isIdx = false, tf = null, force = false) {
+  async function loadStock(code, name = "", isIdx = false, tf = null, force = false, reviewYmd = ST.reviewYmd || "") {
     const clean = String(code || "").replace(/\D/g, "").slice(-6);
     if (clean.length !== 6) return;
     const reqId = ++_chanLoadSeq;
@@ -2313,8 +2330,11 @@
     ST.code = clean;
     ST.isIdx = !!isIdx;
     ST.sym = codeToSym(clean, ST.isIdx);
+    ST.reviewYmd = reviewYmd;
     ST.name = name || clean;
     if (tf) ST.tf = tf;
+    if (ST.reviewYmd) ST.tf = "day";
+    window.LongMaiWorkspace?.recordInstrument("p06", clean, ST.tf, ST.isIdx);
     ST.draft = null;
     ST.loading = true;
     syncHeaderUI();
@@ -2322,7 +2342,7 @@
     const { qt } = await fetchKlines(ST.sym, ST.tf, force);
     if (reqId !== _chanLoadSeq) return;
     ST.loading = false;
-    ST.qt = qt;
+    ST.qt = ST.reviewYmd ? null : qt;
     if (qt?.name && (!name || name === clean)) ST.name = qt.name;
     runAnalysis(false);
     syncHeaderUI();
@@ -2478,7 +2498,7 @@
           setTimeout(() => { TV.subMgr?.relayout(); scheduleOverlayDraw(); }, 60);
         }
         else if (a === "to-timing") {
-          window.LongMaiTimingStudio?.openStockInTiming?.(ST.code, ST.name, ST.isIdx);
+          window.LongMaiTimingStudio?.openStockInTiming?.(ST.code, ST.name, ST.isIdx, ST.reviewYmd);
         }
         else if (a === "cost") {
           const curPx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c || 0;
@@ -2719,11 +2739,11 @@
     }
   }
 
-  function openStockInChan(code, name = "", isIdx = false) {
+  function openStockInChan(code, name = "", isIdx = false, reviewYmd = "") {
     getLM()?.switchTab?.("p06");
     bindRootOnce();
     ST.mounted = true;
-    loadStock(code, name, isIdx);
+    loadStock(code, name, isIdx, null, false, reviewYmd);
   }
 
   function onTabActivated(tabId) {
