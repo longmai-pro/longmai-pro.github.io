@@ -167,8 +167,11 @@
     return { obv, maObv };
   }
 
-  function calcChips60(bars) {
-    const slice = bars.slice(-60);
+  function calcChips60(bars, endIdx = -1) {
+    if (!Array.isArray(bars) || !bars.length) return null;
+    const end = (endIdx >= 0 && endIdx < bars.length) ? endIdx : (bars.length - 1);
+    const start = Math.max(0, end - 59);
+    const slice = bars.slice(start, end + 1);
     if (slice.length < 10) return null;
     let lo = Infinity, hi = -Infinity;
     for (const b of slice) {
@@ -197,7 +200,11 @@
         weights[k] += vol * tri;
       }
     }
-    const maxW = Math.max(...weights) || 1;
+    let maxW = 0, peakBin = 0;
+    for (let k = 0; k < BINS; k++) {
+      if (weights[k] > maxW) { maxW = weights[k]; peakBin = k; }
+    }
+    maxW = maxW || 1;
     const totalW = weights.reduce((a, b) => a + b, 0) || 1;
     const lc = slice[totalN - 1].c;
     let avgCostNum = 0, profitW = 0;
@@ -208,16 +215,51 @@
       return { px, norm: +(w / maxW).toFixed(3), share: w / totalW };
     });
     const avgCost = +(avgCostNum / totalW).toFixed(2);
-    const profitPct = Math.round((profitW / totalW) * 100);
-    // 90% chip concentration
-    let cum = 0, p05 = lo, p95 = hi;
+    const peakPrice = +(lo + (peakBin + 0.5) * step).toFixed(2);
+    const profitPct = Math.max(0, Math.min(100, Math.round((profitW / totalW) * 100)));
+    const lockedPct = 100 - profitPct;
+    // 90% & 70% chip concentration bands
+    let cum = 0, p05 = lo, p15 = lo, p85 = hi, p95 = hi;
     for (const bin of bins) {
       if (cum < 0.05) p05 = bin.px;
+      if (cum < 0.15) p15 = bin.px;
       cum += bin.share;
+      if (cum <= 0.85) p85 = bin.px;
       if (cum <= 0.95) p95 = bin.px;
     }
     const conc90 = (p95 + p05) > 0 ? +(((p95 - p05) / (p95 + p05)) * 100).toFixed(1) : 0;
-    return { bins, avgCost, profitPct, conc90 };
+    const conc70 = (p85 + p15) > 0 ? +(((p85 - p15) / (p85 + p15)) * 100).toFixed(1) : 0;
+    const costBias = avgCost > 0 ? +(((lc / avgCost) - 1) * 100).toFixed(1) : 0;
+
+    let status = "常态换手", statusTone = "neutral";
+    if (conc90 <= 12 && profitPct >= 65) { status = "高度锁仓·主升筹码"; statusTone = "bull"; }
+    else if (conc90 <= 13 && profitPct <= 25) { status = "低位密集·超跌洗盘"; statusTone = "info"; }
+    else if (profitPct >= 88 && costBias >= 10) { status = "获利丰厚·防派发"; statusTone = "warn"; }
+    else if (profitPct <= 12) { status = "深度套牢·等止跌"; statusTone = "bad"; }
+    else if (lockedPct >= 65) { status = "上方套牢偏重"; statusTone = "warn"; }
+    else if (profitPct >= 60) { status = "多数筹码盈利"; statusTone = "bull"; }
+
+    return {
+      bins, avgCost, peakPrice, profitPct, lockedPct,
+      p05: +p05.toFixed(2), p95: +p95.toFixed(2), conc90,
+      p15: +p15.toFixed(2), p85: +p85.toFixed(2), conc70,
+      costBias, status, statusTone
+    };
+  }
+
+  function renderChipBarHtml(chips, curPx, unit = "") {
+    if (!chips) return "";
+    const pCol = chips.profitPct >= 60 ? "#EF4444" : (chips.profitPct <= 25 ? "#10B981" : "#F59E0B");
+    const bSign = chips.costBias >= 0 ? "+" : "";
+    return `
+      <span class="tv-cb-lbl">🎯 筹码</span>
+      <span class="tv-cb-item">获利 <b style="color:${pCol};">${chips.profitPct}%</b><i class="tv-cb-meter"><em style="width:${chips.profitPct}%;background:${pCol};"></em></i></span>
+      <span class="tv-cb-item">均本 <b>${unit}${chips.avgCost.toFixed(2)}</b><small class="${chips.costBias >= 0 ? "up" : "dn"}">(${bSign}${chips.costBias}%)</small></span>
+      <span class="tv-cb-item">主峰 <b>${unit}${chips.peakPrice.toFixed(2)}</b></span>
+      <span class="tv-cb-item">90%集中 <b>${chips.conc90}%</b><small>[${chips.p05.toFixed(1)}–${chips.p95.toFixed(1)}]</small></span>
+      <span class="tv-cb-item">套牢 <b>${chips.lockedPct}%</b></span>
+      <span class="tv-cb-badge tone-${chips.statusTone}">${chips.status}</span>
+    `;
   }
 
   function detectZtGapsAndPatterns(bars, mv5, mv20, code = "", isIdx = false, tf = "day") {
@@ -578,6 +620,8 @@
 
   window.LongMaiChanIndicators = {
     computeAll,
+    calcChips60,
+    renderChipBarHtml,
     ENCYCLOPEDIA
   };
 })();

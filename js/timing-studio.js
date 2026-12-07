@@ -381,6 +381,7 @@
     if (window.LongMaiReplay) {
       TV.replayHook = window.LongMaiReplay.attachDailyChartReplay({
         containerEl: mWrap,
+        mountEl: mMount,
         getChart: () => TV.mainChart,
         getContext: () => ({
           market: "cn",
@@ -393,6 +394,15 @@
         })
       });
     }
+
+    const TM_MAIN_DEFS = [
+      { id: "ma5", name: "MA5 生命线", desc: "短期核心强弱生命线（破5日线下行则防守）" },
+      { id: "ma10", name: "MA10 共振确认线", desc: "放量站上10日线构成右侧共振启动确认" },
+      { id: "ma20", name: "MA20 防守均线", desc: "波段趋势辅助防守参考" },
+      { id: "chipBar", name: "🎯 日K筹码信息条", tag: "推荐", desc: "无遮挡展示获利盘%/均本/主峰/90%集中度/套牢盘" },
+      { id: "prevLow", name: "前低防守参考线", desc: "跌破前日/阶段低点触发防守提示" },
+      { id: "signals", name: "自动择时买卖信号", desc: "标注超跌站5日、放量站10日共振、MACD顶背离等" }
+    ];
 
     if (window.LongMaiSubPanes) {
       TV.subMgr = window.LongMaiSubPanes.createManager({
@@ -407,6 +417,29 @@
         minBarSpacing: 0.35,
         getPalette,
         getColors: () => ({ up: "#F23645", dn: "#089981", greenUp: false, lightCanvas: ST.lightCanvas }),
+        getMainLayers: () => TM_MAIN_DEFS.map((d) => ({ ...d, on: d.id === "chipBar" ? ST.layers.chipBar !== false : !!ST.layers[d.id] })),
+        onToggleMainLayer: (id) => {
+          ST.layers[id] = id === "chipBar" ? (ST.layers.chipBar === false) : !ST.layers[id];
+          savePrefs();
+          if (id === "ma5") TV.ma5?.applyOptions({ visible: !!ST.layers.ma5 });
+          if (id === "ma10") TV.ma10?.applyOptions({ visible: !!ST.layers.ma10 });
+          if (id === "ma20") TV.ma20?.applyOptions({ visible: !!ST.layers.ma20 });
+          if (id === "chipBar") updateHuds(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, ST.tvBars.length - 1));
+          syncHeaderUI();
+          scheduleOverlay();
+        },
+        onMainPreset: (preset) => {
+          if (preset === "clean") Object.assign(ST.layers, { ma5: true, ma10: true, ma20: false, chipBar: true, prevLow: false, signals: false });
+          else if (preset === "chan") Object.assign(ST.layers, { ma5: true, ma10: true, ma20: false, chipBar: true, prevLow: true, signals: true });
+          else Object.assign(ST.layers, { ma5: true, ma10: true, ma20: true, chipBar: true, prevLow: true, signals: true });
+          savePrefs();
+          TV.ma5?.applyOptions({ visible: !!ST.layers.ma5 });
+          TV.ma10?.applyOptions({ visible: !!ST.layers.ma10 });
+          TV.ma20?.applyOptions({ visible: !!ST.layers.ma20 });
+          syncHeaderUI();
+          updateHuds(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, ST.tvBars.length - 1));
+          scheduleOverlay();
+        },
         onMainResize: () => scheduleOverlay(),
         onCrossIdx: (idx) => {
           const bars = ST.tvBars;
@@ -671,6 +704,17 @@
           <span style="color:#A78BFA;">多空搏杀 ${R.rangeOsc.J[i].toFixed(1)}</span>
         </div>
       `;
+    }
+    const chipBarEl = document.getElementById("tmChipBar");
+    if (chipBarEl) {
+      const showChip = ST.tf === "day" && !ST.isSyn && ST.layers.chipBar !== false && bars.length >= 12 && window.LongMaiChanIndicators?.calcChips60;
+      if (showChip) {
+        const ch = window.LongMaiChanIndicators.calcChips60(bars, i);
+        if (ch) { chipBarEl.innerHTML = window.LongMaiChanIndicators.renderChipBarHtml(ch, b.c, ""); chipBarEl.hidden = false; }
+        else chipBarEl.hidden = true;
+      } else {
+        chipBarEl.hidden = true;
+      }
     }
     if (vHud) {
       const vRatio = R.vol5[i] ? (b.v / R.vol5[i]).toFixed(2) : "--";
@@ -1060,7 +1104,7 @@
                 </div>
               </div>
               <div class="tv-tb-grp">
-                <button class="tv-ico-btn on" id="tmIndBtn" data-tm-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由添加/删减/排序多个副图指标（支持风险系数/多空搏杀/MACD背驰/量能/OBV/变盘压缩等标注）">＋ 指标</button>
+                <button class="tv-ico-btn on tv-ind-sticky-btn" id="tmIndBtn" data-tm-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由勾选/删减主图叠加图层与多个副图指标">⚙️ 指标</button>
                 <button class="tv-ico-btn" id="tmDualBtn" data-tm-act="dual" type="button" title="双屏联动：日线定方向 × 60分/30分找买卖点">⊞ 双屏</button>
                 <button class="tv-ico-btn" data-tm-act="to-chan" type="button" style="color:#60A5FA;border-color:rgba(96,165,250,0.35);" title="携带当前标的直入 06 缠论看中枢与买卖点">📐 缠论</button>
                 <button class="tv-ico-btn" id="tmThemeBtn" data-tm-act="theme" type="button">☀ 浅色</button>
@@ -1069,7 +1113,7 @@
               </div>
             </div>
 
-            <div class="tv-subbar">
+            <div class="tv-subbar mob-subbar-closed" id="tmSubbar">
               <div class="tv-tb-grp">
                 <div class="tv-cur-badge" id="tmCurBadge"></div>
                 <span class="tv-sep"></span>
@@ -1091,6 +1135,7 @@
             <div class="tv-stage tool-pan" id="tmStage" style="display:flex;flex-direction:column;">
               <div id="tmMainWrap" style="position:relative;flex:0 0 auto;min-height:220px;width:100%;">
                 <div class="tv-hud" id="tmMainHud"></div>
+                <div class="tv-chip-bar" id="tmChipBar" hidden></div>
                 <div id="tmMainMount" style="width:100%;height:100%;"></div>
                 <canvas id="tmMainOverlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;"></canvas>
                 <div class="tv-hover-card" id="tmHoverCard"></div>
@@ -1154,8 +1199,8 @@
     const indBtn = document.getElementById("tmIndBtn");
     if (indBtn) {
       const cnt = TV.subMgr ? TV.subMgr.getPanes().length : 2;
-      indBtn.textContent = `＋ 指标(${cnt})`;
-      indBtn.classList.toggle("on", cnt > 0);
+      indBtn.textContent = `⚙️ 指标(${cnt})`;
+      indBtn.classList.toggle("on", true);
     }
     document.getElementById("tmDualBtn")?.classList.toggle("on", ST.dualScreen);
     document.getElementById("tmDock")?.classList.toggle("hidden", !ST.dockOpen);

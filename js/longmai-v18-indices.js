@@ -12,7 +12,7 @@
   if (window.__LM18_BOOTED) return;
   window.__LM18_BOOTED = true;
 
-  const VERSION = "v28.0";
+  const VERSION = "v29.0";
   const SEEN_KEY = "longmai_seen_version";
   const PREFS_KEY = "longmai_v19_prefs";
 
@@ -43,12 +43,12 @@
     { id: "syn_top_amt", sym: "syn_top_amt", secid: "",   name: "成交额前十中军", tag: "容量资金锚", cat: "basket", color: "#4F46E5", defaultMerge: true, isBasket: true }
   ];
 
-  const VALID_MODES = ["compact", "split", "intraday", "merge"];
+  const VALID_MODES = ["list", "compact", "split", "intraday", "merge"];
 
   const LM18 = {
     version: VERSION,
     defs: INDEX_DEFS,
-    mode: VALID_MODES.includes(savedP.mode) ? savedP.mode : "split",
+    mode: VALID_MODES.includes(savedP.mode) ? savedP.mode : "list",
     cat: "all",              // "all" | "core" | "equity" | "basket" | "touch"
     amtMode: savedP.amtMode === "yesterday" ? "yesterday" : "today", // "today" (今成交前十) | "yesterday" (昨成交前十)
     mergeDays: 20,           // 5 | 10 | 20 | 60
@@ -1276,6 +1276,65 @@
     if (!LM18.collapsed) {
       if (LM18.mode === "merge") {
         bodyHtml = `<div id="v18MergeHost"></div>`;
+      } else if (LM18.mode === "list") {
+        // Priority order: Baskets (成交前十 / 热股前十) & Core Anchors (上证 / 全A / 创业 / 科创50) right at top!
+        const priorityOrder = ["sh000001", "sz399317", "sz399006", "sh000688", "syn_top_amt", "syn_ths_hot", "sz399001", "sh000680", "sh000300", "sh000852", "sz399303", "bj899050"];
+        const ordered = [...allItems].sort((a, b) => {
+          const ia = priorityOrder.indexOf(a.def.id), ib = priorityOrder.indexOf(b.def.id);
+          return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+        });
+        bodyHtml = `
+          <div class="v29-idx-list-wrap">
+            <table class="v29-idx-tbl">
+              <thead>
+                <tr>
+                  <th>核心锚 / 温度计</th>
+                  <th class="num">现价 / 红绿</th>
+                  <th class="num">涨跌幅</th>
+                  <th>5日 / 10日站位</th>
+                  <th class="num col-5d">5日累计</th>
+                  <th class="num">查看</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ordered.map((it) => {
+                  const up = it.livePct >= 0;
+                  const isHero = isCardInHero(it.def.id);
+                  const isOpenB = LM18.openBasketId === it.def.id;
+                  const isAmt = it.def.id === "syn_top_amt";
+                  const ma = it.ma || analyzeMaTouch([]);
+                  return `
+                    <tr class="v29-idx-row ${isHero || isOpenB ? "is-selected" : ""} ${it.def.isBasket ? "is-basket" : ""}" data-idx-card="${it.def.id}">
+                      <td>
+                        <div class="v29-nm-cell">
+                          <i class="v29-dot" style="background:${it.def.color};"></i>
+                          <b>${esc(isAmt && LM18.amtMode === "yesterday" ? "昨成交前十·今溢价" : it.def.name)}</b>
+                          <span class="v29-tag">${esc(it.def.tag)}</span>
+                          ${isAmt ? `<span class="v19-yday-seg" data-stop-card="1" style="margin-left:4px;"><button type="button" class="v19-yday-btn ${LM18.amtMode === "today" ? "active" : ""}" data-amt-mode="today">今</button><button type="button" class="v19-yday-btn ${LM18.amtMode === "yesterday" ? "active" : ""}" data-amt-mode="yesterday">昨</button></span>` : ""}
+                        </div>
+                      </td>
+                      <td class="num v29-px">
+                        ${it.def.isBasket
+                          ? `<span style="color:#E11D48;font-weight:800;">${it.redCnt ?? "-"}红</span>/<span style="color:#059669;font-weight:800;">${it.greenCnt ?? "-"}绿</span>`
+                          : (it.livePx > 0 ? it.livePx.toFixed(1) : "--")}
+                      </td>
+                      <td class="num"><span class="v29-pct-pill ${up ? "up" : "dn"}">${it.livePct >= 0 ? "+" : ""}${it.livePct.toFixed(2)}%</span></td>
+                      <td>
+                        <div class="v29-ma-pair">
+                          <span class="v18-ma-tag ${ma.s5.cls}">${ma.s5.txt}</span>
+                          <span class="v18-ma-tag ${ma.s10.cls}">${ma.s10.txt}</span>
+                        </div>
+                      </td>
+                      <td class="num col-5d" style="font-family:var(--font-mono);font-weight:800;color:${(ma.cum5 || 0) >= 0 ? "#E11D48" : "#059669"};">${ma.cum5 != null ? `${ma.cum5 >= 0 ? "+" : ""}${ma.cum5.toFixed(1)}%` : "--"}</td>
+                      <td class="num"><span class="v29-act-chip">${it.def.isBasket ? (isOpenB ? "收起▴" : "前十▾") : (isHero ? "● 主图" : "K线→")}</span></td>
+                    </tr>
+                  `;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+          <div id="v18BasketHost">${openBasketItem ? renderBasketDrawer(openBasketItem) : ""}</div>
+        `;
       } else if (LM18.mode === "compact") {
         bodyHtml = `
           <div class="v19-compact-strip">
@@ -1397,10 +1456,11 @@
         </div>
         <div class="v18-hub-actions">
           <div class="v18-mode-seg" role="tablist">
-            <button type="button" class="v18-mode-btn ${LM18.mode === "compact" ? "active" : ""}" data-v18-mode="compact" title="单排紧凑条，首屏直见下方 160 日主图">紧凑条</button>
-            <button type="button" class="v18-mode-btn ${LM18.mode === "split" ? "active" : ""}" data-v18-mode="split">分开看 · 日K</button>
+            <button type="button" class="v18-mode-btn ${LM18.mode === "list" ? "active" : ""}" data-v18-mode="list" title="高密度一眼看尽列表（上证/全A/创业/科创50/昨成交前十/同花顺热股一屏尽览）">📋 列表</button>
+            <button type="button" class="v18-mode-btn ${LM18.mode === "compact" ? "active" : ""}" data-v18-mode="compact" title="单排紧凑条">紧凑条</button>
+            <button type="button" class="v18-mode-btn ${LM18.mode === "split" ? "active" : ""}" data-v18-mode="split">日K卡片</button>
             <button type="button" class="v18-mode-btn ${LM18.mode === "intraday" ? "active" : ""}" data-v18-mode="intraday">盘中分时</button>
-            <button type="button" class="v18-mode-btn ${LM18.mode === "merge" ? "active" : ""}" data-v18-mode="merge">合并看 · 叠图</button>
+            <button type="button" class="v18-mode-btn ${LM18.mode === "merge" ? "active" : ""}" data-v18-mode="merge">叠图</button>
           </div>
           <button type="button" class="zbtn" id="btnV18Refresh" title="强制刷新全部12个指数与热股/成交前十">↻ 刷新</button>
           <button type="button" class="zbtn" id="btnV18Collapse">${LM18.collapsed ? "展开 ▾" : "收起 ▴"}</button>
@@ -1549,19 +1609,31 @@
         <div class="v18-log-body">
           <div class="v18-log-ver current">
             <div class="v18-log-vh">
-              <b>${VERSION}（最新）· A股每日择时流(滑到哪儿就在哪儿) × 长按日K历史分时回放 × 移动端旗舰重构</b>
+              <b>${VERSION}（最新）· 全站统一自由勾选指标中心 × 日K无遮挡筹码信息条 × 高密度一键列表 × 长按日K稳健回放</b>
               <span>2026-12-07</span>
             </div>
             <ul>
-              <li><b>07 择时新增「📅 每日择时流」时间轴（手机默认直达，电脑一键切换）</b>：近 30 个交易日精美竖向复盘流，顶部毛玻璃吸顶日期条随滚动实时锁死你滑到的那一天；每日醒目标注<b>六大阶段定性</b>、<b>「⚡ 是否共振」发光印章</b>、<b>是否反包</b>、<b>三大指数（上证/全A/创业板+科创50 均线与RSI12）</b>与<b>三大核心指标（两市绝对成交额四档、双温度计四象限·昨成交前十×热股前十、浮筹风险系数超跌信号）</b>，点卡片原地展开「昨成交前十逐股明细」并一键复制当日复盘表。</li>
-              <li><b>全站打通「长按/双击日K → 历史详细分时回放」</b>：在 <code>06 缠论</code> / <code>07 择时</code> / <code>08 美股</code> 的日K图上长按（手机）或双击（电脑），或点击十字光标胶囊/每日择时流个股/龙头抽屉按钮，即可弹出当日真实分时曲线 + 实时均价线 + 成交量柱，支持切换<b>分时曲线 / 分钟K线</b>、美股盘前盘后开关与<b>◀ 前一交易日 / 后一交易日 ▶</b>连续翻页复盘。</li>
-              <li><b>全站手机端深度重构（零影响电脑端）</b>：看盘页 HUD 移出画布上方实现 0% K线遮挡、隐藏重复 A 股搜索框与遮挡买点的底部按钮、美股顶部大盘默认折叠单行、副图数值防截断与单层页面顺滑滚动；<code>03 龙头</code> 连板天梯消除左右切字；手机底栏升级为 <b>5 大核心入口（总览/龙头/缠论/择时/美股）+「更多」抽屉</b>，彻底根治底部导航切字。</li>
+              <li><b>全站 06/07/08 置顶「⚙️ 指标」自由勾选中心（手机端永不划出屏幕）</b>：统一整合<b>主图指标/缠论图层</b>与<b>9 大副图指标</b>，每一项均可自由勾选或取消（内置「✨ 纯净K线 / 📐 缠论精简 / 🔥 全量叠加」与「清空/极简/经典/四维」一键预设），自动适配浅色/深色画布与手机底部抽屉。</li>
+              <li><b>日 K 新增无遮挡「🎯 筹码信息条」+ 全站默认关闭碍眼筹码分布柱</b>：在日 K 视图实时随光标动态展示<b>获利盘%、平均成本与乖离、主筹码峰、90%集中度区间、套牢盘比例与筹码状态判定</b>，同时全站默认隐藏遮挡蜡烛的筹码柱状图（仍可在「⚙️ 指标」中按需勾选）。</li>
+              <li><b>「长按日 K → 当日历史分时」全面加固</b>：捕获阶段直绑 K 线画布 + 长按实时悬浮提示 + 兼容龙头抽屉日 K 与电脑双击/长按，精准呼出任意历史交易日分时与均价。</li>
+              <li><b>01 总览 &amp; 07 每日择时流升级「📋 高密度列表（默认）」</b>：上证 / 全A / 创业板 / 科创50 / 昨成交前十 / 同花顺热股一屏尽览、一划看尽多日趋势与共振状态，点任意行展开逐股明细与历史分时。</li>
+              <li><b>美股指数分钟线代理透明标识</b>：免配置查看纳指/标普/道指分钟线自动采用 QQQ/SPY/DIA 实时走势时清晰标注代理徽标，杜绝点位混淆。</li>
             </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-              <button type="button" class="zbtn on" data-v18-jump="timing-studio">📅 打开 07 每日择时流 →</button>
+              <button type="button" class="zbtn on" data-v18-jump="timing-studio">📋 打开 07 每日择时列表 →</button>
               <button type="button" class="zbtn on" data-v18-jump="us-studio">🌎 打开 08 美股缠论 →</button>
               <button type="button" class="zbtn" data-v18-jump="chan-studio">📐 打开 06 缠论分析 →</button>
             </div>
+          </div>
+
+          <div class="v18-log-ver">
+            <div class="v18-log-vh">
+              <b>v28.0 · A股每日择时流 × 长按日K历史分时回放 × 移动端重构</b>
+              <span>2026-12-07</span>
+            </div>
+            <ul>
+              <li>上线近 30 日择时流吸顶追踪、全站历史分时回放与 5 核心+更多手机底栏。</li>
+            </ul>
           </div>
 
           <div class="v18-log-ver">

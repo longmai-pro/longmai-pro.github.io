@@ -71,6 +71,7 @@
     boll: false,
     supertrend: false,
     bbi: false,
+    chipBar: true,
     chips: false,
     ztGaps: true,
     volPatterns: true,
@@ -479,7 +480,7 @@
 
     TVC()?.bindDblClickAutoScale?.(mainMount, mainChart, () => scheduleOverlayDraw());
 
-    const hudEl = document.getElementById("tvHud");
+    const hudEl = document.getElementById("tvChanHud");
     if (hudEl && hudEl.dataset.mobHudBound !== "1") {
       hudEl.dataset.mobHudBound = "1";
       hudEl.addEventListener("click", () => { if (window.innerWidth <= 768) hudEl.classList.toggle("mob-hud-expanded"); });
@@ -488,6 +489,7 @@
     if (window.LongMaiReplay) {
       TV.replayHook = window.LongMaiReplay.attachDailyChartReplay({
         containerEl: mainWrap,
+        mountEl: mainMount,
         getChart: () => TV.mainChart,
         getContext: () => ({
           market: "cn",
@@ -500,6 +502,26 @@
         })
       });
     }
+
+    const CHAN_MAIN_DEFS = [
+      { id: "ma", name: "MA 均线 (5/10/20/60)", desc: "经典短线与趋势均线系统" },
+      { id: "chipBar", name: "🎯 日K筹码信息条", tag: "推荐", desc: "无遮挡显示获利盘%/均本/主峰/90%集中度/套牢盘（随光标动态变化）" },
+      { id: "strokes", name: "缠论 · 笔", desc: "顶底分型连线，刻画波段骨架" },
+      { id: "segments", name: "缠论 · 线段", desc: "次级别特征序列趋势线段" },
+      { id: "hubs", name: "缠论 · 笔中枢 [ZD/ZG]", desc: "三笔重叠震荡区间与压力支撑线" },
+      { id: "quasiHubs", name: "缠论 · 类中枢", desc: "连板/强势波段微型中继平台" },
+      { id: "segHubs", name: "缠论 · 大中枢", desc: "大级别线段中枢箱体" },
+      { id: "signals", name: "缠论 · 一二三类买卖点", desc: "自动标出一买/二买/三买及对应卖点" },
+      { id: "callouts", name: "风险/机会标注气泡", desc: "背驰风险与关键转折提示" },
+      { id: "futurePaths", name: "完全分类推演路径 (A/B/C)", desc: "右侧三路径推演（可随时取消）" },
+      { id: "trends", name: "趋势线", desc: "关键高低点自动连线" },
+      { id: "ztGaps", name: "涨停板与未补缺口", desc: "标注涨停/炸板/反包与跳空缺口" },
+      { id: "volPatterns", name: "量价形态 (倍量/地量/避雷针)", desc: "主力进攻与派发微观形态" },
+      { id: "anomaly", name: "10日100%/30日200% 监管异动线", desc: "龙头空间监管红线参考" },
+      { id: "boll", name: "BOLL 布林带", desc: "20周期上中下轨通道" },
+      { id: "supertrend", name: "SuperTrend 超级趋势", desc: "ATR 动态止损趋势线" },
+      { id: "chips", name: "画布筹码分布柱", tag: "默认关", desc: "在K线右侧叠加筹码柱状图（默认关闭保持洁净）" }
+    ];
 
     if (window.LongMaiSubPanes) {
       TV.subMgr = window.LongMaiSubPanes.createManager({
@@ -514,6 +536,31 @@
         minBarSpacing: 0.35,
         getPalette: getTvPalette,
         getColors: () => ({ up: "#F23645", dn: "#089981", greenUp: false, lightCanvas: ST.lightCanvas }),
+        getMainLayers: () => CHAN_MAIN_DEFS.map((d) => ({ ...d, on: !!ST.layers[d.id] })),
+        onToggleMainLayer: (id) => {
+          ST.layers[id] = !ST.layers[id];
+          savePrefs();
+          if (["ma", "ema", "boll", "bbi"].includes(id)) applySeriesVisibility();
+          if (["hubs", "trends", "anomaly"].includes(id)) syncHubPriceLines();
+          if (id === "chipBar") updateHud(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, ST.tvBars.length - 1));
+          syncHeaderUI();
+          scheduleOverlayDraw();
+        },
+        onMainPreset: (preset) => {
+          if (preset === "clean") {
+            Object.assign(ST.layers, { ma: true, chipBar: true, strokes: false, segments: false, hubs: false, quasiHubs: false, segHubs: false, signals: false, callouts: false, futurePaths: false, trends: false, ztGaps: false, volPatterns: false, anomaly: false, boll: false, supertrend: false, chips: false });
+          } else if (preset === "chan") {
+            Object.assign(ST.layers, { ma: true, chipBar: true, strokes: true, segments: false, hubs: true, quasiHubs: false, segHubs: false, signals: true, callouts: false, futurePaths: false, trends: false, ztGaps: false, volPatterns: false, anomaly: true, boll: false, supertrend: false, chips: false });
+          } else if (preset === "full") {
+            Object.assign(ST.layers, { ma: true, chipBar: true, strokes: true, segments: true, hubs: true, quasiHubs: true, segHubs: false, signals: true, callouts: true, futurePaths: true, trends: true, ztGaps: true, volPatterns: true, anomaly: true, boll: false, supertrend: false, chips: false });
+          }
+          savePrefs();
+          applySeriesVisibility();
+          syncHubPriceLines();
+          syncHeaderUI();
+          updateHud(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, ST.tvBars.length - 1));
+          scheduleOverlayDraw();
+        },
         onMainResize: () => scheduleOverlayDraw(),
         onCrossIdx: (idx) => {
           const bars = ST.tvBars;
@@ -1511,6 +1558,22 @@
         <span style="color:#F97316;">风险/机会 ${cnt.callouts}</span>
       </div>
     `;
+
+    const chipBarEl = document.getElementById("tvChanChipBar");
+    if (chipBarEl) {
+      const showChip = ST.tf === "day" && ST.layers.chipBar !== false && R.bars.length >= 12 && window.LongMaiChanIndicators?.calcChips60;
+      if (showChip) {
+        const ch = window.LongMaiChanIndicators.calcChips60(R.bars, i);
+        if (ch) {
+          chipBarEl.innerHTML = window.LongMaiChanIndicators.renderChipBarHtml(ch, b.c, "");
+          chipBarEl.hidden = false;
+        } else {
+          chipBarEl.hidden = true;
+        }
+      } else {
+        chipBarEl.hidden = true;
+      }
+    }
   }
 
   function updateSubPaneHud(idx) {
@@ -1960,7 +2023,7 @@
 
             <div class="tv-tb-grp">
               <span id="tvStarWrap"></span>
-              <button class="tv-ico-btn on" id="tvDynIndBtn" data-tv-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由添加/删减/排序多个副图指标（支持MACD背驰/量能/OBV吸筹/风险系数/变盘压缩等智能标注）">＋ 指标</button>
+              <button class="tv-ico-btn on tv-ind-sticky-btn" id="tvDynIndBtn" data-tv-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由勾选/删减主图叠加图层与多个副图指标">⚙️ 指标</button>
               <button class="tv-ico-btn" id="tvDualBtn" data-tv-act="dual" type="button" title="双屏同看：左屏当前周期 × 右屏次级别周期联动">⊞ 双屏</button>
               <button class="tv-ico-btn" data-tv-act="to-timing" type="button" title="携带当前标的直入 07 择时工作台验证时点" style="color:#FBBF24;border-color:rgba(245,158,11,0.35);">⏱ 择时</button>
               <button class="tv-ico-btn" id="tvThemeBtn" data-tv-act="theme" type="button">☀ 浅色</button>
@@ -1969,7 +2032,7 @@
             </div>
           </div>
 
-          <div class="tv-subbar">
+          <div class="tv-subbar mob-subbar-closed" id="tvChanSubbar">
             <div class="tv-tb-grp">
               <div class="tv-cur-badge" id="tvCurBadge"></div>
               <span class="tv-sep"></span>
@@ -2008,6 +2071,7 @@
           <div class="tv-stage tool-pan" id="tvChanStage" style="display:flex;flex-direction:column;">
             <div id="tvMainPaneWrap" style="position:relative;flex:0 0 auto;min-height:240px;width:100%;">
               <div class="tv-hud" id="tvChanHud"></div>
+              <div class="tv-chip-bar" id="tvChanChipBar" hidden></div>
               <div id="tvMainMount" style="width:100%;height:100%;"></div>
               <canvas id="tvChanOverlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;"></canvas>
               <div class="tv-hover-card" id="tvChanHoverCard"></div>
@@ -2116,8 +2180,8 @@
     const dynBtn = document.getElementById("tvDynIndBtn");
     if (dynBtn) {
       const cnt = TV.subMgr ? TV.subMgr.getPanes().length : 2;
-      dynBtn.textContent = `＋ 指标(${cnt})`;
-      dynBtn.classList.toggle("on", cnt > 0);
+      dynBtn.textContent = `⚙️ 指标(${cnt})`;
+      dynBtn.classList.toggle("on", true);
     }
 
     const themeBtn = document.getElementById("tvThemeBtn"); if (themeBtn) themeBtn.textContent = ST.lightCanvas ? "🌙 深色" : "☀ 浅色";

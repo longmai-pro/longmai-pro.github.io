@@ -118,7 +118,7 @@
     layers: {
       fractals: true, strokes: true, segments: true, hubs: true, segHubs: false, quasiHubs: true,
       signals: true, callouts: true, trends: true, futurePaths: true, ma: true, boll: false,
-      avwap: true, supertrend: false, chip: false, gaps: true, timingSigs: true,
+      avwap: true, supertrend: false, chipBar: true, chip: false, gaps: true, timingSigs: true,
       ...(savedP.layers || {})
     },
     watchlist: loadJson(WATCH_KEY, ["NVDA", "QQQ", "TSLA", "MU", "AVGO", "AAPL"]),
@@ -133,6 +133,7 @@
     instMa: null,
     chanRes: null,
     tmRes: null,
+    minProxyLabel: "",
     hoverIdx: -1,
     hitTargets: [],
     loading: false
@@ -448,7 +449,8 @@
       if (yRes?.bars?.length >= 20) return yRes.bars;
     }
     const period = tf === "m1" ? 1 : tf === "m5" ? 5 : tf === "m15" ? 15 : tf === "m30" ? 30 : 60;
-    const cleanSym = ticker.startsWith(".") ? (ticker === ".IXIC" ? "qqq" : ticker === ".INX" ? "spy" : "dia") : ticker.toLowerCase();
+    const isIdxProxy = ticker.startsWith(".");
+    const cleanSym = isIdxProxy ? (ticker === ".IXIC" ? "qqq" : ticker === ".INX" ? "spy" : "dia") : ticker.toLowerCase();
     const cb = `__lmUsMin_${++_jsonpSeq}_${Date.now()}`;
     try {
       const arr = await loadScriptJsonp(
@@ -456,10 +458,12 @@
         cb, 9000
       );
       if (Array.isArray(arr) && arr.length) {
-        return arr.map((x) => ({
+        const out = arr.map((x) => ({
           t: String(x.d || "").slice(0, 16),
           o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +x.v || 0
         })).filter((b) => Number.isFinite(b.c) && b.c > 0);
+        if (isIdxProxy) out._proxyEtf = cleanSym.toUpperCase();
+        return out;
       }
     } catch {}
     return [];
@@ -1055,6 +1059,7 @@
     if (window.LongMaiReplay) {
       TV.replayHook = window.LongMaiReplay.attachDailyChartReplay({
         containerEl: mWrap,
+        mountEl: mMount,
         getChart: () => TV.mainChart,
         getContext: () => ({
           market: "us",
@@ -1067,6 +1072,25 @@
         })
       });
     }
+
+    const US_MAIN_DEFS = [
+      { id: "ma", name: "MA 均线系统", desc: "短线 5/10/20/60 或机构 EMA20/SMA50/SMA200" },
+      { id: "chipBar", name: "🎯 日K筹码信息条", tag: "推荐", desc: "无遮挡展示获利盘%/均本/主峰/90%集中度/套牢盘（随光标动态更新）" },
+      { id: "avwap", name: "锚定 AVWAP 机构成本线", desc: "从最近大低点/中枢锚定的成交量加权成本" },
+      { id: "strokes", name: "缠论 · 笔", desc: "顶底分型连线，刻画最小波段结构" },
+      { id: "segments", name: "缠论 · 线段", desc: "高一级趋势特征序列线段" },
+      { id: "hubs", name: "缠论 · 笔中枢 [ZD/ZG]", desc: "三笔重叠震荡区间与压力支撑线" },
+      { id: "quasiHubs", name: "缠论 · 类中枢", desc: "强势趋势中的微型中继平台" },
+      { id: "segHubs", name: "缠论 · 大中枢 (线段中枢)", desc: "更大级别趋势中枢箱体" },
+      { id: "signals", name: "缠论 · 一二三类买卖点", desc: "自动识别一买/二买/三买及对应卖点" },
+      { id: "trends", name: "趋势线", desc: "关键高点/低点自动连接趋势线" },
+      { id: "futurePaths", name: "完全分类推演路径 (A/B/C)", desc: "右侧三路径推演（嫌遮挡可随时取消）" },
+      { id: "gaps", name: "未补跳空缺口", desc: "标注上方压力缺口与下方支撑缺口" },
+      { id: "timingSigs", name: "美股择时买/卖信号", desc: "放量破20日高 / MACD顶背离 / 超跌翻红" },
+      { id: "boll", name: "BOLL 布林带", desc: "20周期上中下轨波动通道" },
+      { id: "supertrend", name: "SuperTrend 超级趋势", desc: "ATR 动态跟踪止损趋势线" },
+      { id: "chip", name: "画布筹码分布柱", tag: "默认关", desc: "在K线右侧叠加筹码柱状图（默认关闭保持洁净）" }
+    ];
 
     if (window.LongMaiSubPanes) {
       TV.subMgr = window.LongMaiSubPanes.createManager({
@@ -1081,6 +1105,30 @@
         minBarSpacing: 0.06,
         getPalette,
         getColors: () => ({ up: upCol(), dn: dnCol(), greenUp: ST.greenUp, lightCanvas: ST.lightCanvas }),
+        getMainLayers: () => US_MAIN_DEFS.map((d) => ({ ...d, on: !!ST.layers[d.id] })),
+        onToggleMainLayer: (id) => {
+          ST.layers[id] = !ST.layers[id];
+          savePrefs();
+          if (id === "ma" || id === "boll" || id === "avwap") syncMaLines();
+          if (id === "hubs") clearMainPriceLines();
+          if (id === "chipBar") updateHuds(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, ST.tvBars.length - 1));
+          syncHeaderUI();
+          scheduleOverlay();
+        },
+        onMainPreset: (preset) => {
+          if (preset === "clean") {
+            Object.assign(ST.layers, { ma: true, chipBar: true, avwap: false, strokes: false, segments: false, hubs: false, quasiHubs: false, segHubs: false, signals: false, trends: false, futurePaths: false, gaps: false, timingSigs: false, boll: false, supertrend: false, chip: false });
+          } else if (preset === "chan") {
+            Object.assign(ST.layers, { ma: true, chipBar: true, avwap: true, strokes: true, segments: false, hubs: true, quasiHubs: false, segHubs: false, signals: true, trends: false, futurePaths: false, gaps: false, timingSigs: false, boll: false, supertrend: false, chip: false });
+          } else if (preset === "full") {
+            Object.assign(ST.layers, { ma: true, chipBar: true, avwap: true, strokes: true, segments: true, hubs: true, quasiHubs: true, segHubs: false, signals: true, trends: true, futurePaths: true, gaps: true, timingSigs: true, boll: false, supertrend: false, chip: false });
+          }
+          savePrefs();
+          syncMaLines();
+          syncHeaderUI();
+          updateHuds(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, ST.tvBars.length - 1));
+          scheduleOverlay();
+        },
         onMainResize: () => scheduleOverlay(),
         onCrossIdx: (idx) => {
           const bars = ST.tvBars;
@@ -1338,8 +1386,9 @@
   }
 
   async function runAnalysis(rawBars, keepView = false) {
-    if (!rawBars?.length || !CE()) { ST.tvBars = []; ST.chanRes = null; ST.tmRes = null; renderDock(); return; }
+    if (!rawBars?.length || !CE()) { ST.tvBars = []; ST.chanRes = null; ST.tmRes = null; ST.minProxyLabel = ""; renderDock(); return; }
     const isMin = ST.tf.startsWith("m");
+    ST.minProxyLabel = (isMin && rawBars._proxyEtf) ? rawBars._proxyEtf : "";
     const tvBars = TVC()?.normalizeBars ? TVC().normalizeBars(rawBars, isMin) : rawBars;
     ST.tvBars = tvBars;
     ST.tsMeta = null;
@@ -1829,10 +1878,11 @@
         : `<span style="color:#F59E0B;">MA5 ${fmtPx(R.ind.ma5[i])}</span> <span style="color:#38BDF8;">MA10 ${fmtPx(R.ind.ma10[i])}</span> <span style="color:#A855F7;">MA20 ${fmtPx(R.ind.ma20[i])}</span>`;
       const avVal = ST.layers.avwap && ST.avwapArr?.arr?.[i] ? `<span style="color:#22D3EE;">AVWAP ${fmtPx(ST.avwapArr.arr[i])}</span>` : "";
       if (hud) {
+        const proxyTag = ST.minProxyLabel ? `<span class="tv-proxy-pill" title="免配置新浪分钟线自动采用核心追踪ETF实时走势，接入夜盘网关后可直连原指数分钟线">${esc(ST.minProxyLabel)}追踪</span>` : "";
         hud.innerHTML = `
           <div class="tv-hud-r1">
             <span class="tv-hud-name">${esc(ST.name)}</span>
-            <span class="tv-hud-code">${esc(ST.ticker)} · ${tfLbl} · ${bars.length}K</span>
+            <span class="tv-hud-code">${esc(ST.ticker)} · ${tfLbl} · ${bars.length}K</span>${proxyTag}
             <span class="tv-hud-kv">开 <b>${fmtPx(b.o)}</b></span>
             <span class="tv-hud-kv">高 <b>${fmtPx(b.h)}</b></span>
             <span class="tv-hud-kv">低 <b>${fmtPx(b.l)}</b></span>
@@ -1846,6 +1896,23 @@
         `;
       }
       if (vHud) vHud.innerHTML = `<span>成交量 <b>${fmtVol(b.v)}</b></span><span style="color:#F59E0B;">MV5</span><span style="color:#38BDF8;">MV20</span>`;
+    }
+
+    // Sleek non-intrusive Daily K Quantitative Chip Info Bar (updates dynamically with cursor!)
+    const chipBarEl = document.getElementById("usChipBar");
+    if (chipBarEl) {
+      const showChipBar = !isIntraday() && ST.tf === "day" && !!ST.layers.chipBar && bars.length >= 12 && window.LongMaiChanIndicators?.calcChips60;
+      if (showChipBar) {
+        const ch = window.LongMaiChanIndicators.calcChips60(bars, i);
+        if (ch) {
+          chipBarEl.innerHTML = window.LongMaiChanIndicators.renderChipBarHtml(ch, b.c, "$");
+          chipBarEl.hidden = false;
+        } else {
+          chipBarEl.hidden = true;
+        }
+      } else {
+        chipBarEl.hidden = true;
+      }
     }
 
     if (sHud) {
@@ -2338,8 +2405,7 @@
                 </div>
               </div>
               <div class="tv-tb-grp">
-                <button class="tv-ico-btn on" id="usIndBtn" data-us-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由添加/删减/排序多个副图指标（支持背驰/量能/OBV吸筹/RS强弱/风险系数/变盘压缩等标注）">＋ 指标</button>
-                <button class="tv-ico-btn mob-only-btn" id="usMobLayersBtn" data-us-mob="layers" type="button">叠加 ▾</button>
+                <button class="tv-ico-btn on tv-ind-sticky-btn" id="usIndBtn" data-us-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由勾选/删减主图叠加图层与多个副图指标">⚙️ 指标</button>
                 <button class="tv-ico-btn" id="usCostBtn" data-us-act="cost" data-cost-trigger="1" style="color:#FBBF24;border-color:rgba(245,158,11,0.38);" type="button" title="设置美股持仓成本线并在分时与K线实时显示浮盈/浮亏">💰 成本</button>
                 <button class="tv-ico-btn" id="usWatchBtn" data-us-act="watch" type="button">☆ 自选</button>
                 <button class="tv-ico-btn" id="usExtKBtn" data-us-act="extk" type="button" title="在 5日分时 与 1分/5分/15分/30分/60分 K线中叠加盘前/盘后/夜盘时段">🌙 含盘外</button>
@@ -2368,7 +2434,8 @@
                 <button class="tm-layer-chip on" data-us-layer="futurePaths" type="button">完全分类</button>
                 <button class="tm-layer-chip" data-us-layer="boll" type="button">BOLL</button>
                 <button class="tm-layer-chip" data-us-layer="supertrend" type="button">SuperTrend</button>
-                <button class="tm-layer-chip" data-us-layer="chip" type="button">筹码峰</button>
+                <button class="tm-layer-chip on" data-us-layer="chipBar" type="button">🎯筹码信息</button>
+                <button class="tm-layer-chip" data-us-layer="chip" type="button">筹码柱</button>
                 <button class="tm-layer-chip on" data-us-layer="gaps" type="button">缺口</button>
                 <button class="tm-layer-chip on" data-us-layer="timingSigs" type="button">美股择时标</button>
               </div>
@@ -2382,6 +2449,7 @@
             <div class="tv-stage tool-pan" id="usStage" style="display:flex;flex-direction:column;">
               <div id="usMainWrap" style="position:relative;flex:0 0 auto;min-height:220px;width:100%;">
                 <div class="tv-hud" id="usMainHud"></div>
+                <div class="tv-chip-bar" id="usChipBar" hidden></div>
                 <div id="usMainMount" style="width:100%;height:100%;"></div>
                 <canvas id="usMainOverlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;"></canvas>
                 <div class="tv-hover-card" id="usHoverCard"></div>
@@ -2461,8 +2529,8 @@
     const indBtn = document.getElementById("usIndBtn");
     if (indBtn) {
       const cnt = TV.subMgr ? TV.subMgr.getPanes().length : 2;
-      indBtn.textContent = `＋ 指标(${cnt})`;
-      indBtn.classList.toggle("on", cnt > 0);
+      indBtn.textContent = `⚙️ 指标(${cnt})`;
+      indBtn.classList.toggle("on", true);
     }
     document.getElementById("usExtKBtn")?.classList.toggle("on", ST.extCandles && !!ST.gatewayUrl);
     document.getElementById("usDualBtn")?.classList.toggle("on", ST.dualScreen);

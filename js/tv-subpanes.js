@@ -272,6 +272,9 @@
       minBarSpacing = 0.06,
       getPalette,
       getColors, // () => ({ up, dn, greenUp, lightCanvas })
+      getMainLayers, // optional () => [{ id, name, desc, group, on }]
+      onToggleMainLayer, // optional (id) => void
+      onMainPreset, // optional (presetKey: "clean"|"chan"|"full") => void
       onMainResize,
       onCrossIdx,
       onPanesChanged
@@ -1047,10 +1050,20 @@
       ctx.restore();
     }
 
-    // --- Interactive "+ 指标" Popover Picker ---
-    function closePicker() { pickerEl?.classList.remove("open"); }
-    function openPicker(anchorEl) {
+    // --- Interactive Unified "⚙️ 自由指标配置" Picker (Main Overlays + Sub-Panes) ---
+    let pickerTab = "sub"; // "main" | "sub"
+    let pickerBackdrop = null;
+    function closePicker() {
+      pickerEl?.classList.remove("open");
+      pickerBackdrop?.classList.remove("open");
+    }
+    function openPicker(anchorEl, initialTab = "") {
       if (!pickerEl) {
+        pickerBackdrop = document.createElement("div");
+        pickerBackdrop.className = "tv-ind-backdrop";
+        pickerBackdrop.addEventListener("click", closePicker);
+        document.body.appendChild(pickerBackdrop);
+
         pickerEl = document.createElement("div");
         pickerEl.className = "tv-ind-pop";
         document.body.appendChild(pickerEl);
@@ -1061,45 +1074,102 @@
           }
         });
       }
+
+      const hasMain = typeof getMainLayers === "function" && typeof onToggleMainLayer === "function";
+      if (initialTab === "main" && hasMain) pickerTab = "main";
+      else if (initialTab === "sub") pickerTab = "sub";
+      else if (!hasMain) pickerTab = "sub";
+
+      const isLight = !!(getColors?.().lightCanvas);
+      pickerEl.classList.toggle("is-light", isLight);
+
       const renderPickerBody = () => {
         const defs = INDICATOR_DEFS.filter((d) => allowedSet.has(d.id));
+        const mainItems = hasMain ? (getMainLayers() || []) : [];
+        const mainOnCnt = mainItems.filter((x) => x.on).length;
+
+        const tabsHtml = hasMain ? `
+          <div class="tv-ip-tabs">
+            <button type="button" class="tv-ip-tab ${pickerTab === "main" ? "active" : ""}" data-ip-tab="main">🎨 主图指标/图层 (${mainOnCnt}/${mainItems.length})</button>
+            <button type="button" class="tv-ip-tab ${pickerTab === "sub" ? "active" : ""}" data-ip-tab="sub">📊 副图指标 (${S.panes.length}/${defs.length})</button>
+          </div>
+        ` : "";
+
+        let presetsHtml = "";
+        let listHtml = "";
+
+        if (pickerTab === "main" && hasMain) {
+          presetsHtml = typeof onMainPreset === "function" ? `
+            <div class="tv-ip-presets">
+              <button type="button" data-ip-mpre="clean">✨ 纯净K线</button>
+              <button type="button" data-ip-mpre="chan">📐 缠论精简</button>
+              <button type="button" data-ip-mpre="full">🔥 全量叠加</button>
+            </div>
+          ` : "";
+          listHtml = mainItems.map((m) => `
+            <button type="button" class="tv-ip-row ${m.on ? "on" : ""}" data-ip-main="${esc(m.id)}">
+              <span class="tv-ip-chk">${m.on ? "✓" : ""}</span>
+              <span class="tv-ip-meta">
+                <b>${esc(m.name)}${m.tag ? ` <em class="tv-ip-tag">${esc(m.tag)}</em>` : ""}</b>
+                <small>${esc(m.desc || "")}</small>
+              </span>
+            </button>
+          `).join("");
+        } else {
+          presetsHtml = `
+            <div class="tv-ip-presets">
+              <button type="button" data-ip-pre="none">清空副图</button>
+              <button type="button" data-ip-pre="min">极简(仅量)</button>
+              <button type="button" data-ip-pre="chan">经典(量+MACD)</button>
+              <button type="button" data-ip-pre="pro">四维共振</button>
+              <button type="button" data-ip-pre="resetH">默认高度</button>
+            </div>
+          `;
+          listHtml = defs.map((d) => {
+            const on = S.panes.includes(d.id);
+            return `
+              <button type="button" class="tv-ip-row ${on ? "on" : ""}" data-ip-id="${d.id}">
+                <span class="tv-ip-chk">${on ? "✓" : ""}</span>
+                <span class="tv-ip-meta">
+                  <b>${esc(d.name)}</b>
+                  <small>${esc(d.desc)}</small>
+                </span>
+              </button>
+            `;
+          }).join("");
+        }
+
         pickerEl.innerHTML = `
           <div class="tv-ip-head">
             <div>
-              <b>＋ 自由组合副图指标 (${S.panes.length}/${defs.length})</b>
-              <small>可多选同时开启 · 拖拽分隔条调高 · 多副图支持上下滚动</small>
+              <b>⚙️ 自由勾选主图 &amp; 副图指标</b>
+              <small>点击任意项实时开启或取消 · 自动记忆你的配置</small>
             </div>
             <button type="button" class="tv-ip-close">✕</button>
           </div>
-          <div class="tv-ip-presets">
-            <button type="button" data-ip-pre="min">极简(仅量)</button>
-            <button type="button" data-ip-pre="chan">缠论经典(量+MACD)</button>
-            <button type="button" data-ip-pre="pro">四维共振(量+MACD+OBV+风险)</button>
-            <button type="button" data-ip-pre="resetH">恢复默认高度</button>
-          </div>
-          <div class="tv-ip-list">
-            ${defs.map((d) => {
-              const on = S.panes.includes(d.id);
-              return `
-                <button type="button" class="tv-ip-row ${on ? "on" : ""}" data-ip-id="${d.id}">
-                  <span class="tv-ip-chk">${on ? "✓" : ""}</span>
-                  <span class="tv-ip-meta">
-                    <b>${esc(d.name)}</b>
-                    <small>${esc(d.desc)}</small>
-                  </span>
-                </button>
-              `;
-            }).join("")}
-          </div>
+          ${tabsHtml}
+          ${presetsHtml}
+          <div class="tv-ip-list">${listHtml}</div>
         `;
+
         pickerEl.querySelector(".tv-ip-close").onclick = closePicker;
+        pickerEl.querySelectorAll("[data-ip-tab]").forEach((btn) => {
+          btn.onclick = () => { pickerTab = btn.dataset.ipTab; renderPickerBody(); };
+        });
+        pickerEl.querySelectorAll("[data-ip-main]").forEach((btn) => {
+          btn.onclick = () => { onToggleMainLayer(btn.dataset.ipMain); renderPickerBody(); };
+        });
+        pickerEl.querySelectorAll("[data-ip-mpre]").forEach((btn) => {
+          btn.onclick = () => { onMainPreset?.(btn.dataset.ipMpre); renderPickerBody(); };
+        });
         pickerEl.querySelectorAll("[data-ip-id]").forEach((btn) => {
           btn.onclick = () => { togglePane(btn.dataset.ipId); renderPickerBody(); };
         });
         pickerEl.querySelectorAll("[data-ip-pre]").forEach((btn) => {
           btn.onclick = () => {
             const p = btn.dataset.ipPre;
-            if (p === "min") setPreset(["vol"], true);
+            if (p === "none") setPreset([], true);
+            else if (p === "min") setPreset(["vol"], true);
             else if (p === "chan") setPreset(["vol", "macd"], true);
             else if (p === "pro") setPreset(["vol", "macd", "obv", "risk"], false);
             else if (p === "resetH") { S.mainHeight = null; S.paneHeights = {}; saveState(); applyLayoutHeights(); }
@@ -1108,14 +1178,20 @@
         });
       };
 
-      if (pickerEl.classList.contains("open")) { closePicker(); return; }
+      if (pickerEl.classList.contains("open") && !initialTab) { closePicker(); return; }
       renderPickerBody();
-      const r = anchorEl.getBoundingClientRect();
-      const pw = 340;
-      const left = Math.max(10, Math.min(window.innerWidth - pw - 12, r.left));
-      const top = Math.min(window.innerHeight - 420, r.bottom + 6);
-      pickerEl.style.left = `${left}px`;
-      pickerEl.style.top = `${Math.max(12, top)}px`;
+      if (window.innerWidth <= 768) {
+        pickerEl.style.left = "";
+        pickerEl.style.top = "";
+        pickerBackdrop.classList.add("open");
+      } else {
+        const r = anchorEl.getBoundingClientRect();
+        const pw = 368;
+        const left = Math.max(10, Math.min(window.innerWidth - pw - 12, r.left));
+        const top = Math.min(window.innerHeight - 460, r.bottom + 6);
+        pickerEl.style.left = `${left}px`;
+        pickerEl.style.top = `${Math.max(12, top)}px`;
+      }
       pickerEl.classList.add("open");
     }
 

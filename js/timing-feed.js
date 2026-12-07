@@ -30,6 +30,7 @@
     days: [],         // newest first (30 trading days)
     expanded: new Set(),
     filter: "all",    // "all" | "resonance" | "oversold" | "fanbao"
+    layout: "list",   // "list" (high-density scannable default!) | "card"
     activeYmd: "",
     observer: null,
     scrollBound: false,
@@ -480,7 +481,7 @@
       if (ST.days.length) {
         ST.activeYmd = ST.days[0].date;
         ST.expanded.clear();
-        ST.expanded.add(ST.days[0].date); // Auto-expand latest day so user sees rich detail immediately
+        if (ST.layout === "card") ST.expanded.add(ST.days[0].date);
       }
     } catch (err) {
       if (ST.host) {
@@ -726,20 +727,99 @@
     }
   }
 
+  function renderDayListRow(rec, idx) {
+    const isExp = ST.expanded.has(rec.date);
+    const yTop = rec.ydayTop;
+    const resShort = rec.resonance.code === "YES" ? "⚡共振" : (rec.resonance.code === "PART" ? "🟡试错" : "🛑未振");
+    const stShort = rec.stage.name.split("·")[0].trim();
+    const dSign = rec.deltaYi >= 0 ? "+" : "";
+    const minRsiLow = rec.isOversold;
+
+    const topChips = (yTop.top10 || []).map((s, i) => `
+      <button type="button" class="tmfl-stk-chip" data-tmf-stock-replay="${esc(s.sym)}" data-tmf-stock-name="${esc(s.name)}" data-tmf-date="${esc(rec.date)}">
+        <span class="rk">${i + 1}</span>
+        <span class="nm">${esc(s.name)}</span>
+        <span class="amt">${s.prevAmtYi.toFixed(0)}亿</span>
+        <b class="pct ${s.pct >= 0 ? "is-up" : "is-dn"}">${fmtPct(s.pct)}</b>
+      </button>
+    `).join("");
+
+    return `
+      <article class="tmfl-row tone-${rec.stage.tone} ${isExp ? "is-expanded" : ""}" data-tmf-day="${rec.date}" id="tmf-day-${rec.date}">
+        <div class="tmfl-main" data-tmf-toggle="${rec.date}">
+          <!-- Row Line 1: Date + Stage + Resonance Stamp + Volume + Thermometer -->
+          <div class="tmfl-top">
+            <div class="tmfl-t-left">
+              <i class="tmf-dot tone-${rec.stage.tone}"></i>
+              <b class="tmfl-date">${rec.date.slice(5)}</b>
+              <span class="tmfl-wk">${rec.weekday}</span>
+              <span class="tmfl-stg tone-${rec.stage.tone}">${rec.stage.num}${stShort}</span>
+              ${rec.marketFanbao ? `<span class="tmfl-fb">反包</span>` : ""}
+              ${minRsiLow ? `<span class="tmfl-ov">超跌${rec.minRsi.toFixed(0)}</span>` : ""}
+            </div>
+            <div class="tmfl-t-right">
+              <span class="tmfl-res ${rec.resonance.cls}">${resShort}</span>
+              <span class="tmfl-chev">${isExp ? "▴" : "▾"}</span>
+            </div>
+          </div>
+
+          <!-- Row Line 2: Compact 4-Column Financial Data Grid (上证 / 全A / 创业 / 量能×温度计) -->
+          <div class="tmfl-metrics">
+            <span class="tmfl-m"><em>上证</em><b class="${rec.sh.pct >= 0 ? "is-up" : "is-dn"}">${fmtPct(rec.sh.pct)}</b><i class="tmfl-ma ${rec.sh.aboveMa5 ? "ok" : "bad"}">5${rec.sh.aboveMa5 ? "上" : "下"}</i></span>
+            <span class="tmfl-m"><em>全A</em><b class="${rec.allA.pct >= 0 ? "is-up" : "is-dn"}">${fmtPct(rec.allA.pct)}</b><i class="tmfl-ma ${rec.allA.aboveMa5 ? "ok" : "bad"}">5${rec.allA.aboveMa5 ? "上" : "下"}</i></span>
+            <span class="tmfl-m"><em>创业</em><b class="${rec.cyb.pct >= 0 ? "is-up" : "is-dn"}">${fmtPct(rec.cyb.pct)}</b></span>
+            <span class="tmfl-m tmfl-m-vol"><em>量</em><b class="tone-${rec.volTier.tone}">${rec.totWanYi.toFixed(2)}万亿</b><small class="${rec.deltaYi >= 0 ? "is-up" : "is-dn"}">${dSign}${Math.round(rec.deltaYi)}亿</small></span>
+            <span class="tmfl-m tmfl-m-th"><em>昨前十</em><b class="${yTop.avgPct >= 0 ? "is-up" : "is-dn"}">${fmtPct(yTop.avgPct)}</b><small>${yTop.redCnt}红/${yTop.greenCnt}绿</small></span>
+            <span class="tmfl-m tmfl-m-hot"><em>热股</em><b class="${rec.hotPct >= 0 ? "is-up" : "is-dn"}">${fmtPct(rec.hotPct)}</b><i class="tmfl-quad tone-${rec.thermo.tone}">${rec.thermo.quad.replace(/\s+/g, "")}</i></span>
+          </div>
+        </div>
+
+        <!-- Smooth Inline Detail Expansion -->
+        <div class="tmf-drawer tmfl-drawer" ${isExp ? "" : "hidden"}>
+          <div class="tmfl-exp-verdict">
+            <span><b>${rec.stage.num} ${rec.stage.name}（仓位 ${rec.stage.pos}）·</b> ${esc(rec.verdict)}</span>
+          </div>
+
+          <div class="tmfl-exp-idxs">
+            ${[
+              ["上证", "sh000001", rec.sh],
+              ["全A", "sz399317", rec.allA],
+              ["创业板", "sz399006", rec.cyb],
+              ["科创50", "sh000688", rec.kc],
+              ["中证500", "sh000905", rec.zz500]
+            ].map(([lbl, sym, st]) => `
+              <button type="button" class="tmfl-idx-pill" data-tmf-idx-replay="${sym}" data-tmf-date="${rec.date}">
+                <span>${lbl}</span>
+                <b class="${st.pct >= 0 ? "is-up" : "is-dn"}">${fmtPct(st.pct)}</b>
+                <small>5${st.aboveMa5 ? "上" : "下"}·R${st.rsi12 != null ? st.rsi12.toFixed(0) : "-"}</small>
+              </button>
+            `).join("")}
+          </div>
+
+          <div class="tmfl-exp-head">
+            <span>⏳ 昨日成交前十 · 当日真实溢价（点个股直看当日历史分时）</span>
+            <button type="button" class="tmf-act-btn" data-tmf-copy="${rec.date}">📋 复制复盘</button>
+          </div>
+          <div class="tmfl-stk-grid">${topChips}</div>
+        </div>
+      </article>
+    `;
+  }
+
   function setupScrollTracker() {
     try { ST.observer?.disconnect(); } catch (_) {}
     ST.observer = null;
     if (!ST.host) return;
-    const cards = Array.from(ST.host.querySelectorAll(".tmf-card[data-tmf-day]"));
+    const cards = Array.from(ST.host.querySelectorAll("[data-tmf-day]"));
     if (!cards.length) return;
 
     const pickFocusedCard = () => {
       const sticky = ST.host.querySelector(".tmf-sticky");
-      const anchorY = (sticky?.getBoundingClientRect().bottom || 120) + 28;
+      const anchorY = (sticky?.getBoundingClientRect().bottom || 110) + 18;
       let best = cards[0], bestDist = Infinity;
       for (const c of cards) {
         const r = c.getBoundingClientRect();
-        if (r.bottom < anchorY - 40) continue;
+        if (r.bottom < anchorY - 24) continue;
         const dist = Math.abs(r.top - anchorY);
         if (dist < bestDist) { bestDist = dist; best = c; }
       }
@@ -750,8 +830,8 @@
 
     if (typeof IntersectionObserver === "function") {
       ST.observer = new IntersectionObserver(() => pickFocusedCard(), {
-        rootMargin: "-18% 0px -65% 0px",
-        threshold: [0, 0.15, 0.4]
+        rootMargin: "-14% 0px -72% 0px",
+        threshold: [0, 0.2]
       });
       cards.forEach((c) => ST.observer.observe(c));
     }
@@ -784,41 +864,48 @@
 
     ST.host.innerHTML = `
       <div class="tmf-wrap">
-        <!-- 吸顶「滑到哪儿就在哪儿」动态锚定条 -->
-        <div class="tmf-sticky" id="tmfSticky">
+        <!-- 超紧凑毛玻璃吸顶锚定条 (滑到哪儿就在哪儿) -->
+        <div class="tmf-sticky tmf-sticky-slim" id="tmfSticky">
           <div class="tmf-st-top">
             <div class="tmf-st-cur">
               <span class="tmf-st-pin">📍</span>
               <b class="tmf-st-date" id="tmfStickyDate">${curRec ? `${curRec.date} ${curRec.weekday}` : "--"}</b>
-              <span class="tmf-st-stage tone-${curRec?.stage.tone || "bad"}" id="tmfStickyStage">${curRec ? `${curRec.stage.num} ${curRec.stage.name} · ${curRec.stage.pos}` : "--"}</span>
+              <span class="tmf-st-stage tone-${curRec?.stage.tone || "bad"}" id="tmfStickyStage">${curRec ? `${curRec.stage.num}${curRec.stage.name.split("·")[0].trim()} · ${curRec.stage.pos}` : "--"}</span>
             </div>
             <div class="tmf-st-right">
               <span class="tmf-st-res ${curRec?.resonance.cls || "is-no"}" id="tmfStickyRes">${curRec?.resonance.label || "--"}</span>
               <span class="tmf-st-vol" id="tmfStickyVol">${curRec ? `${curRec.totWanYi.toFixed(2)}万亿 · ${curRec.thermo.quad}` : "--"}</span>
+              <div class="tmf-lay-seg">
+                <button type="button" class="tmf-lay-btn ${ST.layout === "list" ? "active" : ""}" data-tmf-layout="list" title="高密度一眼看尽列表">📋 列表</button>
+                <button type="button" class="tmf-lay-btn ${ST.layout === "card" ? "active" : ""}" data-tmf-layout="card" title="大卡详情模式">🃏 卡片</button>
+              </div>
               <button type="button" class="tmf-st-ref" data-tmf-reload="1" title="刷新近30日择时数据">↻</button>
             </div>
           </div>
 
-          <div class="tmf-dstrip" id="tmfDateStrip">
-            ${list.map((d) => `
-              <button type="button" class="tmf-dchip ${d.date === ST.activeYmd ? "active" : ""}" data-tmf-jump="${d.date}">
-                <i class="tmf-dot tone-${d.stage.tone}"></i>
-                <span>${d.date.slice(5)}</span>
-              </button>
-            `).join("")}
-          </div>
-
-          <div class="tmf-filters">
-            <button type="button" class="tmf-fbtn ${ST.filter === "all" ? "active" : ""}" data-tmf-filter="all">全部 (${ST.days.length}日)</button>
-            <button type="button" class="tmf-fbtn ${ST.filter === "resonance" ? "active" : ""}" data-tmf-filter="resonance">⚡ 共振/修复 (${resCount})</button>
-            <button type="button" class="tmf-fbtn ${ST.filter === "oversold" ? "active" : ""}" data-tmf-filter="oversold">🔴 超跌区&lt;30 (${ovCount})</button>
-            <button type="button" class="tmf-fbtn ${ST.filter === "fanbao" ? "active" : ""}" data-tmf-filter="fanbao">✔ 反包日 (${fbCount})</button>
+          <div class="tmf-bar-row2">
+            <div class="tmf-filters">
+              <button type="button" class="tmf-fbtn ${ST.filter === "all" ? "active" : ""}" data-tmf-filter="all">全部(${ST.days.length})</button>
+              <button type="button" class="tmf-fbtn ${ST.filter === "resonance" ? "active" : ""}" data-tmf-filter="resonance">⚡共振(${resCount})</button>
+              <button type="button" class="tmf-fbtn ${ST.filter === "oversold" ? "active" : ""}" data-tmf-filter="oversold">🔴超跌(${ovCount})</button>
+              <button type="button" class="tmf-fbtn ${ST.filter === "fanbao" ? "active" : ""}" data-tmf-filter="fanbao">✔反包(${fbCount})</button>
+            </div>
+            <div class="tmf-dstrip" id="tmfDateStrip">
+              ${list.map((d) => `
+                <button type="button" class="tmf-dchip ${d.date === ST.activeYmd ? "active" : ""}" data-tmf-jump="${d.date}">
+                  <i class="tmf-dot tone-${d.stage.tone}"></i>
+                  <span>${d.date.slice(5)}</span>
+                </button>
+              `).join("")}
+            </div>
           </div>
         </div>
 
-        <!-- 每日卡片流 -->
-        <div class="tmf-list" id="tmfList">
-          ${list.length ? list.map((d, i) => renderDayCard(d, i)).join("") : `<div class="tmf-empty">当前筛选条件下暂无交易日，点击「全部」查看近 30 日完整轨迹。</div>`}
+        <!-- 每日高密度列表 / 详情卡片流 -->
+        <div class="${ST.layout === "list" ? "tmfl-table-wrap" : "tmf-list"}" id="tmfList">
+          ${list.length
+            ? list.map((d, i) => (ST.layout === "list" ? renderDayListRow(d, i) : renderDayCard(d, i))).join("")
+            : `<div class="tmf-empty">当前筛选条件下暂无交易日，点击「全部」查看近 30 日完整轨迹。</div>`}
         </div>
       </div>
     `;
@@ -833,6 +920,13 @@
     host.addEventListener("click", (e) => {
       const reloadBtn = e.target.closest("[data-tmf-reload]");
       if (reloadBtn) { loadAllData(); return; }
+
+      const layBtn = e.target.closest("[data-tmf-layout]");
+      if (layBtn) {
+        ST.layout = layBtn.dataset.tmfLayout === "card" ? "card" : "list";
+        renderFeed();
+        return;
+      }
 
       const fBtn = e.target.closest("[data-tmf-filter]");
       if (fBtn) {
@@ -888,7 +982,7 @@
       if (idxBtn) {
         e.stopPropagation();
         const sym = idxBtn.dataset.tmfIdxReplay;
-        const card = idxBtn.closest(".tmf-card[data-tmf-day]");
+        const card = idxBtn.closest("[data-tmf-day]");
         const ymd = idxBtn.dataset.tmfDate || card?.dataset.tmfDay || ST.activeYmd;
         const nameMap = { sh000001: "上证指数", sz399317: "全A指数", sz399006: "创业板指", sh000688: "科创50", sh000905: "中证500" };
         window.LongMaiReplay?.open({
@@ -908,11 +1002,13 @@
         const card = host.querySelector(`#tmf-day-${ymd}`);
         const dr = card?.querySelector(".tmf-drawer");
         const expLbl = card?.querySelector(".tmf-exp-btn");
+        const chev = card?.querySelector(".tmfl-chev");
         if (card && dr) {
           const open = ST.expanded.has(ymd);
           card.classList.toggle("is-expanded", open);
           dr.hidden = !open;
           if (expLbl) expLbl.textContent = open ? "收起明细 ▲" : "昨成交前十 & 分时明细 ▼";
+          if (chev) chev.textContent = open ? "▴" : "▾";
         }
       }
     });
@@ -932,6 +1028,6 @@
   window.LongMaiTimingFeed = {
     mount,
     refresh: () => loadAllData(),
-    VERSION: "28.0"
+    VERSION: "29.0"
   };
 })();

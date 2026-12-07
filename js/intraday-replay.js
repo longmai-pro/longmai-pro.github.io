@@ -927,18 +927,29 @@
   // · Long-press (430ms) on mobile touch
   // · Auto-floating quick capsule button "📈 看 MM-DD 分时" synced with crosshair!
   // =========================================================================
-  function attachDailyChartReplay({ containerEl, getChart, getContext }) {
+  function attachDailyChartReplay({ containerEl, mountEl, getChart, getContext }) {
     if (!containerEl || containerEl.dataset.replayBound === "1") return;
     containerEl.dataset.replayBound = "1";
 
+    const targetEl = mountEl || containerEl.querySelector("#tvMainMount, #tmMainMount, #usMainMount") || containerEl;
+    if (getComputedStyle(targetEl).position === "static") targetEl.style.position = "relative";
+
     let hoveredDate = "";
-    let pillBtn = containerEl.querySelector(".lm-replay-pill");
+    let pillBtn = targetEl.querySelector(".lm-replay-pill") || containerEl.querySelector(".lm-replay-pill");
     if (!pillBtn) {
       pillBtn = document.createElement("button");
       pillBtn.type = "button";
       pillBtn.className = "lm-replay-pill";
       pillBtn.hidden = true;
-      containerEl.appendChild(pillBtn);
+      targetEl.appendChild(pillBtn);
+    }
+
+    let holdBadge = targetEl.querySelector(".lm-hold-hint");
+    if (!holdBadge) {
+      holdBadge = document.createElement("div");
+      holdBadge.className = "lm-hold-hint";
+      holdBadge.hidden = true;
+      targetEl.appendChild(holdBadge);
     }
 
     const triggerOpen = (dateStr) => {
@@ -966,7 +977,7 @@
       const chart = getChart?.();
       const ctx = getContext?.();
       if (!chart || !ctx || !ctx.isDaily || !ctx.dailyBars?.length) return "";
-      const rect = containerEl.getBoundingClientRect();
+      const rect = targetEl.getBoundingClientRect();
       const x = clientX - rect.left;
       try {
         const logical = chart.timeScale().coordinateToLogical(x);
@@ -979,7 +990,7 @@
     };
 
     // Desktop double-click on daily bar
-    containerEl.addEventListener("dblclick", (e) => {
+    targetEl.addEventListener("dblclick", (e) => {
       if (e.target.closest("button, input, .tv-hud, .tv-zoom-float")) return;
       const ctx = getContext?.();
       if (!ctx?.isDaily) return;
@@ -987,34 +998,68 @@
       if (d) triggerOpen(d);
     });
 
-    // Mobile long-press (430ms without drag > 12px)
-    let pressTimer = null, startX = 0, startY = 0;
-    const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
-    containerEl.addEventListener("touchstart", (e) => {
-      if (e.touches.length !== 1) { cancelPress(); return; }
-      if (e.target.closest("button, input, .tv-hud, .tv-zoom-float")) return;
+    // Prevent native long-press browser context menu on daily chart canvas
+    targetEl.addEventListener("contextmenu", (e) => {
+      const ctx = getContext?.();
+      if (ctx?.isDaily) e.preventDefault();
+    });
+
+    // Rock-solid Long-Press (Mobile Touch + Desktop Mouse) in CAPTURE phase
+    let pressTimer = null, hintTimer = null, startX = 0, startY = 0, holdDate = "";
+    const cancelPress = () => {
+      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+      if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+      holdBadge.hidden = true;
+    };
+
+    const beginHold = (clientX, clientY, isTouch) => {
       const ctx = getContext?.();
       if (!ctx?.isDaily) return;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
+      startX = clientX;
+      startY = clientY;
+      holdDate = resolveDateAtX(clientX) || hoveredDate;
+      if (!holdDate) return;
       cancelPress();
+      hintTimer = setTimeout(() => {
+        hintTimer = null;
+        holdBadge.textContent = `⏱ 长按查看 ${holdDate.slice(5)} 当日分时...`;
+        holdBadge.hidden = false;
+      }, 150);
       pressTimer = setTimeout(() => {
         pressTimer = null;
-        const d = resolveDateAtX(startX) || hoveredDate;
+        holdBadge.hidden = true;
+        const d = resolveDateAtX(startX) || holdDate || hoveredDate;
         if (d) {
-          try { navigator.vibrate?.(18); } catch (_) {}
+          try { navigator.vibrate?.(20); } catch (_) {}
           triggerOpen(d);
         }
-      }, 430);
-    }, { passive: true });
-    containerEl.addEventListener("touchmove", (e) => {
-      if (!pressTimer || !e.touches.length) return;
+      }, isTouch ? 420 : 520);
+    };
+
+    targetEl.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) { cancelPress(); return; }
+      if (e.target.closest("button, input, .tv-hud, .tv-zoom-float")) return;
+      beginHold(e.touches[0].clientX, e.touches[0].clientY, true);
+    }, { capture: true, passive: true });
+    targetEl.addEventListener("touchmove", (e) => {
+      if ((!pressTimer && !hintTimer) || !e.touches.length) return;
       const dx = Math.abs(e.touches[0].clientX - startX);
       const dy = Math.abs(e.touches[0].clientY - startY);
-      if (dx > 12 || dy > 12) cancelPress();
-    }, { passive: true });
-    containerEl.addEventListener("touchend", cancelPress, { passive: true });
-    containerEl.addEventListener("touchcancel", cancelPress, { passive: true });
+      if (dx > 22 || dy > 22) cancelPress();
+    }, { capture: true, passive: true });
+    targetEl.addEventListener("touchend", cancelPress, { capture: true, passive: true });
+    targetEl.addEventListener("touchcancel", cancelPress, { capture: true, passive: true });
+
+    // Also allow desktop mouse long-press without drag (> 8px cancels so panning works seamlessly)
+    targetEl.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || e.target.closest("button, input, .tv-hud, .tv-zoom-float")) return;
+      beginHold(e.clientX, e.clientY, false);
+    }, { capture: true });
+    targetEl.addEventListener("mousemove", (e) => {
+      if (!pressTimer && !hintTimer) return;
+      if (Math.abs(e.clientX - startX) > 8 || Math.abs(e.clientY - startY) > 8) cancelPress();
+    }, { capture: true });
+    window.addEventListener("mouseup", cancelPress, { capture: true });
 
     // Expose crosshair sync callback so workstation can update the pill cleanly
     return {
@@ -1023,7 +1068,7 @@
         if (hoveredDate) {
           pillBtn.hidden = false;
           pillBtn.textContent = `📈 ${hoveredDate.slice(5)} 分时`;
-          pillBtn.title = `查看 ${hoveredDate} 当日历史分时回放（PC可双击K线，手机可长按K线）`;
+          pillBtn.title = `查看 ${hoveredDate} 当日历史分时回放（长按或双击任意日K均可触发）`;
         } else {
           pillBtn.hidden = true;
         }

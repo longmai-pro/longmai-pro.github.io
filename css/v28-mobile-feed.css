@@ -1233,3 +1233,573 @@ html.dark .tmf-rp-chip { color: #60A5FA; background: rgba(59, 130, 246, 0.18); }
     padding: 0.5px 3px !important;
   }
 }
+
+
+/* ============================================================================
+ * 6. v29.0 UNIFIED INDICATOR CHECKBOX CENTER (MAIN + SUB) & LIGHT/MOBILE SHEET
+ * ============================================================================ */
+.tv-ind-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9975;
+  background: rgba(2, 6, 23, 0.52);
+  backdrop-filter: blur(4px);
+  display: none;
+}
+.tv-ind-backdrop.open { display: block; }
+
+.tv-ind-pop {
+  z-index: 9980 !important;
+  width: 368px !important;
+  max-width: calc(100vw - 20px) !important;
+  max-height: 78vh !important;
+  display: none;
+  flex-direction: column;
+}
+.tv-ind-pop.open { display: flex !important; }
+.tv-ind-pop .tv-ip-list {
+  overflow-y: auto;
+  max-height: 52vh;
+  padding-right: 2px;
+}
+
+.tv-ip-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  padding: 6px 10px 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+.tv-ip-tab {
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(148, 163, 184, 0.08);
+  color: #CBD5E1;
+  font-size: 11.2px;
+  font-weight: 800;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.tv-ip-tab.active {
+  background: #2563EB;
+  border-color: #3B82F6;
+  color: #FFFFFF;
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.35);
+}
+.tv-ip-tag {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.2);
+  color: #38BDF8;
+  margin-left: 4px;
+}
+
+/* Light theme adaptation for Unified Indicator Picker */
+.tv-ind-pop.is-light {
+  background: #FFFFFF !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  color: #0F172A !important;
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.18) !important;
+}
+.tv-ind-pop.is-light .tv-ip-head {
+  background: #F8FAFC !important;
+  border-bottom-color: rgba(15, 23, 42, 0.08) !important;
+}
+.tv-ind-pop.is-light .tv-ip-head b,
+.tv-ind-pop.is-light .tv-ip-meta b { color: #0F172A !important; }
+.tv-ind-pop.is-light .tv-ip-head small,
+.tv-ind-pop.is-light .tv-ip-meta small { color: #64748B !important; }
+.tv-ind-pop.is-light .tv-ip-close { color: #334155 !important; border-color: rgba(15, 23, 42, 0.16) !important; background: #FFF !important; }
+.tv-ind-pop.is-light .tv-ip-tab { color: #475569; background: #F1F5F9; border-color: rgba(15, 23, 42, 0.1); }
+.tv-ind-pop.is-light .tv-ip-tab.active { color: #FFF; background: #2563EB; border-color: #2563EB; }
+.tv-ind-pop.is-light .tv-ip-presets button { background: #F1F5F9 !important; color: #334155 !important; border-color: rgba(15, 23, 42, 0.1) !important; }
+.tv-ind-pop.is-light .tv-ip-row { background: #F8FAFC !important; border-color: rgba(15, 23, 42, 0.08) !important; }
+.tv-ind-pop.is-light .tv-ip-row.on { background: rgba(37, 99, 235, 0.08) !important; border-color: rgba(37, 99, 235, 0.35) !important; }
+.tv-ind-pop.is-light .tv-ip-chk { border-color: #94A3B8 !important; }
+
+/* ============================================================================
+ * 7. NON-INTRUSIVE DAILY K QUANTITATIVE CHIP INFO BAR (.tv-chip-bar)
+ * ============================================================================ */
+.tv-chip-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  font-size: 10.8px;
+  font-family: var(--font-mono);
+  background: rgba(15, 23, 42, 0.90);
+  color: #CBD5E1;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  flex: none;
+  z-index: 6;
+}
+.tv-chip-bar[hidden] { display: none !important; }
+.tv-chip-bar::-webkit-scrollbar { display: none; }
+.tv-shell.tv-light .tv-chip-bar {
+  background: #F8FAFC;
+  color: #334155;
+  border-bottom-color: rgba(15, 23, 42, 0.09);
+}
+.tv-cb-lbl { font-family: inherit; font-weight: 900; color: #38BDF8; }
+.tv-shell.tv-light .tv-cb-lbl { color: #0284C7; }
+.tv-cb-item { display: inline-flex; align-items: center; gap: 3px; }
+.tv-cb-item b { font-weight: 800; color: #F8FAFC; }
+.tv-shell.tv-light .tv-cb-item b { color: #0F172A; }
+.tv-cb-item small { font-size: 9.8px; opacity: 0.78; margin-left: 2px; }
+.tv-cb-item small.up { color: #F87171; opacity: 1; font-weight: 700; }
+.tv-cb-item small.dn { color: #34D399; opacity: 1; font-weight: 700; }
+.tv-shell.tv-light .tv-cb-item small.up { color: #DC2626; }
+.tv-shell.tv-light .tv-cb-item small.dn { color: #059669; }
+.tv-cb-meter {
+  display: inline-block;
+  width: 34px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+  vertical-align: middle;
+}
+.tv-cb-meter em { display: block; height: 100%; border-radius: 99px; font-style: normal; }
+.tv-cb-badge {
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 99px;
+}
+.tv-cb-badge.tone-bull    { background: rgba(239, 68, 68, 0.16); color: #F87171; }
+.tv-cb-badge.tone-info    { background: rgba(56, 189, 248, 0.16); color: #38BDF8; }
+.tv-cb-badge.tone-warn    { background: rgba(245, 158, 11, 0.18); color: #FBBF24; }
+.tv-cb-badge.tone-bad     { background: rgba(16, 185, 129, 0.16); color: #34D399; }
+.tv-cb-badge.tone-neutral { background: rgba(148, 163, 184, 0.18); color: #94A3B8; }
+.tv-shell.tv-light .tv-cb-badge.tone-bull { color: #DC2626; }
+.tv-shell.tv-light .tv-cb-badge.tone-info { color: #0284C7; }
+.tv-shell.tv-light .tv-cb-badge.tone-warn { color: #B45309; }
+.tv-shell.tv-light .tv-cb-badge.tone-bad  { color: #059669; }
+
+.tv-proxy-pill {
+  display: inline-block;
+  font-size: 9.8px;
+  font-weight: 800;
+  padding: 0.5px 6px;
+  border-radius: 5px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #F59E0B;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  margin-left: 4px;
+}
+
+/* Long-press hold visual hint badge */
+.lm-hold-hint {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 6px 13px;
+  border-radius: 99px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #38BDF8;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  font-size: 11.5px;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.lm-hold-hint[hidden] { display: none !important; }
+
+/* Exact replay pill inside mainMountEl */
+#tvMainMount > .lm-replay-pill,
+#tmMainMount > .lm-replay-pill,
+#usMainMount > .lm-replay-pill {
+  top: 6px !important;
+  right: 66px !important;
+}
+
+/* ============================================================================
+ * 8. HIGH-DENSITY 07 择时 DAILY LIST VIEW (.tmfl-*) — 1 SWIPE = 1-2 WEEKS!
+ * ============================================================================ */
+.tmf-sticky-slim {
+  padding: 7px 10px 6px !important;
+  gap: 5px !important;
+}
+.tmf-bar-row2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.tmf-lay-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.tmf-lay-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  font-size: 10.6px;
+  font-weight: 800;
+  padding: 2.5px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.tmf-lay-btn.active {
+  opacity: 1;
+  background: #2563EB;
+  color: #FFFFFF;
+}
+
+.tmfl-table-wrap {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--card);
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+}
+.tmfl-row {
+  scroll-margin-top: 148px;
+  border-bottom: 1px solid var(--border);
+  border-left: 3.5px solid #EF4444;
+  transition: background 0.12s ease;
+}
+.tmfl-row:last-child { border-bottom: none; }
+.tmfl-row.tone-bull { border-left-color: #10B981; }
+.tmfl-row.tone-info { border-left-color: #3B82F6; }
+.tmfl-row.tone-warn { border-left-color: #F59E0B; }
+.tmfl-row.tone-bad  { border-left-color: #EF4444; }
+.tmfl-row.is-expanded { background: rgba(37, 99, 235, 0.03); }
+html.dark .tmfl-row.is-expanded { background: rgba(59, 130, 246, 0.06); }
+
+.tmfl-main {
+  padding: 8px 11px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tmfl-main:hover { background: rgba(148, 163, 184, 0.06); }
+.tmfl-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.tmfl-t-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.tmfl-date {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--ink-1);
+}
+.tmfl-wk { font-size: 10.8px; color: var(--ink-3); font-weight: 600; }
+.tmfl-stg {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.tmfl-stg.tone-bull { background: rgba(16, 185, 129, 0.14); color: #059669; }
+.tmfl-stg.tone-info { background: rgba(59, 130, 246, 0.14); color: #2563EB; }
+.tmfl-stg.tone-warn { background: rgba(245, 158, 11, 0.16); color: #B45309; }
+.tmfl-stg.tone-bad  { background: rgba(239, 68, 68, 0.12); color: #DC2626; }
+html.dark .tmfl-stg.tone-bull { color: #34D399; }
+html.dark .tmfl-stg.tone-info { color: #60A5FA; }
+html.dark .tmfl-stg.tone-warn { color: #FBBF24; }
+html.dark .tmfl-stg.tone-bad  { color: #F87171; }
+
+.tmfl-fb {
+  font-size: 9.8px; font-weight: 800; padding: 1px 5px; border-radius: 4px;
+  background: rgba(16, 185, 129, 0.16); color: #059669;
+}
+.tmfl-ov {
+  font-size: 9.8px; font-weight: 800; padding: 1px 5px; border-radius: 4px;
+  background: #DC2626; color: #FFFFFF;
+}
+.tmfl-t-right { display: flex; align-items: center; gap: 6px; flex: none; }
+.tmfl-res {
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+.tmfl-res.is-yes  { background: linear-gradient(135deg, #059669, #10B981); color: #FFF; }
+.tmfl-res.is-part { background: linear-gradient(135deg, #D97706, #F59E0B); color: #FFF; }
+.tmfl-res.is-no   { background: rgba(239, 68, 68, 0.13); color: #DC2626; border: 1px solid rgba(239, 68, 68, 0.35); }
+html.dark .tmfl-res.is-no { color: #FCA5A5; }
+.tmfl-chev { font-size: 11px; color: var(--ink-3); width: 14px; text-align: center; }
+
+.tmfl-metrics {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  align-items: center;
+}
+.tmfl-m {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tmfl-m em { font-style: normal; font-family: inherit; font-size: 10.2px; color: var(--ink-3); font-weight: 700; }
+.tmfl-m b { font-weight: 800; }
+.tmfl-m b.tone-bull { color: #059669; }
+.tmfl-m b.tone-warn { color: #D97706; }
+.tmfl-m b.tone-bad  { color: #DC2626; }
+html.dark .tmfl-m b.tone-bull { color: #34D399; }
+html.dark .tmfl-m b.tone-warn { color: #FBBF24; }
+html.dark .tmfl-m b.tone-bad  { color: #F87171; }
+.tmfl-m small { font-size: 9.8px; color: var(--ink-3); }
+.tmfl-ma {
+  font-style: normal;
+  font-size: 9.2px;
+  font-weight: 800;
+  padding: 0.5px 3.5px;
+  border-radius: 3px;
+}
+.tmfl-ma.ok  { background: rgba(239, 68, 68, 0.13); color: #DC2626; }
+.tmfl-ma.bad { background: rgba(16, 185, 129, 0.13); color: #059669; }
+.tmfl-quad {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 0.5px 4.5px;
+  border-radius: 4px;
+}
+.tmfl-quad.tone-bull { background: rgba(16, 185, 129, 0.16); color: #059669; }
+.tmfl-quad.tone-info { background: rgba(59, 130, 246, 0.16); color: #2563EB; }
+.tmfl-quad.tone-warn { background: rgba(245, 158, 11, 0.16); color: #B45309; }
+.tmfl-quad.tone-bad  { background: rgba(239, 68, 68, 0.14); color: #DC2626; }
+
+/* Inline Accordion Drawer inside List Row */
+.tmfl-drawer {
+  margin-top: 0 !important;
+  padding: 8px 11px 11px !important;
+  background: var(--muted-2);
+  border-top: 1px dashed var(--border);
+}
+.tmfl-exp-verdict {
+  font-size: 11.4px;
+  color: var(--ink-2);
+  line-height: 1.48;
+  margin-bottom: 8px;
+}
+.tmfl-exp-verdict b { color: var(--ink-1); }
+.tmfl-exp-idxs {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.tmfl-idx-pill {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 8px;
+  padding: 4px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.8px;
+  font-family: var(--font-mono);
+  cursor: pointer;
+}
+.tmfl-idx-pill:hover { border-color: #2563EB; }
+.tmfl-idx-pill span { font-family: inherit; font-weight: 800; color: var(--ink-1); }
+.tmfl-idx-pill small { font-size: 9.8px; color: var(--ink-3); }
+.tmfl-exp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 10.8px;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.tmfl-stk-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+.tmfl-stk-chip {
+  border: 1px solid var(--border);
+  background: var(--card);
+  border-radius: 8px;
+  padding: 5px 7px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+.tmfl-stk-chip:hover { border-color: #2563EB; }
+.tmfl-stk-chip .rk { font-family: var(--font-mono); font-size: 9.8px; color: var(--ink-3); font-weight: 800; }
+.tmfl-stk-chip .nm { font-weight: 800; color: var(--ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.tmfl-stk-chip .amt { font-family: var(--font-mono); font-size: 9.8px; color: var(--ink-3); }
+.tmfl-stk-chip .pct { font-family: var(--font-mono); font-size: 11px; font-weight: 800; }
+
+/* ============================================================================
+ * 9. HIGH-DENSITY 01 市场总览 QUOTATION TABLE (.v29-idx-*)
+ * ============================================================================ */
+.v29-idx-list-wrap {
+  overflow-x: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.v29-idx-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11.8px;
+}
+.v29-idx-tbl th {
+  background: var(--muted-2);
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 6px 9px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.v29-idx-tbl th.num, .v29-idx-tbl td.num { text-align: right; }
+.v29-idx-tbl td {
+  padding: 6.5px 9px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.v29-idx-row { cursor: pointer; transition: background 0.12s ease; }
+.v29-idx-row:last-child td { border-bottom: none; }
+.v29-idx-row:hover { background: rgba(59, 130, 246, 0.06); }
+.v29-idx-row.is-selected { background: rgba(37, 99, 235, 0.08); }
+.v29-idx-row.is-basket { background: rgba(245, 158, 11, 0.045); }
+.v29-nm-cell { display: inline-flex; align-items: center; gap: 6px; }
+.v29-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.v29-nm-cell b { font-weight: 800; color: var(--ink-1); }
+.v29-tag {
+  font-size: 9.8px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--muted-2);
+  color: var(--ink-3);
+}
+.v29-px { font-family: var(--font-mono); font-weight: 700; color: var(--ink-2); }
+.v29-pct-pill {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-weight: 900;
+  font-size: 11.4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  min-width: 60px;
+  text-align: right;
+}
+.v29-pct-pill.up { background: rgba(225, 29, 72, 0.12); color: #E11D48; }
+.v29-pct-pill.dn { background: rgba(5, 150, 105, 0.12); color: #059669; }
+html.dark .v29-pct-pill.up { color: #FB7185; }
+html.dark .v29-pct-pill.dn { color: #34D399; }
+.v29-ma-pair { display: inline-flex; align-items: center; gap: 4px; }
+.v29-act-chip {
+  font-size: 10.2px;
+  font-weight: 800;
+  color: #2563EB;
+}
+html.dark .v29-act-chip { color: #60A5FA; }
+
+/* ============================================================================
+ * 10. v29.0 MOBILE OVERRIDES (<= 768px)
+ * ============================================================================ */
+@media (max-width: 768px) {
+  /* Pin "⚙️ 指标" to the LEFT edge of the action bar so it NEVER scrolls out of view! */
+  .tv-ind-sticky-btn {
+    position: sticky !important;
+    left: 0 !important;
+    z-index: 6 !important;
+    background: linear-gradient(135deg, #2563EB, #4F46E5) !important;
+    color: #FFFFFF !important;
+    border-color: #3B82F6 !important;
+    box-shadow: 4px 0 12px rgba(2, 6, 23, 0.35) !important;
+  }
+
+  /* Unified Indicator Picker opens as a crisp Bottom-Sheet on mobile! */
+  .tv-ind-pop {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    top: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 82dvh !important;
+    border-radius: 18px 18px 0 0 !important;
+    padding-bottom: env(safe-area-inset-bottom, 8px) !important;
+  }
+  .tv-ind-pop .tv-ip-list { max-height: 54dvh !important; }
+
+  /* Keep US matrix header on ONE clean line without wrapping 红涨绿跌 */
+  .us-matrix-top {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+    gap: 5px !important;
+    overflow-x: auto !important;
+  }
+  .us-mt-left, .us-mt-right {
+    display: flex !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    flex: none !important;
+  }
+  .us-matrix-top .tv-ico-btn {
+    padding: 0 7px !important;
+    font-size: 10px !important;
+    white-space: nowrap !important;
+  }
+
+  /* High-Density 07 Timing List Mobile (2 crisp rows per day -> 6-7 days per screen!) */
+  .tmf-bar-row2 { flex-direction: column; align-items: stretch; gap: 4px; }
+  .tmfl-main { padding: 7px 9px; gap: 4px; }
+  .tmfl-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px 6px;
+    font-size: 10.6px;
+  }
+  .tmfl-stk-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* High-Density 01 Overview Quotation Table Mobile — 100% fits inside 390px with ZERO horizontal cut! */
+  .v29-idx-tbl th, .v29-idx-tbl td { padding: 5.5px 5px; font-size: 10.8px; }
+  .v29-tag, .v29-idx-tbl .col-5d,
+  .v29-idx-tbl th:last-child, .v29-idx-tbl td:last-child { display: none; }
+  .v29-ma-pair .v18-ma-tag:nth-child(2) { display: none; }
+  .v29-ma-pair .v18-ma-tag { font-size: 9.6px !important; padding: 1px 4px !important; }
+  .v29-pct-pill { min-width: 50px; padding: 1.5px 4.5px; font-size: 10.6px; }
+  .v29-nm-cell { gap: 4px; }
+  .v29-nm-cell b { font-size: 11.2px; }
+}
