@@ -1147,22 +1147,26 @@
   // =========================================================================
   async function renderTrendACRadar(el) {
     if (!V9.trendCaps.length) {
-      el.innerHTML = `<div class="glass-card" style="text-align:center;padding:24px;color:var(--ink-3);">正在直连新浪行情拉取全市场成交额 Top 40 大容量趋势中军...</div>`;
+      el.innerHTML = `<div class="glass-card" style="text-align:center;padding:24px;color:var(--ink-3);">正在直连行情通道拉取全市场成交额 Top 40 大容量趋势中军...</div>`;
       try {
-        const arr = await fetchJsonSafe("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num=40&sort=amount&asc=0&node=hs_a", 6000);
+        const res = await LM.jsonpPush2?.(
+          "/api/qt/clist/get?pn=1&pz=40&po=1&np=1&fltt=2&invt=2&fid=f6&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f12,f14,f2,f3,f6,f21,f100",
+          6000
+        );
+        const arr = res?.data?.diff;
         if (Array.isArray(arr)) {
           const uMap = new Map((LM.ST.unifiedStocks || []).map(s => [s.code, s]));
-          V9.trendCaps = arr.filter(x => (+x.amount || 0) >= 18e8).map(x => {
-            const c = String(x.code || "");
+          V9.trendCaps = arr.filter(x => (+x.f6 || 0) >= 18e8).map(x => {
+            const c = String(x.f12 || "");
             const u = uMap.get(c);
             return {
               f12: c,
-              f14: String(x.name || c),
-              f100: V9.cleanPlate(c, u?.sector || "核心中军"),
-              f2: +x.trade || 0,
-              f3: +x.changepercent || 0,
-              f6: +x.amount || 0,
-              f21: (+x.nmc || 0) * 1e4
+              f14: String(x.f14 || c),
+              f100: V9.cleanPlate(c, x.f100 || u?.sector || "核心中军"),
+              f2: +x.f2 || 0,
+              f3: +x.f3 || 0,
+              f6: +x.f6 || 0,
+              f21: +x.f21 || 0
             };
           });
         }

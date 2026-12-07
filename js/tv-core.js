@@ -693,6 +693,10 @@
           value: pt.maxB || 0,
           color: bars[i].ymd === selectedYmd ? "rgba(225, 29, 72, 0.36)" : "rgba(34, 81, 122, 0.18)"
         })));
+        try {
+          heroInst.kChart.priceScale("right").applyOptions({ autoScale: true });
+          heroInst.sChart.priceScale("right").applyOptions({ autoScale: true });
+        } catch {}
       }
 
       // Apply MA visibility toggles instantaneously
@@ -978,6 +982,7 @@
     const total = bars.length;
     const cnt = Math.max(12, Math.min(total, view?.count || 36));
     const endOff = Math.max(0, Math.min(total - cnt, view?.endOffset || 0));
+    try { inst.chart.priceScale("right").applyOptions({ autoScale: true }); } catch {}
     inst.chart.timeScale().setVisibleLogicalRange({
       from: Math.max(-0.5, (total - 1 - endOff) - cnt + 1),
       to: total - 1 - endOff + (view?.showChip ? 5 : 1.5)
@@ -1458,12 +1463,42 @@
     return true;
   }
 
+  function resetPriceScale(chart, onAfter) {
+    if (!chart) return;
+    const apply = () => {
+      try {
+        const ps = chart.priceScale("right");
+        ps.applyOptions({ autoScale: true });
+        if (typeof ps.setAutoScale === "function") ps.setAutoScale(true);
+      } catch {}
+    };
+    apply();
+    requestAnimationFrame(() => {
+      apply();
+      if (typeof onAfter === "function") onAfter();
+    });
+  }
+
+  function bindDblClickAutoScale(container, chart, onAfter) {
+    if (!container || !chart || container._lmDblAutoBound) return;
+    container._lmDblAutoBound = true;
+    container.addEventListener("dblclick", (e) => {
+      const rect = container.getBoundingClientRect();
+      // Double-clicking near the right price axis (or anywhere on the chart pane) snaps autoScale back on!
+      if (e.clientX >= rect.right - 92) {
+        resetPriceScale(chart, onAfter);
+      }
+    });
+  }
+
   window.LongMaiTVCore = {
     toTvTime,
     normalizeBars,
     roundRect,
     themePalette,
     linkTimeScales,
+    resetPriceScale,
+    bindDblClickAutoScale,
     renderHero,
     renderStockKline,
     paintMiniCard,

@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="龙脉 LongMai" />
   <meta name="referrer" content="no-referrer" />
   <meta name="theme-color" content="#09090B" />
-  <title>龙脉 LongMai · A股短线情绪周期与龙头作战终端 v24.0</title>
+  <title>龙脉 LongMai · A股情绪周期·择时·美股缠论作战终端 v25.0</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23161B22'/><path d='M5 23 C11 23, 12 9, 18 14 C22 17, 24 8, 27 8' fill='none' stroke='%23D9383E' stroke-width='3' stroke-linecap='round'/></svg>" />
@@ -854,20 +854,22 @@
       thead th:first-child { z-index: 3; background: var(--muted-2); }
       .foot { padding-bottom: 72px; }
 
-      /* Native Bottom Tab Bar on Mobile (v20.0 Spacious 4-Tab Bar) */
+      /* Native Bottom Tab Bar on Mobile (v25.0 8-Tab Bar) */
       .mobile-bottom-nav {
         position: fixed; left: 0; right: 0; bottom: 0; z-index: 100;
         height: 58px; background: var(--surface); border-top: 1px solid var(--border);
-        display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+        display: flex; align-items: stretch; gap: 2px; overflow-x: auto; scrollbar-width: none;
         padding: 4px 6px env(safe-area-inset-bottom, 4px) 6px;
       }
+      .mobile-bottom-nav::-webkit-scrollbar { display: none; }
       .mb-btn {
+        flex: 1 0 46px;
         border: none; background: transparent; color: var(--ink-3);
         display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 2px; font-family: inherit; font-size: 10px; font-weight: 600; cursor: pointer;
-        border-radius: 8px; transition: color 0.14s ease, background 0.14s ease;
+        gap: 2px; font-family: inherit; font-size: 9.8px; font-weight: 600; cursor: pointer;
+        border-radius: 8px; transition: color 0.14s ease, background 0.14s ease; white-space: nowrap;
       }
-      .mb-btn svg { width: 18px; height: 18px; }
+      .mb-btn svg { width: 17px; height: 17px; }
       .mb-btn.active { color: var(--ink-1); font-weight: 700; background: var(--muted); }
 
       /* iOS Bottom Sheet Drawer on Mobile */
@@ -1443,7 +1445,8 @@
   <link rel="stylesheet" href="./css/overseas-candles.css?v=1">
   <link rel="stylesheet" href="./css/longmai-v13.css?v=21">
   <link rel="stylesheet" href="./css/hot-radar.css?v=211">
-  <link rel="stylesheet" href="./css/chan-studio.css?v=240">
+  <link rel="stylesheet" href="./css/chan-studio.css?v=250">
+  <link rel="stylesheet" href="./css/timing-us.css?v=250">
 </head>
 <body>
   <div class="sb-backdrop" id="sbBackdrop"></div>
@@ -1464,7 +1467,7 @@
       </div>
 
       <div class="sb-group">
-        <div class="sb-group-lbl">六大作战区</div>
+        <div class="sb-group-lbl">八大作战区</div>
         <button class="sb-nav-btn active" data-tab-go="p01" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
           <span class="sb-nav-meta">
@@ -1505,6 +1508,20 @@
           <span class="sb-nav-meta">
             <span class="sb-nav-title">06 缠论分析</span>
             <span class="sb-nav-sub" id="tabSub06">TradingView · 笔/段/中枢/买卖点</span>
+          </span>
+        </button>
+        <button class="sb-nav-btn" data-tab-go="p07" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/><path d="M9 2h6"/></svg>
+          <span class="sb-nav-meta">
+            <span class="sb-nav-title">07 择时</span>
+            <span class="sb-nav-sub" id="tabSub07">大势四维 · 风险系数 · 5年回测</span>
+          </span>
+        </button>
+        <button class="sb-nav-btn" data-tab-go="p08" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 3.6 9 14 14 0 0 1-3.6 9 14 14 0 0 1-3.6-9A14 14 0 0 1 12 3z"/></svg>
+          <span class="sb-nav-meta">
+            <span class="sb-nav-title">08 美股</span>
+            <span class="sb-nav-sub" id="tabSub08">指数/科技 · 缠论择时 · 夜盘网关</span>
           </span>
         </button>
       </div>
@@ -1569,7 +1586,7 @@
               <span id="statusTxt">正在连接东方财富实时行情与 160 日 K 线...</span>
               <span id="cdTxt">60s</span>
             </div>
-            <button class="v18-ver-btn" id="btnVersionLog" type="button" title="查看本次及历史版本更新内容"><span class="v18-new-dot" id="v18NewDot"></span>v24.0 缠论全能TV版</button>
+            <button class="v18-ver-btn" id="btnVersionLog" type="button" title="查看本次及历史版本更新内容"><span class="v18-new-dot" id="v18NewDot"></span>v25.0 全能择时×美股版</button>
           </div>
           <div class="hdr-right">
             <div class="gsearch-wrap">
@@ -1809,26 +1826,44 @@
               <div id="hotRadarRoot"></div>
             </div>
 
-            <!-- WORKSPACE 06 (panel-p06): TRADINGVIEW-STYLE CHAN THEORY (缠论) STUDIO (v24.0) -->
+            <!-- WORKSPACE 06 (panel-p06): TRADINGVIEW-STYLE CHAN THEORY (缠论) STUDIO (v25.0) -->
             <div class="tab-panel" id="panel-p06">
               <div class="sec-h" id="sec06" style="margin-bottom:8px;">
-                <div class="sec-t"><span class="sec-n">06</span><span>缠论全能 TradingView 工作台 · 108 课规则引擎 × 16 大指标库 × 4 周期区间套</span></div>
-                <span class="sec-sub">日线~7年(1600+根) · 1分–周线各800根 · 三层中枢/4维背驰/完全分类/所有规则与指标独立勾选+百科详解</span>
+                <div class="sec-t"><span class="sec-n">06</span><span>缠论全能 TradingView 工作台 · 108 课规则引擎 × 16 大指标库 × 双屏联动</span></div>
+                <span class="sec-sub">日线~7年(1600+根) · 1分–周线各800根 · 换股自动Y轴自适应 · 三层中枢/4维背驰/完全分类/独立勾选+百科详解</span>
               </div>
               <div id="chanStudioRoot"></div>
+            </div>
+
+            <!-- WORKSPACE 07 (panel-p07): INDEPENDENT TIMING WORKSTATION (择时 · v25.0) -->
+            <div class="tab-panel" id="panel-p07">
+              <div class="sec-h" id="sec07" style="margin-bottom:8px;">
+                <div class="sec-t"><span class="sec-n">07</span><span>择时工作台 · TradingView 大势四维 × 核心择时因子 × 5年真实回测</span></div>
+                <span class="sec-sub">先择时·后选股 · MA5/MA10双均线 · 浮筹风险系数(RSI12-CM) · 区间震荡多空搏杀 · MACD顶背离 · 全池雷达与每日复盘表</span>
+              </div>
+              <div id="timingStudioRoot"></div>
+            </div>
+
+            <!-- WORKSPACE 08 (panel-p08): US STOCKS CHAN + TIMING PRO WORKSTATION (美股 · v25.0) -->
+            <div class="tab-panel" id="panel-p08">
+              <div class="sec-h" id="sec08" style="margin-bottom:8px;">
+                <div class="sec-t"><span class="sec-n">08</span><span>美股缠论与择时 · 核心指数/科技龙头 × 108课引擎 × 盘前/盘后/夜盘网关</span></div>
+                <span class="sec-sub">纳指/标普/QQQ/英伟达等核心标的直连 · 任意美股中英文检索 · 日线6年+/分钟1023根 · 1分钟配置免费盘前/盘后/24h夜盘实时网关</span>
+              </div>
+              <div id="usChanStudioRoot"></div>
             </div>
           </main>
         </div>
 
         <footer class="foot">
-          <span>龙脉 LongMai v24.0 缠论全能TV版 · 6大作战区 × TradingView官方内核 × 7年缠论108课引擎 × 16大短线/波段指标库</span>
-          <span>仅供短线情绪周期与缠论方法论学习与历史复盘研究，不构成投资建议</span>
+          <span>龙脉 LongMai v25.0 全能择时×美股版 · 8大作战区 × TradingView官方内核 × 大势择时 × 美股缠论与夜盘网关</span>
+          <span>仅供短线情绪周期、择时与缠论方法论学习与历史复盘研究，不构成投资建议</span>
         </footer>
       </div>
     </div>
   </div>
 
-  <!-- Mobile bottom navigation (v22.0 6-Tab Bar) -->
+  <!-- Mobile bottom navigation (v25.0 8-Tab Bar) -->
   <nav class="mobile-bottom-nav" aria-label="手机底部导航">
     <button class="mb-btn active" data-tab-go="p01" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
@@ -1854,6 +1889,14 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 8 9l4 6 4-10 5 12"/></svg>
       <span>缠论</span>
     </button>
+    <button class="mb-btn" data-tab-go="p07" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5"/></svg>
+      <span>择时</span>
+    </button>
+    <button class="mb-btn" data-tab-go="p08" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg>
+      <span>美股</span>
+    </button>
   </nav>
 
   <!-- RIGHT-SIDE SLIDE-OVER DRAGON DRAWER (Master's Rule: NO S/R -> Regulatory Anomaly + MA5 Lifeline!) -->
@@ -1869,6 +1912,7 @@
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
         <button class="zbtn" id="btnDrawerChan" type="button" style="color:var(--blue);border-color:rgba(41,98,255,0.35);background:rgba(41,98,255,0.08);font-weight:800;" title="在 TradingView 缠论工作台深度分析该股笔/段/中枢/买卖点">📐 缠论分析</button>
+        <button class="zbtn" id="btnDrawerTiming" type="button" style="color:var(--gold);border-color:rgba(217,119,6,0.38);background:rgba(217,119,6,0.09);font-weight:800;" title="在 07 择时工作台分析该股双均线、浮筹风险系数与5年历史回测">⏱ 择时</button>
         <button class="zbtn" id="btnPrevStock" type="button" title="上一只">← 上一只</button>
         <button class="zbtn" id="btnNextStock" type="button" title="下一只">下一只 →</button>
         <button class="zbtn" id="btnFullscreen" type="button">⛶ 全屏</button>
@@ -2029,7 +2073,7 @@
   </aside>
 
   <script src="./js/vendor/lightweight-charts.standalone.production.js"></script>
-  <script src="./js/tv-core.js?v=240"></script>
+  <script src="./js/tv-core.js?v=250"></script>
   <script src="./js/chart-interaction.js?v=2"></script>
   <script>
   // =========================================================================
@@ -7295,7 +7339,7 @@
   // =========================================================================
   // 7. EQUAL-WIDTH HORIZONTAL-SLIDE TAB ENGINE + GLOBAL EVENTS + TIMER
   // =========================================================================
-  const TAB_ORDER = ["p01", "p03", "p04", "p02", "p05", "p06"];
+  const TAB_ORDER = ["p01", "p03", "p04", "p02", "p05", "p06", "p07", "p08"];
   function switchTab(tabId) {
     if (!TAB_ORDER.includes(tabId) || tabId === ST.activeTab) return;
     const prevTab = ST.activeTab;
@@ -7306,7 +7350,7 @@
     const nextPanel = document.getElementById(`panel-${tabId}`);
     if (nextPanel) nextPanel.classList.add("active");
 
-    const TAB_TITLES = { p01: "市场总览", p03: "龙头周期", p04: "异动雷达", p02: "明日预案 & 中军", p05: "全网人气聚合", p06: "缠论分析 · TradingView" };
+    const TAB_TITLES = { p01: "市场总览", p03: "龙头周期", p04: "异动雷达", p02: "明日预案 & 中军", p05: "全网人气聚合", p06: "缠论分析 · TradingView", p07: "择时 · TradingView", p08: "美股 · 缠论与择时" };
     const ac = document.getElementById("appContent"); if (ac) ac.classList.toggle("compact-kpi", tabId !== "p01");
     const crumb = document.getElementById("pageCrumb");
     if (crumb && TAB_TITLES[tabId]) crumb.textContent = TAB_TITLES[tabId];
@@ -7324,6 +7368,8 @@
     window.LM18?.onTabActivated?.(tabId);
     window.LongMaiHotRadar?.onTabActivated?.(tabId);
     window.LongMaiChanStudio?.onTabActivated?.(tabId);
+    window.LongMaiTimingStudio?.onTabActivated?.(tabId);
+    window.LongMaiUSStudio?.onTabActivated?.(tabId);
 
     if (tabId === "p03" && (wasDirty || window._exNeedsSnapRight !== false)) {
       requestAnimationFrame(() => {
@@ -7414,14 +7460,18 @@
         const items = await apiGlobalSearch(q);
         if (!items.length) { gsDrop.innerHTML = `<div class="gs-item" style="color:var(--ink-3);">未找到匹配A股</div>`; gsDrop.style.display = "block"; return; }
         const inChan = ST.activeTab === "p06";
-        gsDrop.innerHTML = items.map((d, idx) => `<div class="gs-item" data-gs="${idx}"><span><b>${d.Name}</b> <span style="font-family:var(--font-mono);color:var(--ink-3);">${d.Code}</span></span><span class="badge b-blue">${d.SecurityTypeName || "A股"} · ${inChan ? "缠论分析" : "侧边看盘"}</span></div>`).join("");
+        const inTiming = ST.activeTab === "p07";
+        const modeLbl = inChan ? "缠论分析" : (inTiming ? "择时分析" : "侧边看盘");
+        gsDrop.innerHTML = items.map((d, idx) => `<div class="gs-item" data-gs="${idx}"><span><b>${d.Name}</b> <span style="font-family:var(--font-mono);color:var(--ink-3);">${d.Code}</span></span><span class="badge b-blue">${d.SecurityTypeName || "A股"} · ${modeLbl}</span></div>`).join("");
         gsDrop.style.display = "block";
         gsDrop.querySelectorAll("[data-gs]").forEach(el => el.addEventListener("click", () => {
           const item = items[+el.dataset.gs];
           gsDrop.style.display = "none"; gsInp.value = "";
+          const isIdx = String(item.SecurityTypeName || "").includes("指数");
           if (ST.activeTab === "p06" && window.LongMaiChanStudio?.loadStock) {
-            const isIdx = String(item.SecurityTypeName || "").includes("指数");
             window.LongMaiChanStudio.loadStock(item.Code, item.Name, isIdx);
+          } else if (ST.activeTab === "p07" && window.LongMaiTimingStudio?.loadStock) {
+            window.LongMaiTimingStudio.loadStock(item.Code, item.Name, isIdx);
           } else {
             inspectCustomSearchStock(item);
           }
@@ -7912,6 +7962,14 @@
       window.LongMaiChanStudio.openStockInChan(code, name, false);
     }
   });
+  document.getElementById("btnDrawerTiming")?.addEventListener("click", () => {
+    const code = ST.currentStockObj?.code || ST.selectedCode;
+    const name = ST.currentStockObj?.name || "";
+    if (code && window.LongMaiTimingStudio?.openStockInTiming) {
+      closeDrawer();
+      window.LongMaiTimingStudio.openStockInTiming(code, name, false);
+    }
+  });
 
   // Boot Watchlist UI immediately
   renderSidebarWatchlist();
@@ -7929,15 +7987,18 @@
 
 </script>
   <script src="./js/trading-status.js?v=2"></script>
-  <script src="./js/v9-engine.js?v=220"></script>
+  <script src="./js/v9-engine.js?v=250"></script>
   <script src="./js/overseas-history.js?v=2"></script>
   <script src="./js/overseas-candles.js?v=2"></script>
   <script src="./js/overseas-monitor.js?v=3"></script>
   <script src="./js/longmai-v13.js?v=20"></script>
-  <script src="./js/longmai-v18-indices.js?v=240"></script>
+  <script src="./js/longmai-v18-indices.js?v=250"></script>
   <script src="./js/hot-radar.js?v=211"></script>
   <script src="./js/chan-indicators.js?v=240"></script>
   <script src="./js/chan-engine.js?v=240"></script>
-  <script src="./js/chan-chart.js?v=240"></script>
+  <script src="./js/chan-chart.js?v=250"></script>
+  <script src="./js/timing-engine.js?v=250"></script>
+  <script src="./js/timing-studio.js?v=250"></script>
+  <script src="./js/us-chan-studio.js?v=250"></script>
 </body>
 </html>

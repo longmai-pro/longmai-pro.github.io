@@ -12,7 +12,7 @@
   if (window.__LM18_BOOTED) return;
   window.__LM18_BOOTED = true;
 
-  const VERSION = "v24.0";
+  const VERSION = "v25.0";
   const SEEN_KEY = "longmai_seen_version";
   const PREFS_KEY = "longmai_v19_prefs";
 
@@ -479,9 +479,63 @@
       return null;
     };
 
-    const [thsRes, sinaRes] = await Promise.all([
+    const fetchTopTurnoverPool = async () => {
+      try {
+        const lm = getLM();
+        if (lm?.jsonpPush2) {
+          const d = await lm.jsonpPush2(
+            "/api/qt/clist/get?pn=1&pz=35&po=1&np=1&fltt=2&invt=2&fid=f6&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f12,f14,f2,f3,f6",
+            6000
+          );
+          const list = d?.data?.diff;
+          if (Array.isArray(list) && list.length >= 6) {
+            return list
+              .filter(x => x.f12 && !/^[489]/.test(String(x.f12)) && !(x.f14 || "").includes("ST"))
+              .slice(0, 22)
+              .map((x, idx) => ({
+                rank: idx + 1,
+                code: String(x.f12),
+                sym: codeToSym(x.f12),
+                name: x.f14 || x.f12,
+                pct: Number.isFinite(+x.f3) ? +(+x.f3).toFixed(2) : 0,
+                todayAmtYi: +(((+x.f6 || 0) / 1e8).toFixed(1)),
+                metric: `今额 ${((+x.f6 || 0) / 1e8).toFixed(1)}亿`,
+                concept: "容量中军",
+                px: +x.f2 || 0
+              }));
+          }
+        }
+      } catch {}
+      // Zero-CORS fallback: top-turnover liquid core stocks from unified snapshot / live pool
+      const u = (getLM()?.ST?.unifiedStocks || [])
+        .filter(x => x.code && !/^[489]/.test(String(x.code)) && !(x.name || "").includes("ST"))
+        .sort((a, b) => (b.amount || b.amt || 0) - (a.amount || a.amt || 0))
+        .slice(0, 18);
+      if (u.length >= 5) {
+        return u.map((x, idx) => {
+          const amtYi = (x.amount || x.amt || 0) > 1e5 ? ((x.amount || x.amt) / 1e8) : (x.amount || x.amt || 0);
+          return {
+            rank: idx + 1, code: String(x.code), sym: codeToSym(x.code), name: x.name || x.code,
+            pct: Number.isFinite(+x.pct) ? +(+x.pct).toFixed(2) : 0,
+            todayAmtYi: +amtYi.toFixed(1), metric: amtYi > 0 ? `今额 ${amtYi.toFixed(1)}亿` : "容量核心",
+            concept: x.sector || "容量中军", px: +x.px || +x.c || 0
+          };
+        });
+      }
+      // Always-available A-share Top-12 liquid blue-chip / tech benchmark anchor basket
+      const fallback = [
+        ["300059", "东方财富"], ["300308", "中际旭创"], ["300502", "新易盛"], ["600519", "贵州茅台"],
+        ["300750", "宁德时代"], ["688981", "中芯国际"], ["002594", "比亚迪"], ["601138", "工业富联"],
+        ["688256", "寒武纪"], ["002475", "立讯精密"], ["603019", "中科曙光"], ["000063", "中兴通讯"]
+      ];
+      return fallback.map(([code, name], idx) => ({
+        rank: idx + 1, code, sym: codeToSym(code), name, pct: 0, todayAmtYi: 0, metric: "容量核心", concept: "容量中军", px: 0
+      }));
+    };
+
+    const [thsRes, sinaPool] = await Promise.all([
       fetchJson("https://dq.10jqka.com.cn/fuyao/hot_list_data/out/hot_list/v1/stock?stock_type=a&type=hour&list_type=normal", 8500),
-      fetchJson("https://vip.stock.finance.sina.com.cn/quotes_service/api/json_v2.php/Market_Center.getHQNodeData?page=1&num=35&sort=amount&asc=0&node=hs_a", 8500)
+      fetchTopTurnoverPool()
     ]);
 
     const thsRaw = (thsRes?.data?.stock_list || [])
@@ -496,21 +550,6 @@
         metric: x.rate ? `热度 ${(Number(x.rate) / 1e4).toFixed(1)}万` : (x.tag?.popularity_tag || "热股榜"),
         concept: (x.tag?.concept_tag || [])[0] || x.tag?.popularity_tag || "人气热股",
         px: 0
-      }));
-
-    const sinaPool = (Array.isArray(sinaRes) ? sinaRes : [])
-      .filter(x => x.code && !/^[489]/.test(String(x.code)) && !(x.name || "").includes("ST"))
-      .slice(0, 22)
-      .map((x, idx) => ({
-        rank: idx + 1,
-        code: String(x.code),
-        sym: String(x.symbol || codeToSym(x.code)).toLowerCase(),
-        name: x.name || x.code,
-        pct: Number.isFinite(+x.changepercent) ? +(+x.changepercent).toFixed(2) : 0,
-        todayAmtYi: +(((+x.amount || 0) / 1e8).toFixed(1)),
-        metric: `今额 ${((+x.amount || 0) / 1e8).toFixed(1)}亿`,
-        concept: "容量中军",
-        px: +x.trade || 0
       }));
 
     const amtTodayRaw = sinaPool.slice(0, 10);
@@ -1510,18 +1549,19 @@
         <div class="v18-log-body">
           <div class="v18-log-ver current">
             <div class="v18-log-vh">
-              <b>${VERSION}（最新）· 缠论全能 TV 版 × 7年超长K线 × 16大指标库 × 全站零卡顿 Canvas</b>
+              <b>${VERSION}（最新）· 全能择时工作台 × 美股缠论(含盘前/盘后/夜盘网关) × 全站Y轴自适应修复</b>
               <span>2026-12-07</span>
             </div>
             <ul>
-              <li><b>历史 K 线深度暴增 6–10 倍</b>：日线拼接直拉 <b>1,600–1,900 根（~7 年至今日实时）</b>、周线 <b>800 根（15.6 年）</b>、1分/5分/15分/30分/60分全周期各 <b>800 根</b>，彻底看清多年大级别中枢与完整牛熊结构。</li>
-              <li><b>100% 严格落实缠中说禅 108 课规则</b>：修正标准新笔独立 K 线阈值（彻底找回 20–30 日平台中枢）+ 跳空缺口成笔 + 强/标/弱三档分型与<b>第4K停顿确认</b> + 线段一二类破坏 + <b>笔中枢 / 线段大中枢 / 强势类中枢</b>三层嵌套（延伸/升级/扩展/新生）+ 同级别分解线 + <b>4维背驰量化</b>（MACD面积×DIF×斜率×量能+回抽零轴）+ <code>1B/2B/类2B/准3B/3B/二三买重合/小转大顶</code> + <b>走势必完美·当下完全分类 A/B/C 三路径</b>。</li>
-              <li><b>16 大短线/波段主副图指标 + 完整中文百科</b>：主图集成 <code>MA / EMA / BOLL / SuperTrend / BBI / 60日筹码峰 / 涨停基因与未补缺口 / 游资量价 / 2026严重异动红线</code>，副图 6 大指标零闪烁秒切（<code>MACD背驰版 / VOL / OBV / KDJ / RSI / BIAS</code>）；所有规则与指标均支持<b>独立勾选 + 点 ⓘ 弹详细解说 + 右栏 📖 百科全书 + 4周期区间套一键共振扫描</b>。</li>
-              <li><b>首页最后 2 张重型 SVG 全面升级为 2× DPR 零卡顿 Canvas</b>：情绪三轨同步图与 12 指数合并叠图彻底零 DOM 重绘，配合官方 TradingView <code>LightweightCharts v4.2.3</code> 内核实现全站 60–120fps 顺滑体验。</li>
+              <li><b>根治切股 / 切周期 Y 轴锁死跑飞 Bug</b>：全站 TradingView 图表在换股、切周期、点击「适应/自动Y轴」或双击右侧价格轴及按 <code>Alt+R</code> 时，先清空旧标的价位线并强制主/副图复位 <code>autoScale: true</code>，从 4000 点指数切到几元个股瞬间满屏自适应。</li>
+              <li><b>新开「07 择时」独立工作台（TradingView 官方内核）</b>：顶部大势四维指挥舱（六阶段自动定性 + 两市成交额 4 档量能尺 + 昨成交×热股双温度计四象限 + 全A/科技/微盘强弱对照）+ <b>择时双均线 (MA5/MA10)</b> + <b>浮筹风险系数 (RSI12-CM)</b> + <b>区间震荡 (多空搏杀 75/20/15)</b> + <b>MACD 顶背离</b> + <b>5 年真实回测胜率</b> + <b>全池择时雷达扫描</b> + <b>每日复盘表一键复制</b>。</li>
+              <li><b>新开「08 美股」缠论 &amp; 择时工作台</b>：默认精选纳指/标普/QQQ/SOXX 与英伟达/苹果/微软/博通/美光/闪迪等核心科技，支持任意美股中英文搜索；日线 6+ 年（1,600+ 根）、周线 15 年、5–60 分钟各 <b>1,023 根</b>，完整搭载 108 课缠论引擎 + <b>30 行免费 Cloudflare Worker 盘前/盘后/24h夜盘实时网关</b>。</li>
+              <li><b>全站体验精修</b>：新增 <code>⊞ 双屏</code> 多周期同步联动画布、<code>06 缠论 ↔ 07 择时 ↔ 个股抽屉</code> 三向一键互穿、浅色模式高定配色调优，并彻底清除新浪跨域控制台报错。</li>
             </ul>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-              <button type="button" class="zbtn on" data-v18-jump="chan-studio">📐 立即打开 06 缠论全能 TV 工作台 →</button>
-              <button type="button" class="zbtn" data-v18-jump="hot-radar">🔥 查看 05 全网人气聚合 →</button>
+              <button type="button" class="zbtn on" data-v18-jump="timing-studio">⏱ 打开 07 择时工作台 →</button>
+              <button type="button" class="zbtn on" data-v18-jump="us-studio">🌎 打开 08 美股缠论 →</button>
+              <button type="button" class="zbtn" data-v18-jump="chan-studio">📐 打开 06 缠论分析 →</button>
             </div>
           </div>
 
@@ -1626,7 +1666,11 @@
         const act = btn.dataset.v18Jump;
         modal.classList.remove("open");
         const lm = getLM();
-        if (act === "chan-studio") {
+        if (act === "timing-studio") {
+          lm?.switchTab?.("p07");
+        } else if (act === "us-studio") {
+          lm?.switchTab?.("p08");
+        } else if (act === "chan-studio") {
           lm?.switchTab?.("p06");
         } else if (act === "hot-radar") {
           lm?.switchTab?.("p05");
