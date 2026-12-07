@@ -54,68 +54,149 @@
   border: none;
 }
 
-/* ---------- 1. TOP TRADINGVIEW HEADER BAR ---------- */
+/* ---------- 1. TOP TRADINGVIEW 2-ROW CONTROL HEADER ---------- */
+.tv-header-stack {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--tv-panel);
+  border-bottom: 1px solid var(--tv-border);
+}
 .tv-topbar {
-  flex: 0 0 44px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 5px;
-  padding: 0 8px;
-  background: var(--tv-panel);
-  border-bottom: 1px solid var(--tv-border);
+  gap: 8px;
+  padding: 5px 10px;
   overflow-x: auto;
   scrollbar-width: none;
 }
 .tv-topbar::-webkit-scrollbar { display: none; }
+.tv-subbar {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  background: var(--tv-panel-2);
+  border-top: 1px solid var(--tv-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tv-subbar::-webkit-scrollbar { display: none; }
 
 .tv-tb-grp {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
 }
 .tv-sep {
   width: 1px;
   height: 20px;
   background: var(--tv-border);
-  margin: 0 2px;
+  margin: 0 3px;
   flex-shrink: 0;
 }
 
-/* Symbol Search Box */
+/* Direct Always-Visible Inline Stock Input Box */
 .tv-sym-wrap {
   position: relative;
   display: flex;
   align-items: center;
+  gap: 4px;
 }
-.tv-sym-btn {
+.tv-inline-box {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: 7px;
-  border: 1px solid var(--tv-border);
+  height: 32px;
+  padding: 0 4px 0 9px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(41, 98, 255, 0.55);
   background: var(--tv-bg);
+  gap: 6px;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.tv-inline-box:focus-within {
+  border-color: #3B82F6;
+  box-shadow: 0 0 0 2.5px rgba(41, 98, 255, 0.22);
+}
+.tv-inline-inp {
+  width: 178px;
+  border: none;
+  background: transparent;
   color: var(--tv-ink-1);
   font-size: 12px;
+  font-weight: 700;
+  outline: none;
+}
+.tv-inline-inp::placeholder {
+  color: var(--tv-ink-3);
+  font-weight: 500;
+}
+.tv-analyze-btn {
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 5.5px;
+  background: var(--tv-blue);
+  color: #FFF;
+  font-size: 11px;
   font-weight: 800;
   cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease;
+  white-space: nowrap;
+  transition: filter 0.13s ease;
 }
-.tv-sym-btn:hover { border-color: var(--tv-blue); }
+.tv-analyze-btn:hover { filter: brightness(1.12); }
+
+/* Quick Major Index Switcher Pills (上证 / 深成 / 创业 / 科创50) */
+.tv-idx-pill {
+  height: 28px;
+  padding: 0 8.5px;
+  border-radius: 6.5px;
+  border: 1px solid var(--tv-border);
+  background: var(--tv-bg);
+  color: var(--tv-ink-2);
+  font-size: 11.4px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.13s ease;
+}
+.tv-idx-pill:hover {
+  color: var(--tv-ink-1);
+  border-color: var(--tv-blue);
+}
+.tv-idx-pill.active {
+  background: rgba(242, 54, 69, 0.16);
+  border-color: rgba(242, 54, 69, 0.55);
+  color: #FF6B78;
+}
+.tv-light .tv-idx-pill.active { color: #DC2626; }
+
+/* Active Symbol Badge on Subbar */
+.tv-cur-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.2px;
+  font-weight: 900;
+  color: var(--tv-ink-1);
+}
 .tv-sym-code {
   font-family: var(--font-mono);
-  font-size: 10.6px;
-  color: var(--tv-blue);
+  font-size: 11px;
+  color: #60A5FA;
   font-weight: 800;
 }
+.tv-light .tv-sym-code { color: var(--tv-blue); }
 .tv-sym-pct {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
-  padding: 1px 4.5px;
+  padding: 1px 5px;
   border-radius: 4px;
 }
 .tv-sym-pct.up { background: rgba(242, 54, 69, 0.18); color: #FF5C6A; }
@@ -128,9 +209,9 @@
   position: fixed;
   z-index: 980;
   width: 310px;
-  max-height: 390px;
+  max-height: 360px;
   background: var(--tv-panel);
-  border: 1px solid var(--tv-border);
+  border: 1px solid var(--tv-blue);
   border-radius: 10px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
   display: none;
@@ -138,24 +219,9 @@
   overflow: hidden;
 }
 .tv-search-pop.open { display: flex; }
-.tv-search-inp-wrap {
-  padding: 8px;
-  border-bottom: 1px solid var(--tv-border);
-}
-.tv-search-inp {
-  width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--tv-blue);
-  background: var(--tv-bg);
-  color: var(--tv-ink-1);
-  font-size: 12px;
-  outline: none;
-}
 .tv-search-list {
   overflow-y: auto;
-  max-height: 320px;
+  max-height: 340px;
 }
 .tv-search-item {
   display: flex;
@@ -165,7 +231,7 @@
   font-size: 12px;
   color: var(--tv-ink-1);
   cursor: pointer;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 .tv-search-item:hover { background: var(--tv-blue-soft); }
 .tv-search-item small {
@@ -174,24 +240,36 @@
   color: var(--tv-ink-2);
 }
 
-/* Timeframe & Rule Buttons */
-.tv-tf-btn {
-  height: 27px;
-  padding: 0 6.5px;
-  border: none;
-  border-radius: 5.5px;
-  background: transparent;
-  color: var(--tv-ink-2);
-  font-size: 11.2px;
-  font-weight: 700;
-  cursor: pointer;
-  position: relative;
-  transition: color 0.14s ease, background 0.14s ease;
+/* High-Contrast Timeframe Switcher (1分 / 5分 / 15分 / 30分 / 60分 / 日线 / 周线) */
+.tv-tf-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--tv-bg);
+  border: 1px solid var(--tv-border);
 }
-.tv-tf-btn:hover { color: var(--tv-ink-1); background: rgba(148, 163, 184, 0.12); }
+.tv-tf-btn {
+  height: 26px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #CBD5E1;
+  font-size: 11.4px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: color 0.13s ease, background 0.13s ease;
+  white-space: nowrap;
+}
+.tv-light .tv-tf-btn { color: #475569; }
+.tv-tf-btn:hover { color: #FFFFFF; background: rgba(148, 163, 184, 0.18); }
+.tv-light .tv-tf-btn:hover { color: #0F172A; background: rgba(15, 23, 42, 0.08); }
 .tv-tf-btn.active {
-  color: #FFFFFF;
+  color: #FFFFFF !important;
   background: var(--tv-blue);
+  box-shadow: 0 2px 8px rgba(41, 98, 255, 0.35);
 }
 
 .tv-bi-seg {
@@ -206,9 +284,9 @@
   border: none;
   background: transparent;
   color: var(--tv-ink-2);
-  font-size: 10.4px;
+  font-size: 10.6px;
   font-weight: 800;
-  padding: 3px 5.5px;
+  padding: 3px 6.5px;
   border-radius: 4.5px;
   cursor: pointer;
 }
@@ -222,21 +300,21 @@
 .tv-layer-btn {
   display: inline-flex;
   align-items: center;
-  gap: 3.5px;
+  gap: 4px;
   height: 25px;
-  padding: 0 6px;
+  padding: 0 7px;
   border-radius: 5.5px;
   border: 1px solid var(--tv-border);
   background: transparent;
   color: var(--tv-ink-3);
-  font-size: 10.4px;
+  font-size: 10.6px;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.13s ease;
 }
 .tv-layer-btn i {
-  width: 5.5px;
-  height: 5.5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--lc, #9598A1);
   opacity: 0.4;
@@ -249,25 +327,61 @@
 .tv-layer-btn.on i { opacity: 1; }
 
 .tv-ico-btn {
-  height: 26px;
-  padding: 0 6.5px;
-  border-radius: 5.5px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
   border: 1px solid var(--tv-border);
-  background: transparent;
-  color: var(--tv-ink-2);
-  font-size: 10.6px;
+  background: var(--tv-bg);
+  color: var(--tv-ink-1);
+  font-size: 11px;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   cursor: pointer;
   white-space: nowrap;
 }
 .tv-ico-btn:hover, .tv-ico-btn.on {
-  color: var(--tv-ink-1);
+  color: #FFFFFF;
   border-color: var(--tv-blue);
-  background: var(--tv-blue-soft);
+  background: var(--tv-blue);
 }
+.tv-light .tv-ico-btn:hover, .tv-light .tv-ico-btn.on { color: #FFFFFF; }
+
+/* Interval-Nesting Drilldown Buttons in Diagnostics Dock */
+.tv-nest-row {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+.tv-nest-btn {
+  flex: 1;
+  min-width: 90px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(41, 98, 255, 0.4);
+  background: rgba(41, 98, 255, 0.14);
+  color: #93C5FD;
+  font-size: 10.6px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+.tv-nest-btn:hover { background: var(--tv-blue); color: #FFF; }
+.tv-light .tv-nest-btn { color: var(--tv-blue); background: rgba(41, 98, 255, 0.08); }
+.tv-light .tv-nest-btn:hover { background: var(--tv-blue); color: #FFF; }
+
+.tv-auto-bullets {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.8px;
+  color: var(--tv-ink-2);
+  line-height: 1.45;
+}
+.tv-auto-bullets b { color: var(--tv-ink-1); }
 
 /* ---------- 2. MAIN WORKSPACE BODY (LEFT RAIL + CANVAS + RIGHT DOCK) ---------- */
 .tv-body {
@@ -575,6 +689,59 @@
 .tv-sig-badge.s1 { background: linear-gradient(135deg, #DC2626, #EF4444); }
 .tv-sig-badge.s2 { background: linear-gradient(135deg, #BE123C, #F43F5E); }
 .tv-sig-badge.s3 { background: linear-gradient(135deg, #C2410C, #EA580C); }
+.tv-sig-badge.opp { background: rgba(16, 185, 129, 0.22); border: 1px solid #10B981; color: #34D399; flex: 0 0 42px; font-size: 9.8px; }
+.tv-sig-badge.risk { background: rgba(249, 115, 22, 0.22); border: 1px solid #F97316; color: #FDBA74; flex: 0 0 42px; font-size: 9.8px; }
+.tv-light .tv-sig-badge.opp { background: rgba(16, 185, 129, 0.14); color: #047857; }
+.tv-light .tv-sig-badge.risk { background: rgba(249, 115, 22, 0.14); color: #C2410C; }
+
+/* Opportunity & Risk Alert Boxes in Diagnostics Dock */
+.tv-opp-box, .tv-risk-box {
+  padding: 8px 9px;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.tv-opp-box {
+  background: rgba(16, 185, 129, 0.10);
+  border: 1px solid rgba(16, 185, 129, 0.34);
+}
+.tv-risk-box {
+  background: rgba(242, 54, 69, 0.10);
+  border: 1px solid rgba(242, 54, 69, 0.34);
+}
+.tv-or-head {
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tv-opp-box .tv-or-head { color: #34D399; }
+.tv-risk-box .tv-or-head { color: #FF6B78; }
+.tv-light .tv-opp-box .tv-or-head { color: #047857; }
+.tv-light .tv-risk-box .tv-or-head { color: #DC2626; }
+.tv-or-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10.6px;
+  line-height: 1.44;
+  color: var(--tv-ink-1);
+}
+.tv-or-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+.tv-or-dot {
+  flex: 0 0 5px;
+  height: 5px;
+  border-radius: 50%;
+  margin-top: 5px;
+}
+.tv-opp-box .tv-or-dot { background: #10B981; }
+.tv-risk-box .tv-or-dot { background: #F23645; }
 
 .tv-sig-info {
   flex: 1;

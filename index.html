@@ -1443,7 +1443,7 @@
   <link rel="stylesheet" href="./css/overseas-candles.css?v=1">
   <link rel="stylesheet" href="./css/longmai-v13.css?v=21">
   <link rel="stylesheet" href="./css/hot-radar.css?v=211">
-  <link rel="stylesheet" href="./css/chan-studio.css?v=22">
+  <link rel="stylesheet" href="./css/chan-studio.css?v=221">
 </head>
 <body>
   <div class="sb-backdrop" id="sbBackdrop"></div>
@@ -1809,11 +1809,11 @@
               <div id="hotRadarRoot"></div>
             </div>
 
-            <!-- WORKSPACE 06 (panel-p06): TRADINGVIEW-STYLE CHAN THEORY (缠论) STUDIO (v22.0) -->
+            <!-- WORKSPACE 06 (panel-p06): TRADINGVIEW-STYLE CHAN THEORY (缠论) STUDIO (v22.1) -->
             <div class="tab-panel" id="panel-p06">
               <div class="sec-h" id="sec06" style="margin-bottom:8px;">
                 <div class="sec-t"><span class="sec-n">06</span><span>缠论形态与结构工作台 · TradingView 专业多周期自动画线</span></div>
-                <span class="sec-sub">包含处理 → 顶底分型 → 新/老笔 → 特征序列线段 → 中枢(ZG/ZD) → MACD背驰 → 一二三类买卖点 · 支持 5分–周线与手动精准画线</span>
+                <span class="sec-sub">默认上证指数 · 支持任意标的输入自动推演 · 笔/段/中枢(ZG·ZD)/趋势线/一二三类买卖点/风险与机会全标注 · 1分–周线全周期</span>
               </div>
               <div id="chanStudioRoot"></div>
             </div>
@@ -1821,7 +1821,7 @@
         </div>
 
         <footer class="foot">
-          <span>龙脉 LongMai v22.0 缠论TV全能作战版 · 6大作战区 × 100%全宽主图K线 × 周期龙再龙 × 全网8平台人气 × TradingView缠论分析</span>
+          <span>龙脉 LongMai v22.1 缠论TV全能作战版 · 6大作战区 × 100%全宽主图K线 × 周期龙再龙 × 全网8平台人气 × TradingView缠论分析</span>
           <span>仅供短线情绪周期与缠论方法论学习与历史复盘研究，不构成投资建议</span>
         </footer>
       </div>
@@ -7282,10 +7282,18 @@
       try {
         const items = await apiGlobalSearch(q);
         if (!items.length) { gsDrop.innerHTML = `<div class="gs-item" style="color:var(--ink-3);">未找到匹配A股</div>`; gsDrop.style.display = "block"; return; }
-        gsDrop.innerHTML = items.map((d, idx) => `<div class="gs-item" data-gs="${idx}"><span><b>${d.Name}</b> <span style="font-family:var(--font-mono);color:var(--ink-3);">${d.Code}</span></span><span class="badge b-blue">${d.SecurityTypeName || "A股"} · 侧边看盘</span></div>`).join("");
+        const inChan = ST.activeTab === "p06";
+        gsDrop.innerHTML = items.map((d, idx) => `<div class="gs-item" data-gs="${idx}"><span><b>${d.Name}</b> <span style="font-family:var(--font-mono);color:var(--ink-3);">${d.Code}</span></span><span class="badge b-blue">${d.SecurityTypeName || "A股"} · ${inChan ? "缠论分析" : "侧边看盘"}</span></div>`).join("");
         gsDrop.style.display = "block";
         gsDrop.querySelectorAll("[data-gs]").forEach(el => el.addEventListener("click", () => {
-          gsDrop.style.display = "none"; gsInp.value = ""; inspectCustomSearchStock(items[+el.dataset.gs]);
+          const item = items[+el.dataset.gs];
+          gsDrop.style.display = "none"; gsInp.value = "";
+          if (ST.activeTab === "p06" && window.LongMaiChanStudio?.loadStock) {
+            const isIdx = String(item.SecurityTypeName || "").includes("指数");
+            window.LongMaiChanStudio.loadStock(item.Code, item.Name, isIdx);
+          } else {
+            inspectCustomSearchStock(item);
+          }
         }));
       } catch { gsDrop.style.display = "none"; }
     }, 240);
@@ -7797,7 +7805,7 @@
   <script src="./js/longmai-v13.js?v=20"></script>
   <script src="./js/longmai-v18-indices.js?v=22"></script>
   <script src="./js/hot-radar.js?v=211"></script>
-  <script src="./js/chan-engine.js?v=22"></script>
-  <script src="./js/chan-chart.js?v=22"></script>
+  <script src="./js/chan-engine.js?v=221"></script>
+  <script src="./js/chan-chart.js?v=221"></script>
 </body>
 </html>

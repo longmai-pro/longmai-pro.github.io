@@ -779,14 +779,184 @@
       }
     }
 
+    // Also detect ZhongShu internal extreme divergences (e.g. sharp washout below ZD inside an extended hub like 3445 bottom!)
+    for (const hub of hubs) {
+      let lowestDown = null, prevDown = null;
+      let highestUp = null, prevUp = null;
+      for (let k = hub.startStrokeIdx; k <= hub.endStrokeIdx; k++) {
+        const s = strokes[k];
+        if (s.dir === -1) {
+          if (lowestDown && s.endPrice < lowestDown.endPrice) {
+            prevDown = lowestDown;
+            lowestDown = s;
+          } else if (!lowestDown) {
+            lowestDown = s;
+          }
+        } else {
+          if (highestUp && s.endPrice > highestUp.endPrice) {
+            prevUp = highestUp;
+            highestUp = s;
+          } else if (!highestUp) {
+            highestUp = s;
+          }
+        }
+      }
+      if (lowestDown && lowestDown.endPrice < hub.zd * 0.992) {
+        const ref = prevDown || (hub.entryStrokeIdx >= 0 && strokes[hub.entryStrokeIdx]?.dir === -1 ? strokes[hub.entryStrokeIdx] : null);
+        const div = isDivergent(ref, lowestDown);
+        if (div.ok) {
+          pushSig({
+            code: "1B",
+            label: "一买·背驰底",
+            side: "buy",
+            rawIdx: lowestDown.endRaw,
+            price: lowestDown.endPrice,
+            time: bars[lowestDown.endRaw]?.t || "",
+            hubId: hub.id,
+            detail: `下破中枢${hub.id}下沿创新低 (${lowestDown.endPrice.toFixed(2)}) 但MACD力度衰减至 ${Math.round(div.ratio * 100)}%，构成底背驰机会`
+          });
+        }
+      }
+      if (highestUp && highestUp.endPrice > hub.zg * 1.008) {
+        const ref = prevUp || (hub.entryStrokeIdx >= 0 && strokes[hub.entryStrokeIdx]?.dir === 1 ? strokes[hub.entryStrokeIdx] : null);
+        const div = isDivergent(ref, highestUp);
+        if (div.ok) {
+          pushSig({
+            code: "1S",
+            label: "一卖·背驰顶",
+            side: "sell",
+            rawIdx: highestUp.endRaw,
+            price: highestUp.endPrice,
+            time: bars[highestUp.endRaw]?.t || "",
+            hubId: hub.id,
+            detail: `上破中枢${hub.id}上沿创新高 (${highestUp.endPrice.toFixed(2)}) 但MACD力度衰减至 ${Math.round(div.ratio * 100)}%，警惕顶背驰风险`
+          });
+        }
+      }
+    }
+
+    // Build Opportunity & Risk tactical callouts (机会与风险标注: ZG压力/ZD支撑/放量突破/破位风险)
+    const callouts = [];
+    const seenCallout = new Set();
+    const pushCallout = (c) => {
+      if (seenCallout.has(c.rawIdx)) return;
+      // Avoid overlapping an existing 1B/2B/3B/1S/2S/3S signal on the exact same bar
+      if (signals.some((s) => Math.abs(s.rawIdx - c.rawIdx) <= 1)) return;
+      seenCallout.add(c.rawIdx);
+      callouts.push(c);
+    };
+
+    for (const hub of hubs) {
+      const band = Math.max(0.01, hub.zg - hub.zd);
+      const tol = Math.max(hub.zd * 0.012, band * 0.16);
+      for (let k = hub.startStrokeIdx; k <= Math.min(strokes.length - 1, hub.endStrokeIdx + 2); k++) {
+        const s = strokes[k];
+        if (s.dir === -1) {
+          // Bottom of downward stroke holds right near ZD -> Low-buy support opportunity
+          if (Math.abs(s.endPrice - hub.zd) <= tol && k > hub.startStrokeIdx) {
+            pushCallout({
+              kind: "opp",
+              label: "机会·ZD支撑",
+              rawIdx: s.endRaw,
+              price: s.endPrice,
+              time: bars[s.endRaw]?.t || "",
+              detail: `回踩中枢${hub.id}下沿 ZD(${hub.zd.toFixed(2)}) 附近形成底分型止跌，具备中枢震荡低吸机会`
+            });
+          } else if (s.endPrice < hub.zd - tol) {
+            pushCallout({
+              kind: "risk",
+              label: "风险·破位ZD",
+              rawIdx: s.endRaw,
+              price: s.endPrice,
+              time: bars[s.endRaw]?.t || "",
+              detail: `向下击穿中枢${hub.id}下沿 ZD(${hub.zd.toFixed(2)})，警惕反抽不过形成三卖风险`
+            });
+          }
+        } else {
+          // Top of upward stroke stalls right near ZG -> Resistance risk
+          if (Math.abs(s.endPrice - hub.zg) <= tol && k > hub.startStrokeIdx) {
+            pushCallout({
+              kind: "risk",
+              label: "风险·ZG承压",
+              rawIdx: s.endRaw,
+              price: s.endPrice,
+              time: bars[s.endRaw]?.t || "",
+              detail: `上冲中枢${hub.id}上沿 ZG(${hub.zg.toFixed(2)}) 附近出现顶分型遇阻，注意高抛减仓风险`
+            });
+          } else if (s.endPrice > hub.zg + tol && k >= hub.endStrokeIdx) {
+            pushCallout({
+              kind: "opp",
+              label: "机会·突破ZG",
+              rawIdx: s.endRaw,
+              price: s.endPrice,
+              time: bars[s.endRaw]?.t || "",
+              detail: `有效突破中枢${hub.id}上沿 ZG(${hub.zg.toFixed(2)})，重点观察次笔回踩不破 ZG 的三买机会`
+            });
+          }
+        }
+      }
+    }
+
     signals.sort((a, b) => a.rawIdx - b.rawIdx);
-    return signals;
+    callouts.sort((a, b) => a.rawIdx - b.rawIdx);
+    return { signals, callouts };
   }
 
   // -------------------------------------------------------------------------
-  // 8. Comprehensive Diagnostics Summary (走势定性 + 动力学背驰面板数据)
+  // 8. Automatic Trendlines & Hub-to-Hub Trend Vectors (趋势通道与中枢趋势)
   // -------------------------------------------------------------------------
-  function buildDiagnostics(bars, strokes, pendingStroke, segments, hubs, signals, ind) {
+  function buildTrendGeometry(strokes, hubs) {
+    const trendLines = [];
+    // Latest 2 confirmed tops -> resistance trendline; latest 2 confirmed bottoms -> support trendline
+    const tops = strokes.filter((s) => s.dir === 1).map((s) => ({ idx: s.endRaw, price: s.endPrice }));
+    const bots = strokes.filter((s) => s.dir === -1).map((s) => ({ idx: s.endRaw, price: s.endPrice }));
+
+    if (tops.length >= 2) {
+      const a = tops[tops.length - 2], b = tops[tops.length - 1];
+      if (b.idx > a.idx) {
+        trendLines.push({
+          kind: b.price < a.price ? "down_res" : "up_res",
+          label: b.price < a.price ? "下降压力线" : "上沿阻力线",
+          i1: a.idx, p1: a.price, i2: b.idx, p2: b.price
+        });
+      }
+    }
+    if (bots.length >= 2) {
+      const a = bots[bots.length - 2], b = bots[bots.length - 1];
+      if (b.idx > a.idx) {
+        trendLines.push({
+          kind: b.price > a.price ? "up_sup" : "down_sup",
+          label: b.price > a.price ? "上升支撑线" : "下沿支撑线",
+          i1: a.idx, p1: a.price, i2: b.idx, p2: b.price
+        });
+      }
+    }
+
+    const hubArrows = [];
+    for (let i = 1; i < hubs.length; i++) {
+      const h1 = hubs[i - 1], h2 = hubs[i];
+      let type = "expand", label = "中枢扩展震荡";
+      if (h2.zd > h1.zg) { type = "up"; label = "上涨趋势 ↑"; }
+      else if (h2.zg < h1.zd) { type = "down"; label = "下跌趋势 ↓"; }
+      else if ((h2.zg + h2.zd) / 2 > (h1.zg + h1.zd) / 2) { type = "up_mild"; label = "中枢重心上移 ↗"; }
+      else { type = "down_mild"; label = "中枢重心下移 ↘"; }
+      hubArrows.push({
+        type,
+        label,
+        x1: Math.round((h1.startRaw + h1.endRaw) / 2),
+        y1: (h1.zg + h1.zd) / 2,
+        x2: Math.round((h2.startRaw + h2.endRaw) / 2),
+        y2: (h2.zg + h2.zd) / 2
+      });
+    }
+
+    return { trendLines, hubArrows };
+  }
+
+  // -------------------------------------------------------------------------
+  // 9. Comprehensive Diagnostics + Actionable Opportunity & Risk Report
+  // -------------------------------------------------------------------------
+  function buildDiagnostics(bars, strokes, pendingStroke, segments, hubs, signals, callouts, ind) {
     const lastBar = bars[bars.length - 1];
     const lastPx = lastBar?.c || 0;
     const lastHub = hubs[hubs.length - 1] || null;
@@ -795,47 +965,75 @@
 
     let regime = "结构演化中";
     let regimeTone = "neutral";
+    let trendDetail = "等待 3 笔重叠形成标准中枢后再定方向";
     if (lastHub) {
       if (lastPx > lastHub.gg) {
         regime = "向上突破离开段 · 主升强攻";
         regimeTone = "bull";
+        trendDetail = `已站上中枢#${lastHub.id}最高点 GG(${lastHub.gg.toFixed(2)})，处于强多头离开段`;
       } else if (lastPx < lastHub.dd) {
         regime = "向下破位离开段 · 寻底背驰";
         regimeTone = "bear";
+        trendDetail = `已跌破中枢#${lastHub.id}最低点 DD(${lastHub.dd.toFixed(2)})，空头主导，等待背驰底分型`;
       } else if (prevHub && lastHub.zd > prevHub.zg) {
-        regime = "上涨趋势（双中枢抬升）";
+        regime = "标准上涨趋势（双中枢抬升）";
         regimeTone = "bull";
+        trendDetail = `中枢#${lastHub.id}整体高于中枢#${prevHub.id}，主趋势向上，回调以低吸/三买为主`;
       } else if (prevHub && lastHub.zg < prevHub.zd) {
-        regime = "下跌趋势（双中枢下移）";
+        regime = "标准下跌趋势（双中枢下移）";
         regimeTone = "bear";
+        trendDetail = `中枢#${lastHub.id}整体低于中枢#${prevHub.id}，大趋势偏空，反弹遇 ZG 注意减仓`;
       } else if (lastPx > lastHub.zg) {
         regime = "中枢上方强震荡 · 盯三买";
         regimeTone = "bull";
+        trendDetail = `位于中枢上沿 ZG(${lastHub.zg.toFixed(2)}) 之上，回踩不破 ZG 即触发三买确认`;
       } else if (lastPx < lastHub.zd) {
         regime = "中枢下方弱势区 · 防三卖";
         regimeTone = "bear";
+        trendDetail = `跌落中枢下沿 ZD(${lastHub.zd.toFixed(2)}) 之下，反抽不能重回中枢内部则构成三卖`;
       } else {
-        regime = "中枢区间震荡";
+        regime = "中枢区间震荡（高抛低吸）";
         regimeTone = "neutral";
+        trendDetail = `运行于 [${lastHub.zd.toFixed(2)} – ${lastHub.zg.toFixed(2)}] 中枢内部，遵循「下沿低吸、上沿高抛」`;
       }
     }
 
-    // Position relative to latest ZhongShu
     let hubPos = "暂无成型中枢";
     if (lastHub) {
-      if (lastPx > lastHub.gg) hubPos = `突破 GG(${lastHub.gg.toFixed(2)}) 之上 · 强攻`;
-      else if (lastPx > lastHub.zg) hubPos = `位于 ZG(${lastHub.zg.toFixed(2)}) 上方 · 盯三买`;
-      else if (lastPx >= lastHub.zd) hubPos = `中枢 [${lastHub.zd.toFixed(2)}–${lastHub.zg.toFixed(2)}] 内部震荡`;
-      else if (lastPx >= lastHub.dd) hubPos = `跌破 ZD(${lastHub.zd.toFixed(2)}) 下方 · 防三卖`;
-      else hubPos = `跌破 DD(${lastHub.dd.toFixed(2)}) 新低 · 盯底背驰`;
+      const dZg = (((lastPx / lastHub.zg) - 1) * 100).toFixed(1);
+      const dZd = (((lastPx / lastHub.zd) - 1) * 100).toFixed(1);
+      if (lastPx > lastHub.gg) hubPos = `高于 GG(${lastHub.gg.toFixed(2)}) · 距 ZG ${dZg >= 0 ? "+" : ""}${dZg}%`;
+      else if (lastPx > lastHub.zg) hubPos = `站上 ZG(${lastHub.zg.toFixed(2)}) (${dZg >= 0 ? "+" : ""}${dZg}%) · 盯三买回踩`;
+      else if (lastPx >= lastHub.zd) hubPos = `中枢内震荡 · 距上沿ZG ${dZg}% / 距下沿ZD +${dZd}%`;
+      else if (lastPx >= lastHub.dd) hubPos = `跌破 ZD(${lastHub.zd.toFixed(2)}) (${dZd}%) · 谨防三卖`;
+      else hubPos = `跌破 DD(${lastHub.dd.toFixed(2)}) 新低 · 盯MACD底背驰`;
     }
 
-    // MACD Force Comparison (latest hub entry vs exit, or last two same-dir strokes)
+    // MACD Force Comparison (aligned with active breakout stroke!)
     let divCompare = null;
     if (lastHub) {
-      const sA = lastHub.entryStrokeIdx >= 0 ? strokes[lastHub.entryStrokeIdx] : strokes[lastHub.startStrokeIdx];
-      let sB = lastHub.exitStrokeIdx >= 0 ? strokes[lastHub.exitStrokeIdx] : (pendingStroke || lastStroke);
+      let sB = null;
+      if (pendingStroke && ((pendingStroke.dir === 1 && lastPx > lastHub.zg) || (pendingStroke.dir === -1 && lastPx < lastHub.zd))) {
+        sB = { ...pendingStroke, macd: computeStrokeMacd(pendingStroke, ind) };
+      } else if (lastHub.exitStrokeIdx >= 0) {
+        sB = strokes[lastHub.exitStrokeIdx];
+      } else if (pendingStroke) {
+        sB = { ...pendingStroke, macd: computeStrokeMacd(pendingStroke, ind) };
+      } else {
+        sB = lastStroke;
+      }
       if (sB && !sB.macd) sB = { ...sB, macd: computeStrokeMacd(sB, ind) };
+
+      let sA = (lastHub.entryStrokeIdx >= 0 && sB && strokes[lastHub.entryStrokeIdx]?.dir === sB.dir)
+        ? strokes[lastHub.entryStrokeIdx]
+        : null;
+      if (!sA && sB) {
+        for (let k = lastHub.startStrokeIdx; k <= lastHub.endStrokeIdx; k++) {
+          if (strokes[k]?.dir === sB.dir && (!sA || strokes[k].macd.force > sA.macd.force)) {
+            sA = strokes[k];
+          }
+        }
+      }
       if (sA && sB && sA.dir === sB.dir) {
         const f1 = Math.max(0.0001, sA.macd.force);
         const f2 = sB.macd.force;
@@ -870,21 +1068,71 @@
       };
     }
 
+    // Structured Opportunity & Risk Action Bullets (机会 vs 风险)
+    const opportunities = [];
+    const risks = [];
+    if (lastHub) {
+      if (lastPx >= lastHub.zg) {
+        opportunities.push(`突破确认：回调不破 ZG(${lastHub.zg.toFixed(2)}) 并出底分型 → 经典三买 (3B) 机会`);
+        risks.push(`拉高风险：若远离 ZG 且次级别 MACD 红柱缩窄，防顶背驰一卖 (1S) 回调`);
+        risks.push(`假突破防线：有效跌回 ZG(${lastHub.zg.toFixed(2)}) 下方则重回中枢震荡`);
+      } else if (lastPx >= lastHub.zd) {
+        opportunities.push(`震荡低吸：回踩中枢下沿 ZD(${lastHub.zd.toFixed(2)}) 附近出底分型可轻仓博弈反弹`);
+        opportunities.push(`右侧突破：放量站稳 ZG(${lastHub.zg.toFixed(2)}) 上方可切换至主升突破跟踪`);
+        risks.push(`上沿承压：反弹靠近 ZG(${lastHub.zg.toFixed(2)}) 遇顶分型注意兑现，勿追高`);
+        risks.push(`破位警戒：若放量跌破 ZD(${lastHub.zd.toFixed(2)}) 且反抽不过将演变为三卖 (3S)`);
+      } else {
+        opportunities.push(`底背驰博弈：下杀若在 DD(${lastHub.dd.toFixed(2)}) 下方出现 MACD 绿柱缩短 + 底分型，关注一买/二买`);
+        opportunities.push(`收复机会：强势拉回 ZD(${lastHub.zd.toFixed(2)}) 上方并站稳则化解破位风险`);
+        risks.push(`三卖风险：当前位于 ZD(${lastHub.zd.toFixed(2)}) 下方，反抽不过 ZD 极易触发加速下杀`);
+        risks.push(`趋势防守：在未出底背驰与二买确认前，严格控制仓位不盲目抄底`);
+      }
+      if (lastHub.upgraded) {
+        risks.push(`中枢升级：本中枢已延伸 ${lastHub.strokeCount} 笔（≥9笔），随时可能发生大级别变盘`);
+      }
+    } else {
+      opportunities.push(`结构蓄势中：可下钻 30分 / 5分 次级别寻找更清晰的中枢与一二三买点`);
+      risks.push(`尚未形成本级别标准 3 笔中枢，轻仓观望为主，严守前低止损`);
+    }
+
+    if (divCompare?.weaker && divCompare.dir === 1) {
+      risks.unshift(`背驰预警：当前上攻笔 MACD 面积萎缩至 ${divCompare.ratioPct}%，短线警惕顶背驰回撤`);
+    } else if (divCompare?.weaker && divCompare.dir === -1) {
+      opportunities.unshift(`底背驰信号：当前下杀笔 MACD 面积萎缩至 ${divCompare.ratioPct}%，重点盯次级别底分型转折`);
+    }
+
+    const activeStroke = pendingStroke || lastStroke;
+    const strokeDesc = activeStroke
+      ? `当前处于${activeStroke.dir === 1 ? "向上" : "向下"}${activeStroke.confirmed ? "已确认笔" : "进行中虚线笔"}（${activeStroke.pct >= 0 ? "+" : ""}${activeStroke.pct}% · ${activeStroke.barsCount}根K线）`
+      : "暂无成型笔";
+
+    // Merge recent signals + tactical callouts for clickable feed
+    const recentEvents = [
+      ...signals.map((s) => ({ ...s, kind: s.side === "buy" ? "buy" : "sell", isCore: true })),
+      ...callouts.map((c) => ({ code: c.kind === "opp" ? "OPP" : "RISK", label: c.label, side: c.kind === "opp" ? "buy" : "sell", rawIdx: c.rawIdx, price: c.price, time: c.time, detail: c.detail, kind: c.kind, isCore: false }))
+    ].sort((a, b) => b.rawIdx - a.rawIdx).slice(0, 12);
+
     return {
       regime,
       regimeTone,
+      trendDetail,
+      strokeDesc,
       hubPos,
       lastHub,
       lastStroke,
       pendingStroke,
       divCompare,
+      opportunities,
+      risks,
       recentSignals: [...signals].reverse().slice(0, 8),
+      recentEvents,
       counts: {
         bars: bars.length,
         strokes: strokes.length,
         segments: segments.length,
         hubs: hubs.length,
-        signals: signals.length
+        signals: signals.length,
+        callouts: callouts.length
       }
     };
   }
@@ -900,8 +1148,9 @@
     const { pivots, strokes, pendingStroke } = buildStrokes(merged, fractals, bars, mode);
     const segments = buildSegments(strokes);
     const hubs = buildZhongShu(strokes);
-    const signals = detectSignals(strokes, hubs, ind, bars);
-    const diag = buildDiagnostics(bars, strokes, pendingStroke, segments, hubs, signals, ind);
+    const { signals, callouts } = detectSignals(strokes, hubs, ind, bars);
+    const { trendLines, hubArrows } = buildTrendGeometry(strokes, hubs);
+    const diag = buildDiagnostics(bars, strokes, pendingStroke, segments, hubs, signals, callouts, ind);
     return {
       bars,
       ind,
@@ -913,6 +1162,9 @@
       segments,
       hubs,
       signals,
+      callouts,
+      trendLines,
+      hubArrows,
       diag
     };
   }
