@@ -1350,7 +1350,7 @@
     // Export Daily Review MD
     document.getElementById("btnExportReview")?.addEventListener("click", exportDailyReviewMarkdown);
 
-    // Pro Trader Keyboard Shortcuts (1-5, [/], D, S, ?, Esc)
+    // Pro Trader Keyboard Shortcuts (1-6, [/], D, S, ?, Esc)
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (document.getElementById("heroFsModal")?.classList.contains("open")) { closeHeroFullscreen(); return; }
@@ -1359,8 +1359,8 @@
       const tag = (document.activeElement?.tagName || "").toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key >= "1" && e.key <= "5") {
-        const order = LM.TAB_ORDER || ["p01", "p03", "p04", "p02", "p05"];
+      if (e.key >= "1" && e.key <= "6") {
+        const order = LM.TAB_ORDER || ["p01", "p03", "p04", "p02", "p05", "p06"];
         const targetTab = order[+e.key - 1];
         if (targetTab) LM.switchTab(targetTab);
         return;

@@ -12,7 +12,7 @@
   if (window.__LM18_BOOTED) return;
   window.__LM18_BOOTED = true;
 
-  const VERSION = "v21.0";
+  const VERSION = "v22.0";
   const SEEN_KEY = "longmai_seen_version";
   const PREFS_KEY = "longmai_v19_prefs";
 
@@ -1487,18 +1487,30 @@
         <div class="v18-log-body">
           <div class="v18-log-ver current">
             <div class="v18-log-vh">
-              <b>${VERSION}（最新）· 全网 8 平台人气热度聚合雷达（热门聚合 TOP 10 × 4 列全网人气矩阵）</b>
+              <b>${VERSION}（最新）· 06 缠论分析（TradingView 专业多周期自动画笔/线段/中枢/买卖点终端）</b>
+              <span>2026-12-06</span>
+            </div>
+            <ul>
+              <li><b>严格实现缠中说禅 108 课核心规则</b>：全自动执行 <b>K 线包含处理（向上高高 / 向下低低）→ 顶底分型 → 成笔（一键切换新笔/老笔/灵敏笔）→ 特征序列线段 → 中枢（ZG/ZD/GG/DD 及动态延伸）→ MACD(12,26,9) 进入段 vs 离开段背驰量化 → 一二三类买卖点（1B/2B/类2B/3B/1S/2S/3S）</b>自动标注。</li>
+              <li><b>TradingView Pro 级交互画布</b>：高分屏 Canvas 60fps 丝滑滚轮缩放与拖拽平移，支持 <b>5分 / 15分 / 30分 / 60分 / 日线 / 周线</b> 区间套多周期直连切换；内置左侧画图工具栏（趋势线、水平支撑/阻力线、手动中枢框、涨跌幅/K线测距尺）与同步 MACD 副图。</li>
+              <li><b>全站联动</b>：任意个股看盘抽屉顶部新增 <code>📐 缠论分析</code> 一键直达，右侧诊断栏实时输出走势定性、中枢坐标、MACD 力度衰减比与可点击定位的买卖点清单。</li>
+            </ul>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+              <button type="button" class="zbtn on" data-v18-jump="chan-studio">📐 立即打开 06 缠论分析 (TradingView) →</button>
+              <button type="button" class="zbtn" data-v18-jump="hot-radar">🔥 查看 05 全网人气聚合 →</button>
+            </div>
+          </div>
+
+          <div class="v18-log-ver">
+            <div class="v18-log-vh">
+              <b>v21.0 · 全网 8 平台人气热度聚合雷达（热门聚合 TOP 10 × 4 列全网人气矩阵）</b>
               <span>2026-12-06</span>
             </div>
             <ul>
               <li><b>新增「05 全网人气」作战区</b>：顶部「热门聚合 TOP 10」自动计算全网跨平台人气加权交集（含金/银/铜牌与各平台精确名次徽章，如东财/同花顺/淘股吧/财联社），下方 4 列卡片直出 8 大平台人气榜。</li>
               <li><b>5 大平台浏览器直连实时抓取 + 3 大平台快照与实时行情独立补齐</b>：东方财富人气榜、同花顺人气榜、百度股市通热搜、同花顺飙升榜、选股宝异动热榜均零跨域直连；淘股吧、财联社、雪球热股通过云端快照 + 腾讯实时行情毫秒补齐现价/涨跌幅/成交额。</li>
-              <li><b>无缝联动全站看盘与自选</b>：点击任意聚合卡或榜单行即滑出个股抽屉直看 160 日 K 线 + 实时量价分时；支持单榜紧凑/详细切换、多平台共振 (≥2榜) / 涨停连板 / 反包多板一键筛选，以及一键 ☆ 加入左侧自选盯盘。</li>
+              <li><b>全色标体系与悬停全网联动</b>：8 大平台专属色系、涨停红胶囊、多榜共振分级标、以及鼠标悬停同股全网联动高亮。</li>
             </ul>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-              <button type="button" class="zbtn on" data-v18-jump="hot-radar">🔥 立即体验 05 全网人气聚合 →</button>
-              <button type="button" class="zbtn" data-v18-jump="cycle">查看周期龙再龙 →</button>
-            </div>
           </div>
 
           <div class="v18-log-ver">
@@ -1590,7 +1602,9 @@
         const act = btn.dataset.v18Jump;
         modal.classList.remove("open");
         const lm = getLM();
-        if (act === "hot-radar") {
+        if (act === "chan-studio") {
+          lm?.switchTab?.("p06");
+        } else if (act === "hot-radar") {
           lm?.switchTab?.("p05");
         } else if (act === "cycle") {
           lm?.switchTab?.("p03");
