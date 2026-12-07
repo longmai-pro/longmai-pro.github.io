@@ -1,17 +1,20 @@
 /* ==========================================================================
-   LongMai v22.1 · TradingView-Style Retina Canvas Chan Theory Workstation
+   LongMai v23.0 · Official TradingView LightweightCharts Chan Theory Studio
    --------------------------------------------------------------------------
-   Features:
-     - Default to 上证指数 (sh000001) + Direct Inline Search for Any A-Share/Index
-     - Direct Zero-CORS Multi-Timeframe K-Lines (1m/5m/15m/30m/60m/日线/周线)
-     - 2x DPR Canvas: Candles + Volume + Synchronized MACD(12,26,9) Sub-Pane
-     - Rich Auto Chan Overlays: 包含K / 顶底分型 / 笔(新·老·灵敏) / 线段 / 中枢(ZG·ZD·GG·DD)
-       / 买卖点(1B·2B·3B·1S·2S·3S) / 风险与机会标注 / 趋势线·中枢趋势箭头·拐点价位与波段涨跌幅
-     - TradingView Drawing Rail: 十字平移 / 趋势线 / 水平价位线 / 手动中枢框 / 涨跌幅测距尺 / 撤销 / 清空
-     - Right Diagnostics Dock: 走势定性 / 区间套下钻 / 机会×风险警示 / 中枢坐标 / MACD背驰 / 事件流水
+   Core Architecture:
+     - Official TradingView LightweightCharts v4.2.3 (Hardware-Accelerated Canvas)
+     - 2-Pane 1:1 Synchronized Layout: Main Price+Volume Pane + MACD(12,26,9) Pane
+     - Native TradingView Kinetic Wheel-Zoom, Momentum Drag-Pan, Draggable Price/Time Axes
+     - Zero-DOM 2x DPR Synchronized Chan Theory Overlay (60-120fps):
+       包含K / 顶底分型 / 笔(新·老·灵敏) / 线段 / 中枢(ZG·ZD·GG·DD) / 趋势线 /
+       中枢趋势箭头 / 拐点价位与波段% / 一二三类买卖点 / 风险与机会战术标注 / 手动画线
+     - Default to 上证指数 (sh000001) + Direct Inline Search + 1m-Week Multi-Source Feed
    ========================================================================== */
 (() => {
   "use strict";
+
+  const LWC = () => window.LightweightCharts;
+  const TVC = () => window.LongMaiTVCore;
 
   const TF_LIST = [
     { id: "m1",   label: "1分" },
@@ -30,15 +33,28 @@
     { code: "000688", sym: "sh000688", name: "科创50",   short: "科创50", isIdx: true }
   ];
 
+  const LAYERS_META = [
+    { id: "fractals", label: "分型",      col: "#F23645" },
+    { id: "strokes",  label: "笔",        col: "#F59E0B" },
+    { id: "segments", label: "线段",      col: "#C084FC" },
+    { id: "hubs",     label: "中枢",      col: "#38BDF8" },
+    { id: "signals",  label: "买卖点",    col: "#10B981" },
+    { id: "callouts", label: "风险/机会", col: "#F97316" },
+    { id: "trends",   label: "趋势/价位", col: "#2DD4BF" },
+    { id: "ma",       label: "均线",      col: "#EC4899" },
+    { id: "merged",   label: "包含K",     col: "#818CF8" }
+  ];
+
   const ST = {
     mounted: false,
+    shellBuilt: false,
     sym: "sh000001",
     code: "000001",
     name: "上证指数",
     isIdx: true,
     tf: "day",
     biMode: "new",       // "new" | "old" | "loose"
-    lightCanvas: false,  // Default: Iconic TradingView Dark Obsidian (#131722)
+    lightCanvas: false,  // Iconic TradingView Obsidian (#131722)
     dockOpen: true,
     dockTab: "diag",     // "diag" | "stocks"
     fullscreen: false,
@@ -56,22 +72,27 @@
     },
     cache: new Map(),    // `${sym}_${tf}` -> { bars, qt }
     result: null,        // LongMaiChanEngine.analyze() output
-    qt: null,            // { px, prev, pct, name }
-    // Viewport state (bar index window)
-    viewStart: 0,
-    viewCount: 115,
-    hoverX: -1,
-    hoverY: -1,
+    tvBars: [],          // bars with _tvTime
+    qt: null,
     hoverIdx: -1,
-    // Manual drawings per `${sym}_${tf}`
     drawingsMap: new Map(),
-    draft: null,         // active 2-point drawing in progress
-    isPanning: false,
-    panStartX: 0,
-    panStartView: 0,
+    draft: null,
     loading: false,
-    layout: null,
     rafId: 0
+  };
+
+  // Persistent Official TradingView LightweightCharts instances
+  const TV = {
+    mainChart: null,
+    macdChart: null,
+    candleSeries: null,
+    volSeries: null,
+    maSeries: {},
+    macdHist: null,
+    difSeries: null,
+    deaSeries: null,
+    hubLines: [],
+    ro: null
   };
 
   const getLM = () => window.LM;
@@ -95,15 +116,8 @@
 
   function fmtTimeAxis(t, tf) {
     const s = String(t || "");
-    if (tf === "day" || tf === "week") return s.slice(2); // YY-MM-DD
+    if (tf === "day" || tf === "week") return s.slice(2);
     if (s.length >= 12) return `${s.slice(4, 6)}-${s.slice(6, 8)} ${s.slice(8, 10)}:${s.slice(10, 12)}`;
-    return s;
-  }
-
-  function fmtTimeShort(t, tf) {
-    const s = String(t || "");
-    if (tf === "day" || tf === "week") return s.slice(5); // MM-DD
-    if (s.length >= 12) return `${s.slice(4, 6)}/${s.slice(6, 8)} ${s.slice(8, 10)}:${s.slice(10, 12)}`;
     return s;
   }
 
@@ -113,8 +127,18 @@
     return ST.drawingsMap.get(key);
   }
 
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
   // -------------------------------------------------------------------------
-  // 1. Resilient Multi-Source Zero-CORS K-Line Fetcher (Tencent + Eastmoney Fallback)
+  // 1. Multi-Source Zero-CORS K-Line Fetcher (Tencent + Eastmoney Fallback)
   // -------------------------------------------------------------------------
   async function fetchJsonTimeout(url, ms = 7500) {
     const ctrl = new AbortController();
@@ -211,7 +235,6 @@
       }
     }
 
-    // Fallback to Eastmoney push2his (supports all 7 timeframes cleanly!)
     try {
       const payload = await fetchFromEastmoney(sym, tf, count);
       if (payload.bars.length) {
@@ -226,24 +249,269 @@
   }
 
   // -------------------------------------------------------------------------
-  // 2. Analyze & Reset View
+  // 2. Official TradingView LightweightCharts Persistent Dual-Pane Engine
   // -------------------------------------------------------------------------
+  function getTvPalette() {
+    const isLight = ST.lightCanvas;
+    return isLight
+      ? {
+          bg: "#FFFFFF",
+          text: "#64748B",
+          grid: "rgba(15, 23, 42, 0.06)",
+          border: "#E2E8F0",
+          cross: "rgba(15, 23, 42, 0.40)",
+          labelBg: "#1E293B"
+        }
+      : {
+          bg: "#131722",
+          text: "#868D9E",
+          grid: "rgba(42, 46, 57, 0.72)",
+          border: "#2A2E39",
+          cross: "rgba(209, 212, 220, 0.45)",
+          labelBg: "#363A45"
+        };
+  }
+
+  function initTradingViewCharts() {
+    const lwc = LWC();
+    const mainMount = document.getElementById("tvMainMount");
+    const macdMount = document.getElementById("tvMacdMount");
+    const stage = document.getElementById("tvChanStage");
+    if (!lwc || !mainMount || !macdMount || !stage) return;
+
+    if (TV.mainChart) return; // Already mounted!
+
+    const pal = getTvPalette();
+    const W = Math.max(320, mainMount.clientWidth || stage.clientWidth || 800);
+    const H1 = Math.max(240, mainMount.clientHeight || 420);
+    const H2 = Math.max(100, macdMount.clientHeight || 145);
+
+    const baseOpts = {
+      layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 10.5 },
+      grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
+      crosshair: {
+        mode: lwc.CrosshairMode.Normal,
+        vertLine: { color: pal.cross, width: 1, style: lwc.LineStyle.Dashed, labelBackgroundColor: pal.labelBg },
+        horzLine: { color: pal.cross, width: 1, style: lwc.LineStyle.Dashed, labelBackgroundColor: pal.labelBg }
+      },
+      rightPriceScale: { borderColor: pal.border, minimumWidth: 66 },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+      handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true }
+    };
+
+    const mainChart = lwc.createChart(mainMount, {
+      ...baseOpts,
+      width: W,
+      height: H1,
+      rightPriceScale: { ...baseOpts.rightPriceScale, scaleMargins: { top: 0.14, bottom: 0.18 } },
+      timeScale: { borderColor: pal.border, visible: false, rightOffset: 8, barSpacing: 8, minBarSpacing: 2.5 }
+    });
+
+    const macdChart = lwc.createChart(macdMount, {
+      ...baseOpts,
+      width: W,
+      height: H2,
+      rightPriceScale: { ...baseOpts.rightPriceScale, scaleMargins: { top: 0.14, bottom: 0.10 } },
+      timeScale: { borderColor: pal.border, visible: true, rightOffset: 8, barSpacing: 8, minBarSpacing: 2.5, timeVisible: true, secondsVisible: false }
+    });
+
+    const candleSeries = mainChart.addCandlestickSeries({
+      upColor: "#F23645",
+      downColor: "#089981",
+      borderVisible: false,
+      wickUpColor: "#F23645",
+      wickDownColor: "#089981"
+    });
+
+    const volSeries = mainChart.addHistogramSeries({
+      priceFormat: { type: "volume" },
+      priceScaleId: "",
+      priceLineVisible: false,
+      lastValueVisible: false
+    });
+    mainChart.priceScale("").applyOptions({ scaleMargins: { top: 0.85, bottom: 0 } });
+
+    const maColors = { ma5: "#F59E0B", ma10: "#38BDF8", ma20: "#A855F7", ma60: "#EC4899" };
+    const maSeries = {};
+    for (const [k, col] of Object.entries(maColors)) {
+      maSeries[k] = mainChart.addLineSeries({
+        color: col,
+        lineWidth: 1.25,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false
+      });
+    }
+
+    const macdHist = macdChart.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false });
+    const difSeries = macdChart.addLineSeries({ color: "#F59E0B", lineWidth: 1.35, priceLineVisible: false, lastValueVisible: false });
+    const deaSeries = macdChart.addLineSeries({ color: "#38BDF8", lineWidth: 1.35, priceLineVisible: false, lastValueVisible: false });
+    difSeries.createPriceLine({ price: 0, color: "rgba(148,163,184,0.35)", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: false, title: "" });
+
+    // 1:1 Bidirectional Time-Scale Lock + 60fps Chan Overlay Redraw
+    if (TVC()?.linkTimeScales) {
+      TVC().linkTimeScales(mainChart, macdChart, () => scheduleOverlayDraw());
+    } else {
+      mainChart.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+        if (r) try { macdChart.timeScale().setVisibleLogicalRange(r); } catch {}
+        scheduleOverlayDraw();
+      });
+    }
+
+    // 1:1 Crosshair Sync + Live HUD & MACD Readout
+    const onCross = (src, dst, dstSer, isMain) => (param) => {
+      const bars = ST.tvBars;
+      if (!bars.length) return;
+      if (!param || param.logical == null || !param.point || param.point.x < 0) {
+        ST.hoverIdx = -1;
+        try { dst.clearCrosshairPosition(); } catch {}
+        updateHud(bars.length - 1);
+        updateMacdHud(bars.length - 1);
+        return;
+      }
+      const idx = Math.max(0, Math.min(bars.length - 1, Math.round(param.logical)));
+      ST.hoverIdx = idx;
+      const b = bars[idx];
+      try {
+        const val = isMain ? (ST.result?.ind?.dif?.[idx] ?? 0) : b.c;
+        dst.setCrosshairPosition(val, b._tvTime, dstSer);
+      } catch {}
+      updateHud(idx);
+      updateMacdHud(idx);
+    };
+    mainChart.subscribeCrosshairMove(onCross(mainChart, macdChart, difSeries, true));
+    macdChart.subscribeCrosshairMove(onCross(macdChart, mainChart, candleSeries, false));
+
+    // Responsive ResizeObserver
+    const ro = new ResizeObserver(() => {
+      const mw = mainMount.clientWidth;
+      const mh = mainMount.clientHeight;
+      const dh = macdMount.clientHeight;
+      if (mw > 60 && mh > 80) {
+        mainChart.applyOptions({ width: mw, height: mh });
+        macdChart.applyOptions({ width: mw, height: Math.max(80, dh) });
+        scheduleOverlayDraw();
+      }
+    });
+    ro.observe(stage);
+
+    TV.mainChart = mainChart;
+    TV.macdChart = macdChart;
+    TV.candleSeries = candleSeries;
+    TV.volSeries = volSeries;
+    TV.maSeries = maSeries;
+    TV.macdHist = macdHist;
+    TV.difSeries = difSeries;
+    TV.deaSeries = deaSeries;
+    TV.ro = ro;
+
+    bindOverlayDrawingEvents();
+  }
+
+  function applyChartTheme() {
+    if (!TV.mainChart || !TV.macdChart) return;
+    const pal = getTvPalette();
+    const opts = {
+      layout: { background: { color: pal.bg }, textColor: pal.text },
+      grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
+      crosshair: {
+        vertLine: { color: pal.cross, labelBackgroundColor: pal.labelBg },
+        horzLine: { color: pal.cross, labelBackgroundColor: pal.labelBg }
+      },
+      rightPriceScale: { borderColor: pal.border },
+      timeScale: { borderColor: pal.border }
+    };
+    TV.mainChart.applyOptions(opts);
+    TV.macdChart.applyOptions(opts);
+    scheduleOverlayDraw();
+  }
+
   function runAnalysis(keepView = false) {
     const cached = ST.cache.get(`${ST.sym}_${ST.tf}`);
-    const bars = cached?.bars || [];
-    if (!bars.length || !window.LongMaiChanEngine) {
+    const rawBars = cached?.bars || [];
+    if (!rawBars.length || !window.LongMaiChanEngine) {
       ST.result = null;
+      ST.tvBars = [];
       return;
     }
-    ST.result = window.LongMaiChanEngine.analyze(bars, { biMode: ST.biMode });
-    if (!keepView) {
-      ST.viewCount = Math.min(bars.length, ST.tf === "week" ? 105 : 115);
-      ST.viewStart = Math.max(0, bars.length - ST.viewCount);
-    } else {
-      ST.viewCount = Math.max(24, Math.min(bars.length, ST.viewCount));
-      ST.viewStart = Math.max(0, Math.min(bars.length - ST.viewCount, ST.viewStart));
+
+    const isMin = ST.tf.startsWith("m");
+    const tvBars = TVC()?.normalizeBars ? TVC().normalizeBars(rawBars, isMin) : rawBars;
+    ST.tvBars = tvBars;
+    ST.result = window.LongMaiChanEngine.analyze(tvBars, { biMode: ST.biMode });
+
+    initTradingViewCharts();
+    if (TV.mainChart && TV.candleSeries) {
+      TV.macdChart.applyOptions({
+        timeScale: { timeVisible: isMin, secondsVisible: false }
+      });
+
+      TV.candleSeries.setData(tvBars.map((b) => ({ time: b._tvTime, open: b.o, high: b.h, low: b.l, close: b.c })));
+      TV.volSeries.setData(tvBars.map((b) => ({
+        time: b._tvTime,
+        value: b.v || 0,
+        color: b.c >= b.o ? "rgba(242, 54, 69, 0.45)" : "rgba(8, 153, 129, 0.45)"
+      })));
+
+      const ind = ST.result.ind;
+      for (const k of ["ma5", "ma10", "ma20", "ma60"]) {
+        const pts = [];
+        for (let i = 0; i < tvBars.length; i++) {
+          if (ind[k][i] != null && Number.isFinite(ind[k][i])) pts.push({ time: tvBars[i]._tvTime, value: ind[k][i] });
+        }
+        TV.maSeries[k].setData(pts);
+        TV.maSeries[k].applyOptions({ visible: !!ST.layers.ma });
+      }
+
+      TV.macdHist.setData(tvBars.map((b, i) => ({
+        time: b._tvTime,
+        value: ind.hist[i] || 0,
+        color: (ind.hist[i] || 0) >= 0 ? "rgba(242, 54, 69, 0.78)" : "rgba(8, 153, 129, 0.78)"
+      })));
+      TV.difSeries.setData(tvBars.map((b, i) => ({ time: b._tvTime, value: ind.dif[i] || 0 })));
+      TV.deaSeries.setData(tvBars.map((b, i) => ({ time: b._tvTime, value: ind.dea[i] || 0 })));
+
+      syncHubPriceLines();
+
+      if (!keepView) {
+        const total = tvBars.length;
+        const win = Math.min(total, ST.tf === "week" ? 105 : 115);
+        const range = { from: Math.max(-0.5, total - win), to: total + 6 };
+        TV.mainChart.timeScale().setVisibleLogicalRange(range);
+        TV.macdChart.timeScale().setVisibleLogicalRange(range);
+      }
     }
+
+    updateHud(tvBars.length - 1);
+    updateMacdHud(tvBars.length - 1);
     updateSidebarSub();
+    renderDock();
+    scheduleOverlayDraw();
+  }
+
+  function syncHubPriceLines() {
+    if (!TV.candleSeries || !LWC()) return;
+    TV.hubLines.forEach((pl) => { try { TV.candleSeries.removePriceLine(pl); } catch {} });
+    TV.hubLines = [];
+    const hub = ST.result?.diag?.lastHub;
+    if (!hub || (!ST.layers.hubs && !ST.layers.trends)) return;
+    const lwc = LWC();
+    TV.hubLines.push(TV.candleSeries.createPriceLine({
+      price: hub.zg,
+      color: "#F59E0B",
+      lineWidth: 1,
+      lineStyle: lwc.LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: "ZG压力"
+    }));
+    TV.hubLines.push(TV.candleSeries.createPriceLine({
+      price: hub.zd,
+      color: "#38BDF8",
+      lineWidth: 1,
+      lineStyle: lwc.LineStyle.Dashed,
+      axisLabelVisible: true,
+      title: "ZD支撑"
+    }));
   }
 
   function updateSidebarSub() {
@@ -258,24 +526,24 @@
   }
 
   // -------------------------------------------------------------------------
-  // 3. Retina HTML5 Canvas Renderer (TradingView Pro Engine)
+  // 3. Synchronized 2x DPR Chan Theory Canvas Overlay (60-120fps on top of TV)
   // -------------------------------------------------------------------------
-  function scheduleDraw() {
+  function scheduleOverlayDraw() {
     if (ST.rafId) return;
     ST.rafId = requestAnimationFrame(() => {
       ST.rafId = 0;
-      drawCanvas();
+      drawChanOverlay();
     });
   }
 
-  function drawCanvas() {
-    const canvas = document.getElementById("tvChanCanvas");
-    const stage = document.getElementById("tvChanStage");
-    if (!canvas || !stage) return;
+  function drawChanOverlay() {
+    const canvas = document.getElementById("tvChanOverlay");
+    const mainMount = document.getElementById("tvMainMount");
+    if (!canvas || !mainMount || !TV.mainChart || !TV.candleSeries) return;
 
-    const W = stage.clientWidth;
-    const H = stage.clientHeight;
-    if (W < 80 || H < 120) return;
+    const W = mainMount.clientWidth;
+    const H = mainMount.clientHeight;
+    if (W < 80 || H < 80) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
@@ -285,18 +553,31 @@
 
     const ctx = canvas.getContext("2d");
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
 
-    // Palette
+    const R = ST.result;
+    const bars = ST.tvBars;
+    if (!R || !bars.length) return;
+
+    const ts = TV.mainChart.timeScale();
+    const range = ts.getVisibleLogicalRange();
+    if (!range) return;
+
+    const rightAxisW = 66;
+    const padLeft = 2;
+    const plotW = Math.max(100, W - rightAxisW - padLeft);
+    const priceTop = 44;
+    const priceBot = H - 6;
+
+    const start = Math.max(0, Math.floor(range.from) - 2);
+    const end = Math.min(bars.length - 1, Math.ceil(range.to) + 2);
+    const xOf = (idx) => ts.logicalToCoordinate(idx);
+    const yOf = (p) => TV.candleSeries.priceToCoordinate(p);
+
     const isLight = ST.lightCanvas;
     const C = {
-      bg: isLight ? "#FFFFFF" : "#131722",
-      grid: isLight ? "rgba(15, 23, 42, 0.06)" : "rgba(42, 46, 57, 0.72)",
-      sep: isLight ? "#E2E8F0" : "#2A2E39",
-      axisTxt: isLight ? "#64748B" : "#868D9E",
       up: "#F23645",
       dn: "#089981",
-      upFill: "#F23645",
-      dnFill: "#089981",
       biUp: isLight ? "#D97706" : "#F59E0B",
       biDn: isLight ? "#0284C7" : "#38BDF8",
       segUp: isLight ? "#9333EA" : "#C084FC",
@@ -305,237 +586,66 @@
       hubUpStroke: isLight ? "rgba(217, 119, 6, 0.72)" : "rgba(251, 191, 36, 0.78)",
       hubDnFill: isLight ? "rgba(14, 165, 233, 0.12)" : "rgba(56, 189, 248, 0.13)",
       hubDnStroke: isLight ? "rgba(2, 132, 199, 0.72)" : "rgba(56, 189, 248, 0.78)",
-      cross: isLight ? "rgba(15, 23, 42, 0.36)" : "rgba(209, 212, 220, 0.42)",
-      crossPillBg: isLight ? "#1E293B" : "#363A45",
-      crossPillTxt: "#FFFFFF",
       drawBlue: "#2962FF"
     };
 
-    ctx.fillStyle = C.bg;
-    ctx.fillRect(0, 0, W, H);
-
-    const R = ST.result;
-    if (!R || !R.bars.length) {
-      ctx.fillStyle = C.axisTxt;
-      ctx.font = "600 13px Inter, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(ST.loading ? "正在加载实时多周期 K 线并计算缠论结构…" : "暂无 K 线数据，请切换标的或重试", W / 2, H / 2);
-      return;
-    }
-
-    const bars = R.bars;
-    const ind = R.ind;
-    const total = bars.length;
-    const rightAxisW = 66;
-    const timeAxisH = 26;
-    const padLeft = 8;
-    const plotW = Math.max(120, W - rightAxisW - padLeft);
-    const availH = H - timeAxisH;
-
-    // 3 Pane vertical bands: Price (68%), Volume (10%), MACD (22%)
-    const priceTop = 44;
-    const priceH = Math.max(150, Math.round(availH * 0.66) - priceTop);
-    const priceBot = priceTop + priceH;
-    const volTop = priceBot + 4;
-    const volH = Math.max(36, Math.round(availH * 0.11));
-    const volBot = volTop + volH;
-    const macdTop = volBot + 16;
-    const macdBot = availH - 4;
-    const macdH = Math.max(60, macdBot - macdTop);
-
-    const start = Math.max(0, Math.min(total - 1, Math.floor(ST.viewStart)));
-    const count = Math.max(16, Math.min(total - start, Math.ceil(ST.viewCount)));
-    const end = Math.min(total - 1, start + count - 1);
-    const visibleN = Math.max(1, end - start + 1);
-    const stepX = plotW / visibleN;
-    const candleW = Math.max(2, Math.min(18, stepX * 0.68));
-
-    // Price scale min/max across visible candles (+ visible hubs ZG/ZD)
-    let minP = Infinity, maxP = -Infinity, maxV = 0;
-    for (let i = start; i <= end; i++) {
-      if (bars[i].l < minP) minP = bars[i].l;
-      if (bars[i].h > maxP) maxP = bars[i].h;
-      if (bars[i].v > maxV) maxV = bars[i].v;
-    }
-    const padP = (maxP - minP) * 0.11 || maxP * 0.03 || 1;
-    minP -= padP;
-    maxP += padP;
-
-    const xOf = (idx) => padLeft + (idx - start + 0.5) * stepX;
-    const yOf = (p) => priceTop + ((maxP - p) / Math.max(0.0001, maxP - minP)) * priceH;
-    const idxOfX = (x) => Math.max(0, Math.min(total - 1, Math.floor((x - padLeft) / stepX + start)));
-    const priceOfY = (y) => maxP - ((y - priceTop) / Math.max(1, priceH)) * (maxP - minP);
-
-    ST.layout = { W, H, padLeft, plotW, rightAxisW, priceTop, priceBot, priceH, volTop, volBot, macdTop, macdBot, macdH, start, end, count, stepX, minP, maxP, xOf, yOf, idxOfX, priceOfY };
-
-    // --- A. Gridlines & Right Price Axis ---
-    ctx.strokeStyle = C.grid;
-    ctx.lineWidth = 1;
-    ctx.font = "600 10.5px 'JetBrains Mono', monospace";
-    ctx.fillStyle = C.axisTxt;
-    ctx.textAlign = "left";
-
-    const pSteps = 6;
-    for (let k = 0; k <= pSteps; k++) {
-      const p = minP + ((maxP - minP) * k) / pSteps;
-      const y = Math.round(yOf(p)) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(padLeft, y);
-      ctx.lineTo(W - rightAxisW, y);
-      ctx.stroke();
-      ctx.fillText(p >= 1000 ? p.toFixed(1) : p.toFixed(2), W - rightAxisW + 6, y + 3.5);
-    }
-
-    // Vertical time gridlines
-    const tLabelCount = Math.max(4, Math.min(9, Math.floor(plotW / 108)));
-    const tStep = Math.max(1, Math.floor(visibleN / tLabelCount));
-    ctx.textAlign = "center";
-    for (let i = start; i <= end; i += tStep) {
-      const x = Math.round(xOf(i)) + 0.5;
-      ctx.strokeStyle = C.grid;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, availH);
-      ctx.stroke();
-      ctx.fillStyle = C.axisTxt;
-      ctx.fillText(fmtTimeShort(bars[i].t, ST.tf), x, H - 8);
-    }
-
-    // Pane separators + Right Axis border
-    ctx.strokeStyle = C.sep;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(W - rightAxisW + 0.5, 0);
-    ctx.lineTo(W - rightAxisW + 0.5, availH);
-    ctx.moveTo(0, volTop - 2.5);
-    ctx.lineTo(W, volTop - 2.5);
-    ctx.moveTo(0, macdTop - 14.5);
-    ctx.lineTo(W, macdTop - 14.5);
-    ctx.moveTo(0, availH + 0.5);
-    ctx.lineTo(W, availH + 0.5);
-    ctx.stroke();
-
-    // Clip to price pane for overlays & candles
     ctx.save();
     ctx.beginPath();
-    ctx.rect(padLeft, 0, plotW, priceBot + 2);
+    ctx.rect(padLeft, 0, plotW, H);
     ctx.clip();
 
-    // --- B. Optional Merged K-Line Inclusion Boxes (包含处理透视) ---
+    // Estimate candle slot width for merged boxes
+    const xA = xOf(Math.max(0, start)), xB = xOf(Math.min(bars.length - 1, start + 1));
+    const stepX = (xA != null && xB != null && xB > xA) ? (xB - xA) : 8;
+    const candleW = Math.max(2, Math.min(18, stepX * 0.68));
+
+    // --- A. Optional Merged K-Line Inclusion Boxes (包含处理透视) ---
     if (ST.layers.merged) {
       ctx.strokeStyle = isLight ? "rgba(99, 102, 241, 0.45)" : "rgba(129, 140, 248, 0.48)";
       ctx.fillStyle = isLight ? "rgba(99, 102, 241, 0.08)" : "rgba(129, 140, 248, 0.10)";
       ctx.lineWidth = 1;
       for (const m of R.merged) {
         if (m.count < 2 || m.rawEnd < start || m.rawStart > end) continue;
-        const x1 = xOf(m.rawStart) - candleW * 0.65;
-        const x2 = xOf(m.rawEnd) + candleW * 0.65;
-        const y1 = yOf(m.h);
-        const y2 = yOf(m.l);
-        ctx.fillRect(x1, y1, x2 - x1, Math.max(2, y2 - y1));
-        ctx.strokeRect(x1, y1, x2 - x1, Math.max(2, y2 - y1));
+        const x1 = xOf(m.rawStart), x2 = xOf(m.rawEnd), y1 = yOf(m.h), y2 = yOf(m.l);
+        if (x1 == null || x2 == null || y1 == null || y2 == null) continue;
+        const rx = x1 - candleW * 0.65, rw = (x2 - x1) + candleW * 1.3;
+        ctx.fillRect(rx, y1, rw, Math.max(2, y2 - y1));
+        ctx.strokeRect(rx, y1, rw, Math.max(2, y2 - y1));
       }
     }
 
-    // --- C. ZhongShu Shaded Boxes (中枢 ZG/ZD + GG/DD) ---
+    // --- B. ZhongShu Shaded Boxes (中枢 ZG/ZD + GG/DD) ---
     if (ST.layers.hubs) {
       for (const hub of R.hubs) {
         if (hub.endRaw < start - 2 || hub.startRaw > end + 2) continue;
-        const x1 = Math.max(padLeft, xOf(hub.startRaw));
-        const x2 = Math.min(padLeft + plotW, xOf(hub.endRaw));
-        const yZg = yOf(hub.zg);
-        const yZd = yOf(hub.zd);
+        const rx1 = xOf(hub.startRaw), rx2 = xOf(hub.endRaw);
+        const yZg = yOf(hub.zg), yZd = yOf(hub.zd);
+        if (rx1 == null || rx2 == null || yZg == null || yZd == null) continue;
+        const x1 = Math.max(padLeft, rx1);
+        const x2 = Math.min(padLeft + plotW, rx2);
         const boxH = Math.max(4, yZd - yZg);
         const isUp = hub.dir >= 0;
 
-        // Main ZhongShu zone [ZD, ZG]
         ctx.fillStyle = isUp ? C.hubUpFill : C.hubDnFill;
         ctx.fillRect(x1, yZg, Math.max(8, x2 - x1), boxH);
-
         ctx.strokeStyle = isUp ? C.hubUpStroke : C.hubDnStroke;
         ctx.lineWidth = 1.4;
         ctx.strokeRect(x1, yZg, Math.max(8, x2 - x1), boxH);
 
-        // Extend ZG & ZD subtly to the right (dashed reference lines for 3B/3S check!)
-        const extEnd = Math.min(padLeft + plotW, x2 + Math.min(180, stepX * 14));
-        if (extEnd > x2 + 6) {
-          ctx.save();
-          ctx.setLineDash([4, 4]);
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(x2, yZg);
-          ctx.lineTo(extEnd, yZg);
-          ctx.moveTo(x2, yZd);
-          ctx.lineTo(extEnd, yZd);
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Hub label pill inside top-left of box
         ctx.font = "800 10px Inter, sans-serif";
         ctx.fillStyle = isUp ? C.hubUpStroke : C.hubDnStroke;
         ctx.textAlign = "left";
-        const hubLbl = `中枢${hub.id} · ${hub.strokeCount}笔${hub.upgraded ? "★升级" : ""} [${hub.zd.toFixed(2)}–${hub.zg.toFixed(2)}]`;
+        const hubLbl = `中枢${hub.id} · ${hub.strokeCount}笔${hub.upgraded ? "★升级" : ""} [${fmtPx(hub.zd)}–${fmtPx(hub.zg)}]`;
         ctx.fillText(hubLbl, x1 + 5, yZg + 12);
-
-        // Micro ZG / ZD price tags at right edge of hub
-        ctx.font = "700 9.5px 'JetBrains Mono', monospace";
-        ctx.fillText(`ZG ${hub.zg.toFixed(2)}`, x2 + 4, yZg + 3);
-        ctx.fillText(`ZD ${hub.zd.toFixed(2)}`, x2 + 4, yZd + 3);
       }
     }
 
-    // --- D. Moving Averages (MA5/10/20/60) ---
-    if (ST.layers.ma) {
-      const maList = [
-        { arr: ind.ma5,  col: "#F59E0B" },
-        { arr: ind.ma10, col: "#38BDF8" },
-        { arr: ind.ma20, col: "#A855F7" },
-        { arr: ind.ma60, col: "#EC4899" }
-      ];
-      ctx.lineWidth = 1.15;
-      for (const m of maList) {
-        ctx.strokeStyle = m.col;
-        ctx.beginPath();
-        let started = false;
-        for (let i = start; i <= end; i++) {
-          const v = m.arr[i];
-          if (v == null) continue;
-          const x = xOf(i), y = yOf(v);
-          if (!started) { ctx.moveTo(x, y); started = true; }
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-    }
-
-    // --- E. Candlesticks (TradingView Crisp Red-Up / Green-Down) ---
-    for (let i = start; i <= end; i++) {
-      const b = bars[i];
-      const x = xOf(i);
-      const isUp = b.c >= b.o;
-      const col = isUp ? C.up : C.dn;
-      const yH = yOf(b.h), yL = yOf(b.l), yO = yOf(b.o), yC = yOf(b.c);
-      const bodyTop = Math.min(yO, yC);
-      const bodyH = Math.max(1.2, Math.abs(yC - yO));
-
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(Math.round(x) + 0.5, yH);
-      ctx.lineTo(Math.round(x) + 0.5, yL);
-      ctx.stroke();
-
-      ctx.fillStyle = col;
-      ctx.fillRect(x - candleW / 2, bodyTop, candleW, bodyH);
-    }
-
-    // --- F. Top/Bottom Fractals (顶底分型) ---
+    // --- C. Top/Bottom Fractals (顶底分型) ---
     if (ST.layers.fractals) {
       for (const fx of R.fractals) {
         if (fx.rawIdx < start || fx.rawIdx > end) continue;
-        const x = xOf(fx.rawIdx);
-        const y = yOf(fx.price);
+        const x = xOf(fx.rawIdx), y = yOf(fx.price);
+        if (x == null || y == null) continue;
         ctx.fillStyle = fx.type === "top"
           ? (fx.strong ? "#FF4D5A" : "rgba(242, 54, 69, 0.55)")
           : (fx.strong ? "#10B981" : "rgba(16, 185, 129, 0.55)");
@@ -554,62 +664,70 @@
       }
     }
 
-    // --- G. Chan Strokes / Bi (笔 + 未完成虚线笔) ---
+    // --- D. Chan Strokes / Bi (笔 + 未完成虚线笔) ---
     if (ST.layers.strokes) {
       ctx.lineWidth = 1.9;
       for (const s of R.strokes) {
         if (s.endRaw < start - 1 || s.startRaw > end + 1) continue;
+        const x1 = xOf(s.startRaw), y1 = yOf(s.startPrice), x2 = xOf(s.endRaw), y2 = yOf(s.endPrice);
+        if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
         ctx.strokeStyle = s.dir === 1 ? C.biUp : C.biDn;
         ctx.beginPath();
-        ctx.moveTo(xOf(s.startRaw), yOf(s.startPrice));
-        ctx.lineTo(xOf(s.endRaw), yOf(s.endPrice));
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
         ctx.stroke();
       }
       if (R.pendingStroke) {
         const ps = R.pendingStroke;
-        ctx.save();
-        ctx.setLineDash([5, 4]);
-        ctx.lineWidth = 1.6;
-        ctx.strokeStyle = ps.dir === 1 ? C.biUp : C.biDn;
-        ctx.beginPath();
-        ctx.moveTo(xOf(ps.startRaw), yOf(ps.startPrice));
-        ctx.lineTo(xOf(ps.endRaw), yOf(ps.endPrice));
-        ctx.stroke();
-        ctx.restore();
+        const x1 = xOf(ps.startRaw), y1 = yOf(ps.startPrice), x2 = xOf(ps.endRaw), y2 = yOf(ps.endPrice);
+        if (x1 != null && y1 != null && x2 != null && y2 != null) {
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = ps.dir === 1 ? C.biUp : C.biDn;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
 
-    // --- H. Chan Segments / XianDuan (线段) ---
+    // --- E. Chan Segments / XianDuan (线段) ---
     if (ST.layers.segments) {
       for (const seg of R.segments) {
         if (seg.endRaw < start - 1 || seg.startRaw > end + 1) continue;
+        const x1 = xOf(seg.startRaw), y1 = yOf(seg.startPrice), x2 = xOf(seg.endRaw), y2 = yOf(seg.endPrice);
+        if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
         ctx.save();
         ctx.lineWidth = 2.8;
         ctx.strokeStyle = seg.dir === 1 ? C.segUp : C.segDn;
         if (!seg.confirmed) ctx.setLineDash([7, 4]);
         ctx.beginPath();
-        ctx.moveTo(xOf(seg.startRaw), yOf(seg.startPrice));
-        ctx.lineTo(xOf(seg.endRaw), yOf(seg.endPrice));
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
         ctx.stroke();
         ctx.restore();
       }
     }
 
-    // --- H2. Automatic Trendlines & Hub-to-Hub Trend Vectors (趋势通道与中枢趋势) ---
+    // --- F. Automatic Trendlines & Hub-to-Hub Trend Vectors (趋势通道与中枢趋势) ---
     if (ST.layers.trends) {
-      // 1) Resistance & Support Trendlines
       for (const tl of (R.trendLines || [])) {
         if (tl.i2 < start - 4 || tl.i1 > end + 4) continue;
         const slope = (tl.p2 - tl.p1) / Math.max(1, tl.i2 - tl.i1);
-        const extIdx = Math.min(end, Math.max(tl.i2, tl.i2 + 18));
+        const extIdx = Math.min(bars.length - 1, Math.max(tl.i2, tl.i2 + 18));
         const extPrice = tl.p2 + slope * (extIdx - tl.i2);
+        const x1 = xOf(tl.i1), y1 = yOf(tl.p1), x2 = xOf(extIdx), y2 = yOf(extPrice);
+        const ax2 = xOf(tl.i2), ay2 = yOf(tl.p2);
+        if (x1 == null || y1 == null || x2 == null || y2 == null || ax2 == null || ay2 == null) continue;
+
         const isRes = tl.kind.endsWith("res");
         const col = isRes
           ? (isLight ? "rgba(220, 38, 38, 0.72)" : "rgba(248, 113, 113, 0.78)")
           : (isLight ? "rgba(5, 150, 105, 0.72)" : "rgba(52, 211, 153, 0.78)");
 
-        const x1 = xOf(tl.i1), y1 = yOf(tl.p1);
-        const x2 = xOf(extIdx), y2 = yOf(extPrice);
         ctx.save();
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.45;
@@ -620,10 +738,8 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Micro trendline tag placed cleanly along the trendline midpoint (avoids colliding with pivot callouts at i1/i2)
-        const midX = (x1 + xOf(tl.i2)) / 2;
-        const midY = (y1 + yOf(tl.p2)) / 2;
-        if (midX >= padLeft + 44 && midX <= padLeft + plotW - 44 && midY >= priceTop + 16 && midY <= priceBot - 16) {
+        const midX = (x1 + ax2) / 2, midY = (y1 + ay2) / 2;
+        if (midX >= padLeft + 44 && midX <= padLeft + plotW - 44 && midY >= priceTop + 14 && midY <= priceBot - 14) {
           const lbl = `${isRes ? "↘ " : "↗ "}${tl.label}`;
           ctx.font = "800 9.4px Inter, sans-serif";
           const tw = ctx.measureText(lbl).width + 10;
@@ -642,11 +758,10 @@
         ctx.restore();
       }
 
-      // 2) Hub-to-Hub Trend Direction Arrows (上涨趋势 ↑ / 下跌趋势 ↓ / 中枢重心移动)
       for (const ha of (R.hubArrows || [])) {
         if (ha.x2 < start - 2 || ha.x1 > end + 2) continue;
-        const x1 = xOf(ha.x1), y1 = yOf(ha.y1);
-        const x2 = xOf(ha.x2), y2 = yOf(ha.y2);
+        const x1 = xOf(ha.x1), y1 = yOf(ha.y1), x2 = xOf(ha.x2), y2 = yOf(ha.y2);
+        if (x1 == null || y1 == null || x2 == null || y2 == null) continue;
         const isUp = ha.type === "up" || ha.type === "up_mild";
         const isDn = ha.type === "down" || ha.type === "down_mild";
         const col = isUp ? "#F23645" : isDn ? "#10B981" : "#F59E0B";
@@ -661,24 +776,19 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Arrowhead at (x2, y2)
         const ang = Math.atan2(y2 - y1, x2 - x1);
-        const aLen = 8;
         ctx.fillStyle = col;
         ctx.beginPath();
         ctx.moveTo(x2, y2);
-        ctx.lineTo(x2 - aLen * Math.cos(ang - 0.45), y2 - aLen * Math.sin(ang - 0.45));
-        ctx.lineTo(x2 - aLen * Math.cos(ang + 0.45), y2 - aLen * Math.sin(ang + 0.45));
+        ctx.lineTo(x2 - 8 * Math.cos(ang - 0.45), y2 - 8 * Math.sin(ang - 0.45));
+        ctx.lineTo(x2 - 8 * Math.cos(ang + 0.45), y2 - 8 * Math.sin(ang + 0.45));
         ctx.closePath();
         ctx.fill();
 
-        // Midpoint trend pill
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
         if (mx >= padLeft + 24 && mx <= padLeft + plotW - 24) {
           ctx.font = "900 10px Inter, sans-serif";
-          const pw = ctx.measureText(ha.label).width + 12;
-          const ph = 17;
+          const pw = ctx.measureText(ha.label).width + 12, ph = 17;
           const px = Math.max(padLeft + 4, Math.min(padLeft + plotW - pw - 4, mx - pw / 2));
           const py = Math.max(priceTop + 4, Math.min(priceBot - ph - 4, my - ph / 2));
           ctx.fillStyle = isLight ? "rgba(255,255,255,0.94)" : "rgba(19,23,34,0.92)";
@@ -695,7 +805,7 @@
       }
     }
 
-    // --- I. Anti-Overlap Buy/Sell Signals + Opportunity/Risk Callouts ---
+    // --- G. Anti-Overlap Buy/Sell Signals + Opportunity/Risk Callouts + Pivot Prices ---
     const placedBoxes = [];
     const occupiedBars = new Set();
     const overlapsBox = (x1, y1, w, h) => placedBoxes.some((b) =>
@@ -715,7 +825,6 @@
       return { x, y, cx: x + pw / 2 };
     };
 
-    // I-1. Core Chan Buy/Sell Signals (1B/2B/类2B/3B & 1S/2S/3S)
     if (ST.layers.signals) {
       const sigColor = (code) => ({
         "1B": "#10B981", "2B": "#06B6D4", "L2B": "#0D9488", "3B": "#F59E0B",
@@ -726,18 +835,14 @@
       ctx.textAlign = "center";
       for (const sig of R.signals) {
         if (sig.rawIdx < start || sig.rawIdx > end) continue;
+        const x = xOf(sig.rawIdx), y = yOf(sig.price);
+        if (x == null || y == null) continue;
         occupiedBars.add(sig.rawIdx);
-        const x = xOf(sig.rawIdx);
-        const y = yOf(sig.price);
         const isBuy = sig.side === "buy";
         const col = sigColor(sig.code);
-        const text = `${sig.label}`;
-        const pw = Math.max(32, ctx.measureText(text).width + 12);
-        const ph = 18;
-        const idealY = isBuy ? (y + 14) : (y - ph - 14);
-        const pos = placePill(x, idealY, pw, ph, isBuy);
+        const pw = Math.max(32, ctx.measureText(sig.label).width + 12), ph = 18;
+        const pos = placePill(x, isBuy ? (y + 14) : (y - ph - 14), pw, ph, isBuy);
 
-        // Pointer stem
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
@@ -745,39 +850,32 @@
         ctx.lineTo(pos.cx, isBuy ? pos.y : pos.y + ph);
         ctx.stroke();
 
-        // Rounded solid badge
         ctx.fillStyle = col;
         roundRect(ctx, pos.x, pos.y, pw, ph, 5);
         ctx.fill();
-
         ctx.fillStyle = "#FFFFFF";
-        ctx.fillText(text, pos.cx, pos.y + 12.5);
+        ctx.fillText(sig.label, pos.cx, pos.y + 12.5);
       }
     }
 
-    // I-2. Tactical Opportunity & Risk Callouts (⚡ 机会·ZD支撑 / 突破ZG, ⚠️ 风险·ZG承压 / 破位ZD)
     if (ST.layers.callouts && Array.isArray(R.callouts)) {
       ctx.font = "800 9.8px Inter, sans-serif";
       ctx.textAlign = "center";
       for (const co of R.callouts) {
         if (co.rawIdx < start || co.rawIdx > end) continue;
+        const x = xOf(co.rawIdx), y = yOf(co.price);
+        if (x == null || y == null) continue;
         occupiedBars.add(co.rawIdx);
-        const x = xOf(co.rawIdx);
-        const y = yOf(co.price);
         const isOpp = co.kind === "opp";
         const isBelow = co.label.includes("ZD") || co.label.includes("支撑");
         const borderCol = isOpp ? "#10B981" : "#F97316";
         const bgCol = isOpp
           ? (isLight ? "rgba(16, 185, 129, 0.14)" : "rgba(6, 78, 59, 0.86)")
           : (isLight ? "rgba(249, 115, 22, 0.14)" : "rgba(124, 45, 18, 0.86)");
-        const txtCol = isOpp
-          ? (isLight ? "#047857" : "#6EE7B7")
-          : (isLight ? "#C2410C" : "#FDBA74");
+        const txtCol = isOpp ? (isLight ? "#047857" : "#6EE7B7") : (isLight ? "#C2410C" : "#FDBA74");
         const text = `${isOpp ? "⚡ " : "⚠ "}${co.label}`;
-        const pw = ctx.measureText(text).width + 11;
-        const ph = 17;
-        const idealY = isBelow ? (y + 14) : (y - ph - 14);
-        const pos = placePill(x, idealY, pw, ph, isBelow);
+        const pw = ctx.measureText(text).width + 11, ph = 17;
+        const pos = placePill(x, isBelow ? (y + 14) : (y - ph - 14), pw, ph, isBelow);
 
         ctx.save();
         ctx.strokeStyle = borderCol;
@@ -791,14 +889,12 @@
         roundRect(ctx, pos.x, pos.y, pw, ph, 5);
         ctx.fill();
         ctx.stroke();
-
         ctx.fillStyle = txtCol;
         ctx.fillText(text, pos.cx, pos.y + 11.8);
         ctx.restore();
       }
     }
 
-    // I-3. Stroke Pivot Prices & Major Swing % Annotations (拐点精确价位 + 波段涨跌幅)
     if (ST.layers.trends && ST.layers.strokes) {
       const minPctShow = ST.tf.startsWith("m") ? 0.9 : 2.2;
       const strokeAll = [...R.strokes, ...(R.pendingStroke ? [R.pendingStroke] : [])];
@@ -807,19 +903,14 @@
       ctx.save();
       for (const s of strokeAll) {
         if (s.endRaw < start - 1 || s.startRaw > end + 1) continue;
-
-        // Midpoint swing % pill for significant strokes
-        if (Math.abs(s.pct || 0) >= minPctShow) {
-          const midX = (xOf(s.startRaw) + xOf(s.endRaw)) / 2;
-          const midY = (yOf(s.startPrice) + yOf(s.endPrice)) / 2;
-          const spanPx = Math.hypot(xOf(s.endRaw) - xOf(s.startRaw), yOf(s.endPrice) - yOf(s.startPrice));
-          if (spanPx >= 46 && midX >= padLeft + 24 && midX <= padLeft + plotW - 24) {
+        const sx1 = xOf(s.startRaw), sy1 = yOf(s.startPrice), sx2 = xOf(s.endRaw), sy2 = yOf(s.endPrice);
+        if (sx1 != null && sy1 != null && sx2 != null && sy2 != null && Math.abs(s.pct || 0) >= minPctShow) {
+          const midX = (sx1 + sx2) / 2, midY = (sy1 + sy2) / 2;
+          if (Math.hypot(sx2 - sx1, sy2 - sy1) >= 46 && midX >= padLeft + 24 && midX <= padLeft + plotW - 24) {
             const pTxt = `${s.pct >= 0 ? "+" : ""}${s.pct.toFixed(1)}%`;
             ctx.font = "800 9.2px 'JetBrains Mono', monospace";
-            const tw = ctx.measureText(pTxt).width + 8;
-            const th = 14;
-            const bx = midX - tw / 2;
-            const by = midY - th / 2;
+            const tw = ctx.measureText(pTxt).width + 8, th = 14;
+            const bx = midX - tw / 2, by = midY - th / 2;
             if (!overlapsBox(bx, by, tw, th)) {
               placedBoxes.push({ x: bx, y: by, w: tw, h: th });
               ctx.fillStyle = isLight ? "rgba(255,255,255,0.88)" : "rgba(19,23,34,0.82)";
@@ -835,25 +926,21 @@
           }
         }
 
-        // Exact pivot price micro-label at confirmed stroke endpoints (skip if signal/callout already sits there)
         const ends = [
           { idx: s.startRaw, price: s.startPrice, isTop: s.dir === -1 },
           { idx: s.endRaw,   price: s.endPrice,   isTop: s.dir === 1 }
         ];
         for (const pt of ends) {
           if (pt.idx < start || pt.idx > end || drawnPivotIdx.has(pt.idx)) continue;
+          const px = xOf(pt.idx), py = yOf(pt.price);
+          if (px == null || py == null) continue;
           drawnPivotIdx.add(pt.idx);
-          const x = xOf(pt.idx);
-          const y = yOf(pt.price);
           const pLbl = fmtPx(pt.price);
           ctx.font = "700 9.4px 'JetBrains Mono', monospace";
-          const tw = ctx.measureText(pLbl).width + 6;
-          const th = 13;
+          const tw = ctx.measureText(pLbl).width + 6, th = 13;
           const offset = occupiedBars.has(pt.idx) ? 2 : 12;
-          const bx = Math.max(padLeft + 2, Math.min(padLeft + plotW - tw - 2, x - tw / 2));
-          const by = pt.isTop
-            ? Math.max(priceTop + 2, y - offset - th)
-            : Math.min(priceBot - th - 2, y + offset);
+          const bx = Math.max(padLeft + 2, Math.min(padLeft + plotW - tw - 2, px - tw / 2));
+          const by = pt.isTop ? Math.max(priceTop + 2, py - offset - th) : Math.min(priceBot - th - 2, py + offset);
           if (!overlapsBox(bx, by, tw, th)) {
             placedBoxes.push({ x: bx, y: by, w: tw, h: th });
             ctx.fillStyle = isLight ? "rgba(15, 23, 42, 0.72)" : "rgba(226, 232, 240, 0.85)";
@@ -865,104 +952,84 @@
       ctx.restore();
     }
 
-    // --- J. User Manual Drawings (Trendlines, HLines, Boxes, Measure Ruler) ---
+    // --- H. User Manual Drawings (Trendlines, HLines, Boxes, Measure Ruler) ---
     const allDrawings = [...getDrawings(), ...(ST.draft ? [ST.draft] : [])];
     for (const dr of allDrawings) {
       ctx.save();
-      if (dr.type === "trendline") {
-        const x1 = xOf(dr.i1), y1 = yOf(dr.p1), x2 = xOf(dr.i2), y2 = yOf(dr.p2);
-        ctx.strokeStyle = C.drawBlue;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.strokeStyle = C.drawBlue;
-        for (const [px, py] of [[x1, y1], [x2, y2]]) {
-          ctx.beginPath();
-          ctx.arc(px, py, 3.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      } else if (dr.type === "hline") {
+      if (dr.type === "hline") {
         const y = yOf(dr.p1);
-        ctx.strokeStyle = "#F59E0B";
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([6, 4]);
-        ctx.beginPath();
-        ctx.moveTo(padLeft, y);
-        ctx.lineTo(padLeft + plotW, y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = "#F59E0B";
-        ctx.font = "800 10px 'JetBrains Mono', monospace";
-        ctx.textAlign = "left";
-        ctx.fillText(`水平线 ${fmtPx(dr.p1)}`, padLeft + 8, y - 4);
-      } else if (dr.type === "box") {
+        if (y != null) {
+          ctx.strokeStyle = "#F59E0B";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.moveTo(padLeft, y);
+          ctx.lineTo(padLeft + plotW, y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#F59E0B";
+          ctx.font = "800 10px 'JetBrains Mono', monospace";
+          ctx.textAlign = "left";
+          ctx.fillText(`水平线 ${fmtPx(dr.p1)}`, padLeft + 8, y - 4);
+        }
+      } else {
         const x1 = xOf(dr.i1), y1 = yOf(dr.p1), x2 = xOf(dr.i2), y2 = yOf(dr.p2);
-        const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
-        const rw = Math.abs(x2 - x1), rh = Math.abs(y2 - y1);
-        ctx.fillStyle = "rgba(41, 98, 255, 0.16)";
-        ctx.strokeStyle = "#2962FF";
-        ctx.lineWidth = 1.5;
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.strokeRect(rx, ry, rw, rh);
-      } else if (dr.type === "measure") {
-        const x1 = xOf(dr.i1), y1 = yOf(dr.p1), x2 = xOf(dr.i2), y2 = yOf(dr.p2);
-        const rx = Math.min(x1, x2), ry = Math.min(y1, y2);
-        const rw = Math.abs(x2 - x1), rh = Math.abs(y2 - y1);
-        const diff = dr.p2 - dr.p1;
-        const pct = (diff / Math.max(0.0001, dr.p1)) * 100;
-        const bCnt = Math.abs(dr.i2 - dr.i1);
-        const up = diff >= 0;
-        ctx.fillStyle = up ? "rgba(242, 54, 69, 0.18)" : "rgba(8, 153, 129, 0.18)";
-        ctx.strokeStyle = up ? C.up : C.dn;
-        ctx.lineWidth = 1.4;
-        ctx.fillRect(rx, ry, rw, rh);
-        ctx.strokeRect(rx, ry, rw, rh);
-
-        const lbl = `${up ? "+" : ""}${pct.toFixed(2)}% (${up ? "+" : ""}${diff.toFixed(2)}) · ${bCnt}根K线`;
-        ctx.font = "800 10.5px 'JetBrains Mono', monospace";
-        const tw = ctx.measureText(lbl).width + 14;
-        const tx = Math.max(padLeft + 4, Math.min(padLeft + plotW - tw - 4, (x1 + x2) / 2 - tw / 2));
-        const ty = Math.max(priceTop + 4, ry - 24);
-        ctx.fillStyle = up ? C.up : C.dn;
-        roundRect(ctx, tx, ty, tw, 20, 5);
-        ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.textAlign = "center";
-        ctx.fillText(lbl, tx + tw / 2, ty + 13.5);
+        if (x1 != null && y1 != null && x2 != null && y2 != null) {
+          if (dr.type === "trendline") {
+            ctx.strokeStyle = C.drawBlue;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+            ctx.fillStyle = "#FFFFFF";
+            for (const [px, py] of [[x1, y1], [x2, y2]]) {
+              ctx.beginPath();
+              ctx.arc(px, py, 3.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          } else if (dr.type === "box") {
+            ctx.fillStyle = "rgba(41, 98, 255, 0.16)";
+            ctx.strokeStyle = "#2962FF";
+            ctx.lineWidth = 1.5;
+            ctx.fillRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+            ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+          } else if (dr.type === "measure") {
+            const rx = Math.min(x1, x2), ry = Math.min(y1, y2), rw = Math.abs(x2 - x1), rh = Math.abs(y2 - y1);
+            const diff = dr.p2 - dr.p1, pct = (diff / Math.max(0.0001, dr.p1)) * 100;
+            const bCnt = Math.abs(dr.i2 - dr.i1), up = diff >= 0;
+            ctx.fillStyle = up ? "rgba(242, 54, 69, 0.18)" : "rgba(8, 153, 129, 0.18)";
+            ctx.strokeStyle = up ? C.up : C.dn;
+            ctx.lineWidth = 1.4;
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.strokeRect(rx, ry, rw, rh);
+            const lbl = `${up ? "+" : ""}${pct.toFixed(2)}% (${up ? "+" : ""}${diff.toFixed(2)}) · ${bCnt}根K线`;
+            ctx.font = "800 10.5px 'JetBrains Mono', monospace";
+            const tw = ctx.measureText(lbl).width + 14;
+            const tx = Math.max(padLeft + 4, Math.min(padLeft + plotW - tw - 4, (x1 + x2) / 2 - tw / 2));
+            const ty = Math.max(priceTop + 4, ry - 24);
+            ctx.fillStyle = up ? C.up : C.dn;
+            roundRect(ctx, tx, ty, tw, 20, 5);
+            ctx.fill();
+            ctx.fillStyle = "#FFFFFF";
+            ctx.textAlign = "center";
+            ctx.fillText(lbl, tx + tw / 2, ty + 13.5);
+          }
+        }
       }
       ctx.restore();
     }
 
-    // Live Last Price Dashed Line
-    const lastB = bars[total - 1];
-    const yLast = yOf(lastB.c);
-    if (yLast >= priceTop && yLast <= priceBot) {
-      ctx.save();
-      ctx.strokeStyle = lastB.c >= lastB.o ? C.up : C.dn;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
-      ctx.beginPath();
-      ctx.moveTo(padLeft, yLast);
-      ctx.lineTo(padLeft + plotW, yLast);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Floating Top-Right Overall Trend Banner (aligned on HUD Row 2 right side — never collides with Row 1 OHLCV/Date)
-    if (R.diag?.regime && plotW > 540) {
+    // --- I. Floating Top-Right Overall Trend Banner (HUD Row 2 Right) ---
+    if (R.diag?.regime && plotW > 520) {
       const tone = R.diag.regimeTone;
       const icon = tone === "bull" ? "📈 " : tone === "bear" ? "📉 " : "↔ ";
       const bTxt = `${icon}${R.diag.regime}`;
       ctx.save();
       ctx.font = "800 10.5px Inter, sans-serif";
-      const bw = ctx.measureText(bTxt).width + 16;
-      const bh = 20;
-      const bx = padLeft + plotW - bw - 6;
-      const by = 24;
+      const bw = ctx.measureText(bTxt).width + 16, bh = 20;
+      const bx = padLeft + plotW - bw - 6, by = 24;
       ctx.fillStyle = tone === "bull"
         ? (isLight ? "rgba(242, 54, 69, 0.12)" : "rgba(242, 54, 69, 0.18)")
         : tone === "bear"
@@ -973,187 +1040,66 @@
       roundRect(ctx, bx, by, bw, bh, 5);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = tone === "bull"
-        ? (isLight ? "#DC2626" : "#FF6B78")
-        : tone === "bear"
-        ? (isLight ? "#047857" : "#34D399")
-        : (isLight ? "#B45309" : "#FBBF24");
+      ctx.fillStyle = tone === "bull" ? (isLight ? "#DC2626" : "#FF6B78") : tone === "bear" ? (isLight ? "#047857" : "#34D399") : (isLight ? "#B45309" : "#FBBF24");
       ctx.textAlign = "center";
       ctx.fillText(bTxt, bx + bw / 2, by + 13.6);
       ctx.restore();
     }
 
-    ctx.restore(); // End price-pane clip
-
-    // Right-Axis Key Level Pills for Latest ZhongShu ZG (压力) & ZD (支撑)
-    const activeHub = R.diag?.lastHub;
-    if (activeHub && (ST.layers.hubs || ST.layers.trends)) {
-      const drawAxisTag = (price, prefix, bg, fg) => {
-        const yy = yOf(price);
-        if (yy < priceTop + 8 || yy > priceBot - 8) return;
-        if (Math.abs(yy - yLast) < 18) return; // Avoid colliding with live price pill
-        ctx.fillStyle = bg;
-        roundRect(ctx, W - rightAxisW + 1, yy - 8.5, rightAxisW - 3, 17, 3);
-        ctx.fill();
-        ctx.fillStyle = fg;
-        ctx.font = "800 9.5px 'JetBrains Mono', monospace";
-        ctx.textAlign = "left";
-        ctx.fillText(`${prefix}${fmtPx(price)}`, W - rightAxisW + 4, yy + 3.2);
-      };
-      drawAxisTag(activeHub.zg, "G ", "rgba(217, 119, 6, 0.92)", "#FFFFFF");
-      if (Math.abs(yOf(activeHub.zd) - yOf(activeHub.zg)) >= 18) {
-        drawAxisTag(activeHub.zd, "D ", "rgba(2, 132, 199, 0.92)", "#FFFFFF");
-      }
-    }
-
-    // Live Last Price Right-Axis Pill (drawn on top of ZG/ZD)
-    if (yLast >= priceTop && yLast <= priceBot) {
-      const col = lastB.c >= lastB.o ? C.up : C.dn;
-      ctx.fillStyle = col;
-      roundRect(ctx, W - rightAxisW + 1, yLast - 9, rightAxisW - 3, 18, 3);
-      ctx.fill();
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "800 10.5px 'JetBrains Mono', monospace";
-      ctx.textAlign = "left";
-      ctx.fillText(fmtPx(lastB.c), W - rightAxisW + 5, yLast + 3.5);
-    }
-
-    // --- K. Volume Sub-Strip ---
-    if (maxV > 0) {
-      for (let i = start; i <= end; i++) {
-        const b = bars[i];
-        const x = xOf(i);
-        const h = (b.v / maxV) * (volH - 4);
-        ctx.fillStyle = b.c >= b.o ? "rgba(242, 54, 69, 0.48)" : "rgba(8, 153, 129, 0.48)";
-        ctx.fillRect(x - candleW / 2, volBot - h, candleW, Math.max(1, h));
-      }
-    }
-
-    // --- L. Synchronized MACD(12, 26, 9) Sub-Pane ---
-    let macdAbsMax = 0.01;
-    for (let i = start; i <= end; i++) {
-      macdAbsMax = Math.max(macdAbsMax, Math.abs(ind.dif[i]), Math.abs(ind.dea[i]), Math.abs(ind.hist[i]));
-    }
-    macdAbsMax *= 1.15;
-    const macdMidY = macdTop + macdH / 2;
-    const yMacd = (v) => macdMidY - (v / macdAbsMax) * (macdH * 0.46);
-
-    // Zero line
-    ctx.strokeStyle = C.grid;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(padLeft, Math.round(macdMidY) + 0.5);
-    ctx.lineTo(W - rightAxisW, Math.round(macdMidY) + 0.5);
-    ctx.stroke();
-
-    // Subtle highlight of latest ZhongShu entry vs exit stroke on MACD pane
-    const lastHub = R.diag.lastHub;
-    if (lastHub) {
-      const sEntry = lastHub.entryStrokeIdx >= 0 ? R.strokes[lastHub.entryStrokeIdx] : null;
-      const sExit = lastHub.exitStrokeIdx >= 0 ? R.strokes[lastHub.exitStrokeIdx] : R.pendingStroke;
-      const shadeStroke = (s, col) => {
-        if (!s || s.endRaw < start || s.startRaw > end) return;
-        const x1 = Math.max(padLeft, xOf(s.startRaw));
-        const x2 = Math.min(padLeft + plotW, xOf(s.endRaw));
-        ctx.fillStyle = col;
-        ctx.fillRect(x1, macdTop, Math.max(4, x2 - x1), macdH);
-      };
-      shadeStroke(sEntry, "rgba(41, 98, 255, 0.11)");
-      shadeStroke(sExit, "rgba(245, 158, 11, 0.13)");
-    }
-
-    // MACD Histogram
-    for (let i = start; i <= end; i++) {
-      const h = ind.hist[i];
-      const x = xOf(i);
-      const y = yMacd(h);
-      ctx.fillStyle = h >= 0 ? "rgba(242, 54, 69, 0.78)" : "rgba(8, 153, 129, 0.78)";
-      const top = Math.min(y, macdMidY);
-      ctx.fillRect(x - Math.max(1, candleW * 0.36), top, Math.max(1.5, candleW * 0.72), Math.max(1, Math.abs(y - macdMidY)));
-    }
-
-    // DIF & DEA Lines
-    const drawMacdLine = (arr, col) => {
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 1.25;
-      ctx.beginPath();
-      for (let i = start; i <= end; i++) {
-        const x = xOf(i), y = yMacd(arr[i]);
-        if (i === start) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    };
-    drawMacdLine(ind.dif, "#F59E0B");
-    drawMacdLine(ind.dea, "#38BDF8");
-
-    // MACD Header Readout
-    const mIdx = ST.hoverIdx >= 0 && ST.hoverIdx < total ? ST.hoverIdx : total - 1;
-    ctx.font = "700 10px 'JetBrains Mono', monospace";
-    ctx.textAlign = "left";
-    ctx.fillStyle = C.axisTxt;
-    ctx.fillText("MACD(12,26,9)", padLeft + 4, macdTop - 3.5);
-    ctx.fillStyle = "#F59E0B";
-    ctx.fillText(`DIF ${ind.dif[mIdx].toFixed(3)}`, padLeft + 92, macdTop - 3.5);
-    ctx.fillStyle = "#38BDF8";
-    ctx.fillText(`DEA ${ind.dea[mIdx].toFixed(3)}`, padLeft + 178, macdTop - 3.5);
-    ctx.fillStyle = ind.hist[mIdx] >= 0 ? C.up : C.dn;
-    ctx.fillText(`柱 ${ind.hist[mIdx].toFixed(3)}`, padLeft + 264, macdTop - 3.5);
-
-    // --- M. Magnetic Crosshair + Floating Axis Pills ---
-    if (ST.hoverIdx >= start && ST.hoverIdx <= end && ST.hoverY >= 0 && ST.hoverY <= availH) {
-      const cx = Math.round(xOf(ST.hoverIdx)) + 0.5;
-      const cy = Math.round(ST.hoverY) + 0.5;
-      ctx.save();
-      ctx.strokeStyle = C.cross;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath();
-      ctx.moveTo(cx, 0);
-      ctx.lineTo(cx, availH);
-      if (cy >= priceTop && cy <= priceBot) {
-        ctx.moveTo(padLeft, cy);
-        ctx.lineTo(W - rightAxisW, cy);
-      }
-      ctx.stroke();
-      ctx.restore();
-
-      // Right-axis floating crosshair price pill
-      if (cy >= priceTop && cy <= priceBot) {
-        const hp = priceOfY(cy);
-        ctx.fillStyle = C.crossPillBg;
-        roundRect(ctx, W - rightAxisW + 1, cy - 9, rightAxisW - 3, 18, 3);
-        ctx.fill();
-        ctx.fillStyle = C.crossPillTxt;
-        ctx.font = "700 10.5px 'JetBrains Mono', monospace";
-        ctx.textAlign = "left";
-        ctx.fillText(hp >= 1000 ? hp.toFixed(1) : hp.toFixed(2), W - rightAxisW + 5, cy + 3.5);
-      }
-
-      // Bottom-axis floating crosshair date/time pill
-      const tTxt = fmtTimeAxis(bars[ST.hoverIdx].t, ST.tf);
-      ctx.font = "700 10px 'JetBrains Mono', monospace";
-      const tw = ctx.measureText(tTxt).width + 12;
-      const tx = Math.max(2, Math.min(W - rightAxisW - tw - 2, cx - tw / 2));
-      ctx.fillStyle = C.crossPillBg;
-      roundRect(ctx, tx, availH + 3, tw, 19, 3);
-      ctx.fill();
-      ctx.fillStyle = C.crossPillTxt;
-      ctx.textAlign = "center";
-      ctx.fillText(tTxt, tx + tw / 2, availH + 15.5);
-    }
-
-    updateHud(mIdx);
+    ctx.restore();
   }
 
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
+  function bindOverlayDrawingEvents() {
+    const ov = document.getElementById("tvChanOverlay");
+    if (!ov || ov._drawBound) return;
+    ov._drawBound = true;
+
+    const getCoords = (e) => {
+      const rect = ov.getBoundingClientRect();
+      const x = e.clientX - rect.left, y = e.clientY - rect.top;
+      const idxRaw = TV.mainChart?.timeScale()?.coordinateToLogical(x);
+      const price = TV.candleSeries?.coordinateToPrice(y);
+      const idx = Number.isFinite(idxRaw) ? Math.max(0, Math.min(ST.tvBars.length - 1, Math.round(idxRaw))) : 0;
+      return { idx, price };
+    };
+
+    ov.addEventListener("pointerdown", (e) => {
+      if (ST.tool === "pan") return;
+      const { idx, price } = getCoords(e);
+      if (!Number.isFinite(price)) return;
+
+      if (ST.tool === "hline") {
+        getDrawings().push({ type: "hline", p1: price });
+        ST.tool = "pan";
+        syncHeaderUI();
+        scheduleOverlayDraw();
+        showToast(`已添加水平线 ${fmtPx(price)}`);
+        return;
+      }
+
+      if (!ST.draft) {
+        ST.draft = { type: ST.tool, i1: idx, p1: price, i2: idx, p2: price };
+        showToast("移动鼠标并再次点击确定终点", 2500);
+        scheduleOverlayDraw();
+      } else {
+        ST.draft.i2 = idx;
+        ST.draft.p2 = price;
+        getDrawings().push(ST.draft);
+        ST.draft = null;
+        ST.tool = "pan";
+        syncHeaderUI();
+        scheduleOverlayDraw();
+      }
+    });
+
+    ov.addEventListener("pointermove", (e) => {
+      if (!ST.draft) return;
+      const { idx, price } = getCoords(e);
+      if (!Number.isFinite(price)) return;
+      ST.draft.i2 = idx;
+      ST.draft.p2 = price;
+      scheduleOverlayDraw();
+    });
   }
 
   function updateHud(idx) {
@@ -1173,7 +1119,7 @@
       <div class="tv-hud-row">
         <span class="tv-hud-sym">${esc(ST.name)}</span>
         <span style="color:var(--tv-ink-3);">${ST.code} · ${tfLbl}</span>
-        <span class="tv-hud-tag">${ST.biMode === "new" ? "新笔" : ST.biMode === "old" ? "老笔" : "灵敏笔"}</span>
+        <span class="tv-hud-tag">TV引擎 · ${ST.biMode === "new" ? "新笔" : ST.biMode === "old" ? "老笔" : "灵敏笔"}</span>
         <span>开 <b class="${cls}">${fmtPx(b.o)}</b></span>
         <span>高 <b class="${cls}">${fmtPx(b.h)}</b></span>
         <span>低 <b class="${cls}">${fmtPx(b.l)}</b></span>
@@ -1192,6 +1138,20 @@
         <span style="color:#10B981;">买卖点 ${cnt.signals}</span>
         <span style="color:#F97316;">风险/机会 ${cnt.callouts || 0}</span>
       </div>
+    `;
+  }
+
+  function updateMacdHud(idx) {
+    const el = document.getElementById("tvMacdHud");
+    const ind = ST.result?.ind;
+    if (!el || !ind || !ind.dif.length) return;
+    const i = Math.max(0, Math.min(ind.dif.length - 1, idx));
+    const h = ind.hist[i] || 0;
+    el.innerHTML = `
+      <span style="color:var(--tv-ink-3);">MACD(12,26,9)</span>
+      <span style="color:#F59E0B;">DIF ${(ind.dif[i] || 0).toFixed(3)}</span>
+      <span style="color:#38BDF8;">DEA ${(ind.dea[i] || 0).toFixed(3)}</span>
+      <span style="color:${h >= 0 ? "#F23645" : "#089981"};">柱 ${h.toFixed(3)}</span>
     `;
   }
 
@@ -1244,33 +1204,20 @@
       body.innerHTML = `
         <div class="tv-q-sec">核心宽基指数</div>
         ${DEFAULT_INDICES.map((x) => rowHtml(x.code, x.name, x.sym, true, null)).join("")}
-
-        ${dragons.length ? `
-          <div class="tv-q-sec" style="margin-top:6px;">今日连板 / 反包高标</div>
-          ${dragons.map((s) => rowHtml(s.code, s.name, codeToSym(s.code), false, s.pct)).join("")}
-        ` : ""}
-
-        ${hotTop.length ? `
-          <div class="tv-q-sec" style="margin-top:6px;">全网人气前排</div>
-          ${hotTop.map((x) => {
-            const q = window.LongMaiHotRadar?.state?.quotes?.get(x.code);
-            return rowHtml(x.code, q?.name || x.name || x.code, codeToSym(x.code), false, q?.pct ?? x.pct);
-          }).join("")}
-        ` : ""}
-
-        ${watchList.length ? `
-          <div class="tv-q-sec" style="margin-top:6px;">我的自选盯盘</div>
-          ${watchList.map((w) => {
-            const c = typeof w === "string" ? w : w.code;
-            const live = lm?.ST?.watchLiveMap?.get(c);
-            return rowHtml(c, live?.name || w.name || c, codeToSym(c), false, live?.pct);
-          }).join("")}
-        ` : ""}
+        ${dragons.length ? `<div class="tv-q-sec" style="margin-top:6px;">今日连板 / 反包高标</div>${dragons.map((s) => rowHtml(s.code, s.name, codeToSym(s.code), false, s.pct)).join("")}` : ""}
+        ${hotTop.length ? `<div class="tv-q-sec" style="margin-top:6px;">全网人气前排</div>${hotTop.map((x) => {
+          const q = window.LongMaiHotRadar?.state?.quotes?.get(x.code);
+          return rowHtml(x.code, q?.name || x.name || x.code, codeToSym(x.code), false, q?.pct ?? x.pct);
+        }).join("")}` : ""}
+        ${watchList.length ? `<div class="tv-q-sec" style="margin-top:6px;">我的自选盯盘</div>${watchList.map((w) => {
+          const c = typeof w === "string" ? w : w.code;
+          const live = lm?.ST?.watchLiveMap?.get(c);
+          return rowHtml(c, live?.name || w.name || c, codeToSym(c), false, live?.pct);
+        }).join("")}` : ""}
       `;
       return;
     }
 
-    // Diagnostics Tab
     const R = ST.result;
     if (!R?.diag) {
       body.innerHTML = `<div style="padding:20px;text-align:center;color:var(--tv-ink-3);font-size:12px;">加载行情后自动生成缠论结构诊断…</div>`;
@@ -1318,9 +1265,7 @@
           <span>当前走势与自动研判</span>
           <span style="font-family:var(--font-mono);">${TF_LIST.find((x) => x.id === ST.tf)?.label || ST.tf}</span>
         </div>
-        <div class="tv-regime-pill ${dg.regimeTone}">
-          <span>${esc(dg.regime)}</span>
-        </div>
+        <div class="tv-regime-pill ${dg.regimeTone}"><span>${esc(dg.regime)}</span></div>
         <div class="tv-auto-bullets">
           <div><b>趋势结构</b>：${esc(dg.trendDetail || "")}</div>
           <div><b>当前笔态</b>：${esc(dg.strokeDesc || "")}</div>
@@ -1338,15 +1283,11 @@
         </div>
         <div class="tv-opp-box">
           <div class="tv-or-head"><span>🟢 当前机会提示</span><span>${(dg.opportunities || []).length} 条</span></div>
-          <div class="tv-or-list">
-            ${(dg.opportunities || []).map((t) => `<div class="tv-or-item"><span class="tv-or-dot"></span><span>${esc(t)}</span></div>`).join("")}
-          </div>
+          <div class="tv-or-list">${(dg.opportunities || []).map((t) => `<div class="tv-or-item"><span class="tv-or-dot"></span><span>${esc(t)}</span></div>`).join("")}</div>
         </div>
         <div class="tv-risk-box">
           <div class="tv-or-head"><span>🔴 当前风险警示</span><span>${(dg.risks || []).length} 条</span></div>
-          <div class="tv-or-list">
-            ${(dg.risks || []).map((t) => `<div class="tv-or-item"><span class="tv-or-dot"></span><span>${esc(t)}</span></div>`).join("")}
-          </div>
+          <div class="tv-or-list">${(dg.risks || []).map((t) => `<div class="tv-or-item"><span class="tv-or-dot"></span><span>${esc(t)}</span></div>`).join("")}</div>
         </div>
       </div>
 
@@ -1378,15 +1319,12 @@
             <div class="tv-sig-item" data-tv-focus-idx="${s.rawIdx}">
               <span class="tv-sig-badge ${sigCls(s.code)}">${esc(badgeTxt)}</span>
               <div class="tv-sig-info">
-                <div class="tv-sig-top">
-                  <b>${esc(s.label)} · ${fmtPx(s.price)}</b>
-                  <span>${fmtTimeAxis(s.time, ST.tf)}</span>
-                </div>
+                <div class="tv-sig-top"><b>${esc(s.label)} · ${fmtPx(s.price)}</b><span>${fmtTimeAxis(s.time, ST.tf)}</span></div>
                 <div class="tv-sig-desc">${esc(s.detail)}</div>
               </div>
             </div>
           `;
-        }).join("") : `<div style="font-size:11px;color:var(--tv-ink-3);padding:6px 0;">当前窗口暂未触发明显背驰或中枢攻防事件，可点击上方按钮下钻 30分 / 5分 次级别。</div>`}
+        }).join("") : `<div style="font-size:11px;color:var(--tv-ink-3);padding:6px 0;">当前窗口暂未触发明显背驰或中枢攻防事件，可点击上方按钮下钻次级别。</div>`}
       </div>
 
       <div class="tv-card">
@@ -1404,80 +1342,55 @@
   }
 
   // -------------------------------------------------------------------------
-  // 5. Shell Render & Topbar Sync (2-Row Pro TradingView Header)
+  // 5. Persistent Shell Mount + Zero-Flicker Header State Sync
   // -------------------------------------------------------------------------
-  function renderShell() {
+  function mountShellOnce() {
     const root = document.getElementById("chanStudioRoot");
-    if (!root) return;
-
-    const pct = ST.qt?.pct;
-    const livePx = ST.qt?.px || ST.result?.bars?.[ST.result.bars.length - 1]?.c;
-    const pctStr = Number.isFinite(pct) ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "";
-    const pctCls = Number.isFinite(pct) ? (pct >= 0 ? "up" : "dn") : "";
-    const starred = !ST.isIdx && !!getLM()?.isWatchlisted?.(ST.code);
-
-    const layersMeta = [
-      { id: "fractals", label: "分型",      col: "#F23645" },
-      { id: "strokes",  label: "笔",        col: "#F59E0B" },
-      { id: "segments", label: "线段",      col: "#C084FC" },
-      { id: "hubs",     label: "中枢",      col: "#38BDF8" },
-      { id: "signals",  label: "买卖点",    col: "#10B981" },
-      { id: "callouts", label: "风险/机会", col: "#F97316" },
-      { id: "trends",   label: "趋势/价位", col: "#2DD4BF" },
-      { id: "ma",       label: "均线",      col: "#EC4899" },
-      { id: "merged",   label: "包含K",     col: "#818CF8" }
-    ];
-
-    // Preserve active inline input text if user was typing
-    const prevInpVal = document.getElementById("tvInlineInp")?.value || "";
+    if (!root || ST.shellBuilt) return;
+    ST.shellBuilt = true;
 
     root.innerHTML = `
-      <div class="tv-shell ${ST.lightCanvas ? "tv-light" : ""} ${ST.fullscreen ? "tv-fullscreen" : ""}" id="tvChanShell">
+      <div class="tv-shell" id="tvChanShell">
         <div class="tv-header-stack">
           <div class="tv-topbar">
             <div class="tv-tb-grp">
               <div class="tv-sym-wrap">
                 <div class="tv-inline-box" id="tvInlineBox">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#60A5FA" stroke-width="2.4"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                  <input class="tv-inline-inp" id="tvInlineInp" type="search" autocomplete="off" value="${esc(prevInpVal)}" placeholder="输入代码/简称分析，如 600839/上证" />
+                  <input class="tv-inline-inp" id="tvInlineInp" type="search" autocomplete="off" placeholder="输入代码/简称分析，如 600839/上证" />
                   <button class="tv-analyze-btn" id="tvAnalyzeBtn" type="button">分析</button>
                 </div>
               </div>
               <span class="tv-sep"></span>
               ${DEFAULT_INDICES.map((idx) => `
-                <button class="tv-idx-pill ${ST.sym === idx.sym ? "active" : ""}" data-tv-pick="${idx.sym}|${idx.code}|${idx.name}|1" type="button">${idx.short}</button>
+                <button class="tv-idx-pill" data-tv-idx-pill="${idx.sym}" data-tv-pick="${idx.sym}|${idx.code}|${idx.name}|1" type="button">${idx.short}</button>
               `).join("")}
               <span class="tv-sep"></span>
               <div class="tv-tf-group" role="group" aria-label="K线周期切换">
-                ${TF_LIST.map((t) => `<button class="tv-tf-btn ${ST.tf === t.id ? "active" : ""}" data-tv-tf="${t.id}" type="button">${t.label}</button>`).join("")}
+                ${TF_LIST.map((t) => `<button class="tv-tf-btn" data-tv-tf="${t.id}" type="button">${t.label}</button>`).join("")}
               </div>
             </div>
 
             <div class="tv-tb-grp">
-              ${!ST.isIdx ? `<button class="tv-ico-btn ${starred ? "on" : ""}" data-star-code="${ST.code}" type="button" title="加入/移出自选盯盘">${starred ? "★ 已自选" : "☆ 自选"}</button>` : ""}
-              <button class="tv-ico-btn" data-tv-act="theme" type="button" title="切换 TradingView 深色 / 浅色画布">${ST.lightCanvas ? "🌙 深色" : "☀ 浅色"}</button>
-              <button class="tv-ico-btn ${ST.dockOpen ? "on" : ""}" data-tv-act="dock" type="button" title="展开/收起右侧缠论诊断栏">◫ 诊断</button>
-              <button class="tv-ico-btn ${ST.fullscreen ? "on" : ""}" data-tv-act="fullscreen" type="button" title="全屏沉浸看盘 (Esc 退出)">${ST.fullscreen ? "✕ 退出" : "⛶ 全屏"}</button>
+              <span id="tvStarWrap"></span>
+              <button class="tv-ico-btn" id="tvThemeBtn" data-tv-act="theme" type="button">☀ 浅色</button>
+              <button class="tv-ico-btn on" id="tvDockBtn" data-tv-act="dock" type="button">◫ 诊断</button>
+              <button class="tv-ico-btn" id="tvFsBtn" data-tv-act="fullscreen" type="button">⛶ 全屏</button>
             </div>
           </div>
 
           <div class="tv-subbar">
             <div class="tv-tb-grp">
-              <div class="tv-cur-badge">
-                <span id="tvSymName">${esc(ST.name)}</span>
-                <span class="tv-sym-code" id="tvSymCode">${ST.code}</span>
-                ${Number.isFinite(livePx) ? `<span style="font-family:var(--font-mono);font-size:11.6px;">${fmtPx(livePx)}</span>` : ""}
-                ${pctStr ? `<span class="tv-sym-pct ${pctCls}" id="tvSymPct">${pctStr}</span>` : `<span class="tv-sym-pct" id="tvSymPct"></span>`}
-              </div>
+              <div class="tv-cur-badge" id="tvCurBadge"></div>
               <span class="tv-sep"></span>
               <div class="tv-bi-seg" title="切换缠论成笔严格度">
-                <button class="tv-bi-btn ${ST.biMode === "new" ? "active" : ""}" data-tv-bi="new" type="button">新笔</button>
-                <button class="tv-bi-btn ${ST.biMode === "old" ? "active" : ""}" data-tv-bi="old" type="button">老笔</button>
-                <button class="tv-bi-btn ${ST.biMode === "loose" ? "active" : ""}" data-tv-bi="loose" type="button">灵敏</button>
+                <button class="tv-bi-btn" data-tv-bi="new" type="button">新笔</button>
+                <button class="tv-bi-btn" data-tv-bi="old" type="button">老笔</button>
+                <button class="tv-bi-btn" data-tv-bi="loose" type="button">灵敏</button>
               </div>
               <span class="tv-sep"></span>
-              ${layersMeta.map((l) => `
-                <button class="tv-layer-btn ${ST.layers[l.id] ? "on" : ""}" data-tv-layer="${l.id}" style="--lc:${l.col};" type="button"><i></i>${l.label}</button>
+              ${LAYERS_META.map((l) => `
+                <button class="tv-layer-btn" data-tv-layer="${l.id}" style="--lc:${l.col};" type="button"><i></i>${l.label}</button>
               `).join("")}
             </div>
             <div class="tv-tb-grp">
@@ -1488,19 +1401,19 @@
 
         <div class="tv-body">
           <aside class="tv-rail" aria-label="TradingView 画图工具栏">
-            <button class="tv-tool-btn ${ST.tool === "pan" ? "active" : ""}" data-tv-tool="pan" type="button" title="十字光标与拖拽平移">
+            <button class="tv-tool-btn active" data-tv-tool="pan" type="button" title="十字光标与拖拽平移">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/></svg>
             </button>
-            <button class="tv-tool-btn ${ST.tool === "trendline" ? "active" : ""}" data-tv-tool="trendline" type="button" title="趋势线（依次点击两点连线）">
+            <button class="tv-tool-btn" data-tv-tool="trendline" type="button" title="趋势线（依次点击两点连线）">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="20" x2="20" y2="4"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/></svg>
             </button>
-            <button class="tv-tool-btn ${ST.tool === "hline" ? "active" : ""}" data-tv-tool="hline" type="button" title="水平支撑/压力线（单击价位）">
+            <button class="tv-tool-btn" data-tv-tool="hline" type="button" title="水平支撑/压力线（单击价位）">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><circle cx="12" cy="12" r="2.2"/></svg>
             </button>
-            <button class="tv-tool-btn ${ST.tool === "box" ? "active" : ""}" data-tv-tool="box" type="button" title="手动中枢/箱体框（依次点击对角两点）">
+            <button class="tv-tool-btn" data-tv-tool="box" type="button" title="手动中枢/箱体框（依次点击对角两点）">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg>
             </button>
-            <button class="tv-tool-btn ${ST.tool === "measure" ? "active" : ""}" data-tv-tool="measure" type="button" title="涨跌幅/K线根数测距尺（点击起点与终点）">
+            <button class="tv-tool-btn" data-tv-tool="measure" type="button" title="涨跌幅/K线根数测距尺（点击起点与终点）">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7 7 21l-4-4L17 3z"/><path d="m14 6 2 2m-5 1 2 2m-5 1 2 2"/></svg>
             </button>
             <span class="tv-rail-sep"></span>
@@ -1512,9 +1425,16 @@
             </button>
           </aside>
 
-          <div class="tv-stage tool-${ST.tool}" id="tvChanStage">
-            <div class="tv-hud" id="tvChanHud"></div>
-            <canvas class="tv-canvas" id="tvChanCanvas"></canvas>
+          <div class="tv-stage tool-pan" id="tvChanStage" style="display:flex;flex-direction:column;">
+            <div style="position:relative;flex:1 1 74%;min-height:240px;width:100%;">
+              <div class="tv-hud" id="tvChanHud"></div>
+              <div id="tvMainMount" style="width:100%;height:100%;"></div>
+              <canvas id="tvChanOverlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;"></canvas>
+            </div>
+            <div style="position:relative;flex:0 0 26%;min-height:110px;width:100%;border-top:1px solid var(--tv-border);">
+              <div id="tvMacdHud" style="position:absolute;top:4px;left:10px;z-index:4;pointer-events:none;display:flex;gap:10px;font-family:var(--font-mono);font-size:10px;font-weight:700;"></div>
+              <div id="tvMacdMount" style="width:100%;height:100%;"></div>
+            </div>
             <div class="tv-zoom-float">
               <button class="tv-zf-btn" data-tv-zoom="in" type="button" title="放大 K 线">＋</button>
               <button class="tv-zf-btn" data-tv-zoom="out" type="button" title="缩小 K 线">－</button>
@@ -1523,10 +1443,10 @@
             <div class="tv-status-toast" id="tvStatusToast"></div>
           </div>
 
-          <aside class="tv-dock ${ST.dockOpen ? "" : "hidden"}" id="tvChanDock">
+          <aside class="tv-dock" id="tvChanDock">
             <div class="tv-dock-tabs">
-              <button class="tv-dock-tab ${ST.dockTab === "diag" ? "active" : ""}" data-tv-dtab="diag" type="button">📐 缠论诊断</button>
-              <button class="tv-dock-tab ${ST.dockTab === "stocks" ? "active" : ""}" data-tv-dtab="stocks" type="button">⚡ 快速选股</button>
+              <button class="tv-dock-tab active" data-tv-dtab="diag" type="button">📐 缠论诊断</button>
+              <button class="tv-dock-tab" data-tv-dtab="stocks" type="button">⚡ 快速选股</button>
             </div>
             <div class="tv-dock-body" id="tvDockBody"></div>
           </aside>
@@ -1538,9 +1458,82 @@
       </div>
     `;
 
-    bindCanvasEvents();
-    renderDock();
-    scheduleDraw();
+    syncHeaderUI();
+    initTradingViewCharts();
+  }
+
+  function syncHeaderUI() {
+    const shell = document.getElementById("tvChanShell");
+    if (!shell) return;
+
+    shell.classList.toggle("tv-light", ST.lightCanvas);
+    shell.classList.toggle("tv-fullscreen", ST.fullscreen);
+
+    // Index pills
+    shell.querySelectorAll("[data-tv-idx-pill]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tvIdxPill === ST.sym);
+    });
+    // Timeframe buttons
+    shell.querySelectorAll(".tv-tf-btn[data-tv-tf]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tvTf === ST.tf);
+    });
+    // Bi mode
+    shell.querySelectorAll("[data-tv-bi]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tvBi === ST.biMode);
+    });
+    // Layers
+    shell.querySelectorAll("[data-tv-layer]").forEach((b) => {
+      b.classList.toggle("on", !!ST.layers[b.dataset.tvLayer]);
+    });
+    // Drawing tools + overlay pointer-events
+    shell.querySelectorAll("[data-tv-tool]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tvTool === ST.tool);
+    });
+    const ov = document.getElementById("tvChanOverlay");
+    if (ov) {
+      ov.style.pointerEvents = ST.tool === "pan" ? "none" : "auto";
+      ov.style.cursor = ST.tool === "pan" ? "default" : "crosshair";
+    }
+
+    // Active symbol badge
+    const badge = document.getElementById("tvCurBadge");
+    if (badge) {
+      const pct = ST.qt?.pct;
+      const livePx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c;
+      const pctStr = Number.isFinite(pct) ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "";
+      const pctCls = Number.isFinite(pct) ? (pct >= 0 ? "up" : "dn") : "";
+      badge.innerHTML = `
+        <span id="tvSymName">${esc(ST.name)}</span>
+        <span class="tv-sym-code" id="tvSymCode">${ST.code}</span>
+        ${Number.isFinite(livePx) ? `<span style="font-family:var(--font-mono);font-size:11.6px;">${fmtPx(livePx)}</span>` : ""}
+        ${pctStr ? `<span class="tv-sym-pct ${pctCls}" id="tvSymPct">${pctStr}</span>` : ""}
+      `;
+    }
+
+    // Star button
+    const starWrap = document.getElementById("tvStarWrap");
+    if (starWrap) {
+      const starred = !ST.isIdx && !!getLM()?.isWatchlisted?.(ST.code);
+      starWrap.innerHTML = !ST.isIdx
+        ? `<button class="tv-ico-btn ${starred ? "on" : ""}" data-star-code="${ST.code}" type="button" title="加入/移出自选盯盘">${starred ? "★ 已自选" : "☆ 自选"}</button>`
+        : "";
+    }
+
+    const themeBtn = document.getElementById("tvThemeBtn");
+    if (themeBtn) themeBtn.textContent = ST.lightCanvas ? "🌙 深色" : "☀ 浅色";
+    const dockBtn = document.getElementById("tvDockBtn");
+    if (dockBtn) dockBtn.classList.toggle("on", ST.dockOpen);
+    const fsBtn = document.getElementById("tvFsBtn");
+    if (fsBtn) {
+      fsBtn.classList.toggle("on", ST.fullscreen);
+      fsBtn.textContent = ST.fullscreen ? "✕ 退出" : "⛶ 全屏";
+    }
+    const dock = document.getElementById("tvChanDock");
+    if (dock) dock.classList.toggle("hidden", !ST.dockOpen);
+
+    shell.querySelectorAll("[data-tv-dtab]").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tvDtab === ST.dockTab);
+    });
   }
 
   function showToast(msg, ms = 1800) {
@@ -1553,117 +1546,7 @@
   }
 
   // -------------------------------------------------------------------------
-  // 6. Canvas Interaction (Wheel Zoom, Drag Pan, Crosshair, Drawing Tools)
-  // -------------------------------------------------------------------------
-  function bindCanvasEvents() {
-    const canvas = document.getElementById("tvChanCanvas");
-    const stage = document.getElementById("tvChanStage");
-    if (!canvas || !stage) return;
-
-    if (stage._ro) stage._ro.disconnect();
-    const ro = new ResizeObserver(() => scheduleDraw());
-    ro.observe(stage);
-    stage._ro = ro;
-
-    const getPos = (e) => {
-      const rect = canvas.getBoundingClientRect();
-      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    };
-
-    canvas.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      const L = ST.layout;
-      const total = ST.result?.bars?.length || 0;
-      if (!L || !total) return;
-      const pos = getPos(e);
-      const anchorRatio = Math.max(0, Math.min(1, (pos.x - L.padLeft) / L.plotW));
-      const anchorIdx = ST.viewStart + anchorRatio * ST.viewCount;
-      const factor = e.deltaY > 0 ? 1.15 : 0.87;
-      const nextCount = Math.max(24, Math.min(total, Math.round(ST.viewCount * factor)));
-      ST.viewCount = nextCount;
-      ST.viewStart = Math.max(0, Math.min(total - nextCount, anchorIdx - anchorRatio * nextCount));
-      scheduleDraw();
-    }, { passive: false });
-
-    canvas.addEventListener("pointerdown", (e) => {
-      const L = ST.layout;
-      if (!L) return;
-      const pos = getPos(e);
-      const idx = L.idxOfX(pos.x);
-      const price = L.priceOfY(pos.y);
-
-      if (ST.tool === "pan") {
-        ST.isPanning = true;
-        ST.panStartX = pos.x;
-        ST.panStartView = ST.viewStart;
-        canvas.setPointerCapture?.(e.pointerId);
-        return;
-      }
-
-      if (ST.tool === "hline") {
-        getDrawings().push({ type: "hline", p1: price });
-        ST.tool = "pan";
-        renderShell();
-        showToast(`已添加水平线 ${fmtPx(price)}`);
-        return;
-      }
-
-      // 2-point tools: trendline, box, measure
-      if (!ST.draft) {
-        ST.draft = { type: ST.tool, i1: idx, p1: price, i2: idx, p2: price };
-        showToast("移动鼠标并再次点击确定终点", 2500);
-        scheduleDraw();
-      } else {
-        ST.draft.i2 = idx;
-        ST.draft.p2 = price;
-        getDrawings().push(ST.draft);
-        ST.draft = null;
-        ST.tool = "pan";
-        renderShell();
-      }
-    });
-
-    canvas.addEventListener("pointermove", (e) => {
-      const L = ST.layout;
-      if (!L) return;
-      const pos = getPos(e);
-      ST.hoverX = pos.x;
-      ST.hoverY = pos.y;
-      ST.hoverIdx = L.idxOfX(pos.x);
-
-      if (ST.isPanning) {
-        const dx = pos.x - ST.panStartX;
-        const deltaBars = dx / Math.max(1, L.stepX);
-        const total = ST.result?.bars?.length || 0;
-        ST.viewStart = Math.max(0, Math.min(Math.max(0, total - ST.viewCount), ST.panStartView - deltaBars));
-      } else if (ST.draft) {
-        ST.draft.i2 = L.idxOfX(pos.x);
-        ST.draft.p2 = L.priceOfY(pos.y);
-      }
-      scheduleDraw();
-    });
-
-    const endPan = () => { ST.isPanning = false; };
-    canvas.addEventListener("pointerup", endPan);
-    canvas.addEventListener("pointercancel", endPan);
-    canvas.addEventListener("pointerleave", () => {
-      ST.isPanning = false;
-      ST.hoverIdx = -1;
-      ST.hoverY = -1;
-      scheduleDraw();
-    });
-
-    canvas.addEventListener("dblclick", () => {
-      const total = ST.result?.bars?.length || 0;
-      if (!total) return;
-      ST.viewCount = Math.min(total, 115);
-      ST.viewStart = Math.max(0, total - ST.viewCount);
-      scheduleDraw();
-    });
-  }
-
-  // -------------------------------------------------------------------------
-  // 7. Inline Symbol Search & Direct Analyze Submit
+  // 6. Inline Symbol Search & Instant Direct Analyze
   // -------------------------------------------------------------------------
   let _searchTimer = 0;
   function openSearchPop(query = "") {
@@ -1678,6 +1561,7 @@
   }
 
   function closeSearchPop() {
+    clearTimeout(_searchTimer);
     document.getElementById("tvSearchPop")?.classList.remove("open");
   }
 
@@ -1733,7 +1617,10 @@
     let res = [];
     try {
       if (getLM()?.apiGlobalSearch) {
-        res = await getLM().apiGlobalSearch(q);
+        res = await Promise.race([
+          getLM().apiGlobalSearch(q),
+          new Promise((resolve) => setTimeout(() => resolve([]), 3000))
+        ]);
       }
     } catch {}
     if (!res.length && /^\d{6}$/.test(q)) {
@@ -1777,7 +1664,6 @@
     const q = (inp?.value || "").trim();
     closeSearchPop();
     if (!q) {
-      // Re-run fresh analysis on current symbol
       await loadStock(ST.code, ST.name, ST.isIdx, ST.tf, true);
       showToast(`已按缠论规则重新推演 ${ST.name}`);
       return;
@@ -1790,7 +1676,6 @@
       return;
     }
 
-    // Explicit sh/sz prefix + 6 digits
     const pref = q.toLowerCase().match(/^(sh|sz)(\d{6})$/);
     if (pref) {
       const sym = pref[1] + pref[2];
@@ -1800,14 +1685,12 @@
       return;
     }
 
-    // Instant fast-path for clean 6-digit stock codes (fetchKlines automatically fills real stock name from qt.name!)
     if (/^\d{6}$/.test(q)) {
       if (inp) inp.value = "";
       await loadStock(q, q, false);
       return;
     }
 
-    // Fast local pool lookup by Chinese stock name (0ms)
     const localHit = (getLM()?.ST?.unifiedStocks || []).find((s) => s.name === q || (s.name && s.name.includes(q)));
     if (localHit?.code) {
       if (inp) inp.value = "";
@@ -1815,7 +1698,6 @@
       return;
     }
 
-    // Search via Eastmoney global search (with 3.5s safety timeout)
     let res = [];
     try {
       if (getLM()?.apiGlobalSearch) {
@@ -1842,11 +1724,12 @@
   }
 
   // -------------------------------------------------------------------------
-  // 8. Load Stock & Delegated Root Events
+  // 7. Load Stock & Delegated Root Events
   // -------------------------------------------------------------------------
   async function loadStock(code, name = "", isIdx = false, tf = null, force = false) {
     const clean = String(code || "").replace(/\D/g, "").slice(-6);
     if (clean.length !== 6) return;
+    mountShellOnce();
     ST.code = clean;
     ST.isIdx = !!isIdx;
     ST.sym = codeToSym(clean, ST.isIdx);
@@ -1854,14 +1737,14 @@
     if (tf) ST.tf = tf;
     ST.draft = null;
     ST.loading = true;
-    renderShell();
+    syncHeaderUI();
 
-    const { bars, qt } = await fetchKlines(ST.sym, ST.tf, force);
+    const { qt } = await fetchKlines(ST.sym, ST.tf, force);
     ST.loading = false;
     ST.qt = qt;
     if (qt?.name && (!name || name === clean)) ST.name = qt.name;
+    syncHeaderUI();
     runAnalysis(false);
-    renderShell();
   }
 
   function bindRootOnce() {
@@ -1899,12 +1782,12 @@
           ST.tf = nextTf;
           ST.draft = null;
           ST.loading = true;
-          renderShell();
+          syncHeaderUI();
           const { qt } = await fetchKlines(ST.sym, ST.tf, false);
           ST.loading = false;
           if (qt) ST.qt = qt;
+          syncHeaderUI();
           runAnalysis(false);
-          renderShell();
         }
         return;
       }
@@ -1912,8 +1795,8 @@
       const biBtn = e.target.closest("[data-tv-bi]");
       if (biBtn) {
         ST.biMode = biBtn.dataset.tvBi;
+        syncHeaderUI();
         runAnalysis(true);
-        renderShell();
         showToast(`已切换「${ST.biMode === "new" ? "新笔" : ST.biMode === "old" ? "老笔" : "灵敏笔"}」规则`);
         return;
       }
@@ -1923,7 +1806,11 @@
         const id = lBtn.dataset.tvLayer;
         ST.layers[id] = !ST.layers[id];
         lBtn.classList.toggle("on", ST.layers[id]);
-        scheduleDraw();
+        if (id === "ma") {
+          for (const ser of Object.values(TV.maSeries)) ser.applyOptions({ visible: !!ST.layers.ma });
+        }
+        if (id === "hubs" || id === "trends") syncHubPriceLines();
+        scheduleOverlayDraw();
         return;
       }
 
@@ -1931,7 +1818,7 @@
       if (tBtn) {
         ST.tool = tBtn.dataset.tvTool;
         ST.draft = null;
-        renderShell();
+        syncHeaderUI();
         if (ST.tool !== "pan") {
           const hints = { trendline: "趋势线：点击起点与终点", hline: "水平线：在图表上单击价位", box: "手动中枢框：点击对角两点", measure: "测距尺：点击起点与终点测算涨跌幅" };
           showToast(hints[ST.tool] || "", 2600);
@@ -1942,60 +1829,67 @@
       const act = e.target.closest("[data-tv-act]");
       if (act) {
         const a = act.dataset.tvAct;
-        if (a === "theme") { ST.lightCanvas = !ST.lightCanvas; renderShell(); }
-        else if (a === "dock") { ST.dockOpen = !ST.dockOpen; renderShell(); }
-        else if (a === "fullscreen") { ST.fullscreen = !ST.fullscreen; renderShell(); }
+        if (a === "theme") { ST.lightCanvas = !ST.lightCanvas; syncHeaderUI(); applyChartTheme(); }
+        else if (a === "dock") { ST.dockOpen = !ST.dockOpen; syncHeaderUI(); }
+        else if (a === "fullscreen") { ST.fullscreen = !ST.fullscreen; syncHeaderUI(); }
         else if (a === "reanalyze") {
           await loadStock(ST.code, ST.name, ST.isIdx, ST.tf, true);
           showToast(`已完成 ${ST.name} 最新缠论结构推演`);
         } else if (a === "undo") {
           const arr = getDrawings();
-          if (arr.length) { arr.pop(); scheduleDraw(); showToast("已撤销上一笔手绘"); }
+          if (arr.length) { arr.pop(); scheduleOverlayDraw(); showToast("已撤销上一笔手绘"); }
         } else if (a === "clear") {
           getDrawings().length = 0;
           ST.draft = null;
-          scheduleDraw();
+          scheduleOverlayDraw();
           showToast("已清空当前手绘");
         }
         return;
       }
 
       const zBtn = e.target.closest("[data-tv-zoom]");
-      if (zBtn) {
-        const total = ST.result?.bars?.length || 0;
+      if (zBtn && TV.mainChart) {
+        const total = ST.tvBars.length;
         if (!total) return;
+        const cur = TV.mainChart.timeScale().getVisibleLogicalRange();
+        const span = cur ? Math.max(16, cur.to - cur.from) : 115;
         const z = zBtn.dataset.tvZoom;
+        let nextRange;
         if (z === "in") {
-          const next = Math.max(24, Math.round(ST.viewCount * 0.78));
-          ST.viewStart = Math.min(total - next, ST.viewStart + (ST.viewCount - next));
-          ST.viewCount = next;
+          const nextSpan = Math.max(20, span * 0.75);
+          nextRange = { from: Math.max(-0.5, (cur?.to ?? total) - nextSpan), to: cur?.to ?? total + 5 };
         } else if (z === "out") {
-          const next = Math.min(total, Math.round(ST.viewCount * 1.28));
-          ST.viewStart = Math.max(0, ST.viewStart - (next - ST.viewCount));
-          ST.viewCount = next;
+          const nextSpan = Math.min(total + 10, span * 1.32);
+          nextRange = { from: Math.max(-0.5, (cur?.to ?? total) - nextSpan), to: cur?.to ?? total + 5 };
         } else {
-          ST.viewCount = Math.min(total, 115);
-          ST.viewStart = Math.max(0, total - ST.viewCount);
+          const win = Math.min(total, 115);
+          nextRange = { from: Math.max(-0.5, total - win), to: total + 6 };
         }
-        scheduleDraw();
+        TV.mainChart.timeScale().setVisibleLogicalRange(nextRange);
+        TV.macdChart?.timeScale()?.setVisibleLogicalRange(nextRange);
         return;
       }
 
       const dTab = e.target.closest("[data-tv-dtab]");
       if (dTab) {
         ST.dockTab = dTab.dataset.tvDtab;
-        renderShell();
+        syncHeaderUI();
+        renderDock();
         return;
       }
 
       const fIdx = e.target.closest("[data-tv-focus-idx]");
-      if (fIdx) {
+      if (fIdx && TV.mainChart) {
         const targetIdx = parseInt(fIdx.dataset.tvFocusIdx, 10);
-        const total = ST.result?.bars?.length || 0;
+        const total = ST.tvBars.length;
         if (Number.isFinite(targetIdx) && total) {
-          ST.viewStart = Math.max(0, Math.min(total - ST.viewCount, targetIdx - Math.floor(ST.viewCount * 0.6)));
-          ST.hoverIdx = targetIdx;
-          scheduleDraw();
+          const cur = TV.mainChart.timeScale().getVisibleLogicalRange();
+          const span = cur ? Math.max(40, Math.min(130, cur.to - cur.from)) : 90;
+          const nextRange = { from: Math.max(-0.5, targetIdx - span * 0.55), to: Math.min(total + 6, targetIdx + span * 0.45) };
+          TV.mainChart.timeScale().setVisibleLogicalRange(nextRange);
+          TV.macdChart?.timeScale()?.setVisibleLogicalRange(nextRange);
+          updateHud(targetIdx);
+          updateMacdHud(targetIdx);
         }
         return;
       }
@@ -2021,14 +1915,14 @@
         closeSearchPop();
       }
       if (e.target.closest("[data-star-code]") && ST.mounted && getLM()?.ST?.activeTab === "p06") {
-        setTimeout(renderShell, 40);
+        setTimeout(syncHeaderUI, 40);
       }
     });
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && ST.fullscreen) {
         ST.fullscreen = false;
-        renderShell();
+        syncHeaderUI();
       }
     });
   }
@@ -2043,12 +1937,13 @@
   function onTabActivated(tabId) {
     if (tabId !== "p06") return;
     bindRootOnce();
+    mountShellOnce();
     if (!ST.mounted) {
       ST.mounted = true;
-      // Always default to 上证指数 (000001 / sh000001) on initial open
       loadStock("000001", "上证指数", true, "day");
     } else {
-      renderShell();
+      syncHeaderUI();
+      scheduleOverlayDraw();
     }
   }
 

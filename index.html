@@ -1569,7 +1569,7 @@
               <span id="statusTxt">正在连接东方财富实时行情与 160 日 K 线...</span>
               <span id="cdTxt">60s</span>
             </div>
-            <button class="v18-ver-btn" id="btnVersionLog" type="button" title="查看本次及历史版本更新内容"><span class="v18-new-dot" id="v18NewDot"></span>v22.0 缠论TV版</button>
+            <button class="v18-ver-btn" id="btnVersionLog" type="button" title="查看本次及历史版本更新内容"><span class="v18-new-dot" id="v18NewDot"></span>v23.0 TV内核版</button>
           </div>
           <div class="hdr-right">
             <div class="gsearch-wrap">
@@ -2028,6 +2028,8 @@
     </div>
   </aside>
 
+  <script src="./js/vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="./js/tv-core.js?v=230"></script>
   <script src="./js/chart-interaction.js?v=2"></script>
   <script>
   // =========================================================================
@@ -3346,6 +3348,60 @@
     const activeName = (ST.heroIndex && ST.heroIndex.bars && ST.heroIndex.bars.length >= 4) ? ST.heroIndex.name : "上证指数";
     if (!activeBars.length) return;
     el?.querySelectorAll(".lm-skel").forEach(x => x.remove());
+
+    // v23.0: Official TradingView LightweightCharts 60-120fps Hardware-Accelerated Core Engine
+    if (window.LongMaiTVCore?.renderHero && window.LightweightCharts) {
+      const hud = document.getElementById("heroHud");
+      const hScrub = document.getElementById("heroScrub"), hLbl = document.getElementById("heroRangeLbl");
+      const ok = window.LongMaiTVCore.renderHero({
+        container: el,
+        tipEl,
+        allBars: activeBars,
+        activeName,
+        view: ST.heroView,
+        selectedYmd: ST.selectedYmd,
+        getDaySummary,
+        maDefs: MA_DEFS,
+        positionTip: positionGlassTip,
+        onUpdateHud: (idx, normBars, emoPts) => {
+          const b = normBars[idx], pt = emoPts[idx];
+          if (!b || !pt || !hud) return;
+          const c = b.pct >= 0 ? "#E11D48" : "#059669";
+          const maInfo = window.LM18?.analyzeMaTouch ? window.LM18.analyzeMaTouch(normBars.slice(0, idx + 1)) : null;
+          hud.innerHTML = `
+            <span style="color:var(--ink-1);font-weight:900;">${activeName} · ${b.full}</span>
+            <span class="v18-pct-pill ${b.pct >= 0 ? "up" : "dn"}" style="font-size:11.5px;padding:1px 6px;">${b.pct >= 0 ? "+" : ""}${b.pct.toFixed(2)}%</span>
+            <span>开 <b>${b.o.toFixed(2)}</b></span><span>高 <b style="color:#E11D48;">${b.h.toFixed(2)}</b></span>
+            <span>低 <b style="color:#059669;">${b.l.toFixed(2)}</b></span><span>收 <b style="color:${c};">${b.c.toFixed(2)}</b></span>
+            ${maInfo ? `<span class="v18-ma-tag ${maInfo.s5.cls}">${maInfo.s5.txt}</span><span class="v18-ma-tag ${maInfo.s10.cls}">${maInfo.s10.txt}</span>` : ""}
+            ${MA_DEFS.map(m => ST.heroView.maOn[m.key] && b[m.key] ? `<span style="color:${m.key==="ma5"?"#D97706":m.key==="ma10"?"#2563EB":m.color};font-weight:700;">${m.label} ${b[m.key].toFixed(1)}</span>` : "").join("")}
+            <span style="margin-left:auto;color:#E11D48;font-weight:800;">S温度 ${pt.sc}°${pt.maxB>0?` · ${pt.maxB}B(${pt.topName}) · ${pt.zt}涨/${pt.dt}跌`:""}</span>
+          `;
+        },
+        onRangeSync: (cnt, endOff, normBars, range) => {
+          ST.heroView.count = cnt;
+          ST.heroView.endOffset = endOff;
+          const maxOff = Math.max(0, normBars.length - cnt);
+          if (hScrub) {
+            hScrub.max = String(maxOff);
+            hScrub.value = String(Math.max(0, maxOff - endOff));
+          }
+          if (hLbl && normBars.length) {
+            const fI = Math.max(0, Math.min(normBars.length - 1, Math.floor(range.from)));
+            const tI = Math.max(0, Math.min(normBars.length - 1, Math.ceil(range.to)));
+            hLbl.textContent = `${activeName} · ${normBars[fI].full} ~ ${normBars[tI].full}（${Math.max(1, tI - fI + 1)}根 · TV引擎）`;
+          }
+        },
+        onClickBar: (ymd) => {
+          if (ymd) {
+            window.V9?.pushDateHistory?.(ST.selectedYmd, ymd);
+            bootOrRefresh(ymd);
+          }
+        }
+      });
+      if (ok) return;
+    }
+
     const { bars } = getSlice(activeBars, ST.heroView);
     const n = bars.length;
     const W = 1460, H = 496, PL = 58, PR = 20, GHOST_W = ST.heroView.endOffset === 0 ? 112 : 12;
@@ -6952,6 +7008,59 @@
     if (!det || !det.klines || !det.klines.length) return;
     const allBars = (!isCustom && ST.selectedYmd) ? det.klines.filter(b => !b.ymd || b.ymd <= ST.selectedYmd) : det.klines;
     if (!allBars.length) return;
+
+    // v23.0: Official TradingView LightweightCharts 60-120fps Hardware-Accelerated Stock K-Line
+    if (window.LongMaiTVCore?.renderStockKline && window.LightweightCharts && el) {
+      const stkCode = String(s?.code || det?.code || "");
+      const ztThresh = (/^[489]/.test(stkCode)) ? 29.3 : (/^(300|301|688|689)/.test(stkCode) ? 19.5 : 9.6);
+      const hud = document.getElementById(hudId);
+      const ok = window.LongMaiTVCore.renderStockKline({
+        container: el,
+        tipEl,
+        allBars,
+        view,
+        height: H,
+        cd,
+        ztThresh,
+        maDefs: MA_DEFS,
+        positionTip: positionGlassTip,
+        onUpdateHud: (idx, normBars) => {
+          const b = normBars[idx];
+          if (!b || !hud) return;
+          const col = b.pct >= 0 ? "#E11D48" : "#059669";
+          const t5 = b.ma5 != null && ((b.l <= b.ma5 * 1.004 && b.h >= b.ma5 * 0.996) || Math.abs((b.c - b.ma5) / b.ma5 * 100) <= 0.65);
+          const t10 = b.ma10 != null && ((b.l <= b.ma10 * 1.004 && b.h >= b.ma10 * 0.996) || Math.abs((b.c - b.ma10) / b.ma10 * 100) <= 0.75);
+          hud.innerHTML = `
+            <span style="color:var(--ink-1);font-weight:900;">${b.full || b.d}</span>
+            <span>收 <b style="color:${col};">${b.c.toFixed(2)} (${b.pct>=0?"+":""}${b.pct.toFixed(2)}%)</b></span>
+            ${b.pct >= ztThresh ? `<span class="badge b-err" style="font-size:9.5px;padding:1px 5px;">涨停板</span>` : ""}
+            ${t5 ? `<span class="v19-hud-ma t5">🔥 触及5日线</span>` : ""}
+            ${t10 ? `<span class="v19-hud-ma t10">🎯 触及10日线</span>` : ""}
+            <span>额 <b>${(b.amt||0).toFixed(2)}亿</b></span><span>换 <b>${(b.turn||0).toFixed(1)}%</b></span>
+            ${MA_DEFS.map(m => view.maOn[m.key] && b[m.key] ? `<span style="color:${m.key==="ma5"?"#D97706":m.key==="ma10"?"#2563EB":m.color};">${m.label} ${b[m.key].toFixed(2)}</span>` : "").join("")}
+          `;
+        },
+        onRangeSync: (cnt, endOff, normBars) => {
+          view.count = cnt;
+          view.endOffset = endOff;
+          if (scrubId) {
+            const sScrub = document.getElementById(scrubId), sLbl = rangeLblId ? document.getElementById(rangeLblId) : null;
+            if (sScrub) {
+              const maxOff = Math.max(0, normBars.length - cnt);
+              sScrub.max = String(maxOff);
+              sScrub.value = String(Math.max(0, maxOff - endOff));
+            }
+            if (sLbl && normBars.length) {
+              const eI = Math.max(0, normBars.length - 1 - endOff);
+              const fI = Math.max(0, eI - cnt + 1);
+              sLbl.textContent = `${normBars[fI].full || normBars[fI].d} ~ ${normBars[eI].full || normBars[eI].d}（${cnt}根 · TV引擎）`;
+            }
+          }
+        }
+      });
+      if (ok) return;
+    }
+
     const { bars } = getSlice(allBars, view);
     const isDark = document.documentElement.classList.contains("dark");
     const n = bars.length, PL = 54, PR = 14, PT = 18, PB = H - 86, VT = H - 76, VB = H - 24;
@@ -7803,9 +7912,9 @@
   <script src="./js/overseas-candles.js?v=2"></script>
   <script src="./js/overseas-monitor.js?v=3"></script>
   <script src="./js/longmai-v13.js?v=20"></script>
-  <script src="./js/longmai-v18-indices.js?v=22"></script>
+  <script src="./js/longmai-v18-indices.js?v=230"></script>
   <script src="./js/hot-radar.js?v=211"></script>
   <script src="./js/chan-engine.js?v=221"></script>
-  <script src="./js/chan-chart.js?v=221"></script>
+  <script src="./js/chan-chart.js?v=230"></script>
 </body>
 </html>

@@ -1306,7 +1306,9 @@
                   </div>
 
                   <div class="v18-k-wrap">
-                    ${isIntra ? renderIntradayMiniSvg(it) : renderMiniIndexSvg(it)}
+                    ${window.LongMaiTVCore?.paintMiniCard
+                      ? `<canvas class="v18-mini-svg" data-v18-canvas="${it.def.id}" style="width:100%;height:88px;display:block;"></canvas>`
+                      : (isIntra ? renderIntradayMiniSvg(it) : renderMiniIndexSvg(it))}
                   </div>
 
                   <div class="v18-card-foot" style="white-space:nowrap;gap:4px;">
@@ -1366,6 +1368,19 @@
     if (!LM18.collapsed && LM18.mode === "merge") {
       const host = hub.querySelector("#v18MergeHost");
       if (host) renderMergedComparison(host);
+    } else if (!LM18.collapsed && window.LongMaiTVCore?.paintMiniCard && (LM18.mode === "split" || LM18.mode === "intraday")) {
+      const isIntra = LM18.mode === "intraday";
+      const itemMap = new Map(filtered.map((it) => [it.def.id, it]));
+      hub.querySelectorAll("canvas[data-v18-canvas]").forEach((cv) => {
+        const id = cv.dataset.v18Canvas;
+        const it = itemMap.get(id);
+        if (!it) return;
+        const minKey = id === "syn_top_amt"
+          ? (LM18.amtMode === "yesterday" ? "syn_top_amt_yesterday" : "syn_top_amt_today")
+          : id;
+        const md = isIntra ? LM18.minuteMap.get(minKey) : null;
+        window.LongMaiTVCore.paintMiniCard(cv, it, isIntra, md);
+      });
     }
   }
 
