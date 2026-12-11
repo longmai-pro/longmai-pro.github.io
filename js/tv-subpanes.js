@@ -701,6 +701,9 @@
       p.priceLines = [];
     }
 
+    // Price-only observations have no intrabar range. Keep their close-based
+    // studies, and suppress annotations that require a reliable high, low or flow.
+    const missingRange = id => ctxData.sampled && ["kdj","osc","atr_bbw"].includes(id);
     function computeAllIndicators() {
       const bars = ctxData.bars;
       const n = bars.length;
@@ -712,12 +715,12 @@
       const mv5 = TR?.vol5 || calcSma(vols, 5);
       const mv20 = TR?.vol20 || calcSma(vols, 20);
       const macd = R?.ind?.hist ? { dif: R.ind.dif, dea: R.ind.dea, hist: R.ind.hist } : calcMacd(closes);
-      const macdSig = detectMacdDivergences(bars, macd);
+      const macdSig = ctxData.sampled ? null : detectMacdDivergences(bars, macd);
       const obv = calcObv(bars);
       const risk = TR?.riskCoeff || calcRiskCoeffFallback(closes);
-      const osc = TR?.rangeOsc || calcOscFallback(bars);
-      const atrBbw = calcAtrBbw(bars);
-      const kdj = R?.ind?.kdj || calcKdj(bars, 9);
+      const osc = ctxData.sampled ? null : TR?.rangeOsc || calcOscFallback(bars);
+      const atrBbw = ctxData.sampled ? null : calcAtrBbw(bars);
+      const kdj = ctxData.sampled ? null : R?.ind?.kdj || calcKdj(bars, 9);
       const rsi = R?.ind?.rsi || { r6: calcRsi(closes, 6), r12: calcRsi(closes, 12) };
 
       computed = { mv5, mv20, macd, macdSig, obv, risk, osc, atrBbw, kdj, rsi };
@@ -729,7 +732,7 @@
       const { up, dn } = getColors ? getColors() : { up: "#F23645", dn: "#089981" };
       clearPanePriceLines(p);
 
-      if (!bars.length) {
+      if (!bars.length || missingRange(p.id)) {
         Object.values(p.series).forEach((s) => { try { s.setData([]); } catch {} });
         return;
       }
@@ -738,6 +741,7 @@
       if (id === "vol") {
         const pc = ctxData.prevClose || bars[0].c;
         p.series.hist.setData(bars.map((b, i) => {
+          if (b.v == null) return {time: b._tvTime};
           const isUp = ctxData.isIntraday ? (i === 0 ? b.c >= pc : b.c >= bars[i - 1].c) : (b.c >= b.o);
           return { time: b._tvTime, value: b.v || 0, color: isUp ? `${up}B8` : `${dn}B8` };
         }));
@@ -822,9 +826,13 @@
       paneMap.forEach((p) => {
         if (!p.hudEl) return;
         const id = p.id;
+        if (missingRange(id)) {
+          p.hudEl.textContent = "采样分时缺少高低价，请切换到 K 线";
+          return;
+        }
         if (id === "vol") {
           const mv5 = computed.mv5?.[i], mv20 = computed.mv20?.[i];
-          p.hudEl.innerHTML = `<span>量 <b>${fmtVol(bars[i].v)}</b></span>`
+          p.hudEl.innerHTML = `<span>量 <b>${bars[i].v == null ? "—" : fmtVol(bars[i].v)}</b></span>`
             + (mv5 != null ? `<span style="color:#F59E0B;">MV5 ${fmtVol(mv5)}</span>` : "")
             + (mv20 != null ? `<span style="color:#38BDF8;">MV20 ${fmtVol(mv20)}</span>` : "");
         } else if (id === "macd" && computed.macd) {
@@ -908,7 +916,7 @@
       const ctx = cv.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      if (!isAnnotOn(p.id)) return;
+      if (ctxData.sampled || !isAnnotOn(p.id)) return;
 
       const ts = p.chart.timeScale();
       const vr = ts.getVisibleLogicalRange();
@@ -1214,7 +1222,7 @@
       openPicker,
       closePicker,
       setData(nextCtx, keepView = false) {
-        ctxData = { ...ctxData, ...nextCtx };
+        ctxData = { ...ctxData, sampled:false, ...nextCtx };
         applyLayoutHeights();
         populateAllPanes(keepView);
       },
@@ -1226,9 +1234,13 @@
       updateLiveTick(bar) {
         if (!bar || !ctxData.bars.length) return;
         const volPane = paneMap.get("vol");
+        if (volPane && bar.v == null) {
+          try { volPane.series.hist.update({time:bar._tvTime}); } catch {}
+          return;
+        }
         if (volPane) {
           const { up, dn } = getColors ? getColors() : { up: "#F23645", dn: "#089981" };
-          try { volPane.series.hist.update({ time: bar._tvTime, value: bar.v || 0, color: bar.c >= bar.o ? `${up}B8` : `${dn}B8` }); } catch {}
+          try { volPane.series.hist.update({ time: bar._tvTime, value: bar.v || 0, color: bar.c >= (bar.o ?? ctxData.bars.at(-2)?.c ?? bar.c) ? `${up}B8` : `${dn}B8` }); } catch {}
         }
       },
       syncRange(rng) {

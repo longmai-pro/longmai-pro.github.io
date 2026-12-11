@@ -176,6 +176,8 @@
     layers: { ...DEFAULT_LAYERS, ...(saved?.layers || {}) },
     cache: new Map(),     // `${sym}_${tf}` -> { bars, qt }
     mtfCache: new Map(),  // `${sym}` -> { scanning, items }
+    reviewYmd: "",       // Optional outer date selected in the market workspace.
+    studyAt: "",         // Local replay close, YYYYMMDDHHmm in Asia/Shanghai.
     result: null,
     tvBars: [],
     qt: null,
@@ -205,7 +207,93 @@
 
   function fmtPx(p) {
     if (!Number.isFinite(p)) return "--";
-    return Math.abs(p) >= 1000 ? p.toFixed(1) : p.toFixed(2);
+    return p.toFixed(pricePrecision());
+  }
+
+  function pricePrecision() {
+    return window.LongMaiChanEngine?.pricePrecision?.(ST.code, ST.isIdx) ?? 2;
+  }
+
+  // All three views (main chart, secondary chart, scan) share this close clock.
+  // Minute bars use the Chinese feeds' end-of-interval timestamp; dates close at 15:00.
+  function closeKey(bar, tf) {
+    const s = String(bar?.t || "").replace(/\D/g, "");
+    if (s.length < 8) return "";
+    if (tf.startsWith("m")) return s.length >= 12 ? s.slice(0, 12) : "";
+    if (tf === "week") {
+      // A weekly feed may label a still-open week with the current trading day.
+      // Conservatively release that bar only at the end of the week.
+      const d = new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6)-1, +s.slice(6, 8)));
+      if (!Number.isFinite(d.getTime())) return "";
+      d.setUTCDate(d.getUTCDate() + 5 - (d.getUTCDay() || 7));
+      return d.toISOString().slice(0, 10).replaceAll("-", "") + "1500";
+    }
+    return s.slice(0, 8) + "1500";
+  }
+
+  const beijingNow = () => new Date(Date.now() + 8 * 3600000).toISOString().replace(/\D/g, "").slice(0, 12);
+  function boundary() {
+    const limit = ST.studyAt || (ST.reviewYmd ? ST.reviewYmd + "1500" : "");
+    if (!limit) return "";
+    const now = beijingNow();
+    return limit && limit < now ? limit : now;
+  }
+
+  function barsUntil(bars, tf, cutoff) {
+    if (!cutoff) return bars;
+    return bars.filter(bar => {
+      const end = closeKey(bar, tf);
+      return end && end <= cutoff;
+    });
+  }
+
+  function barTime(bar, confirm = false, tf = ST.tf) {
+    const s = closeKey(bar, tf);
+    if (!s) return "—";
+    const date = s.slice(0, 4) + "-" + s.slice(4, 6) + "-" + s.slice(6, 8);
+    return tf.startsWith("m") || confirm ? date + " " + s.slice(8, 10) + ":" + s.slice(10, 12) : date;
+  }
+
+  function replayBars() {
+    const data = ST.cache.get(ST.sym + "_" + ST.tf);
+    const cap = ST.reviewYmd ? ST.reviewYmd + "1500" : "";
+    const now = beijingNow();
+    const bars = barsUntil(data?.bars || [], ST.tf, cap && cap < now ? cap : now);
+    return TVC()?.normalizeBars?.(bars, ST.tf.startsWith("m")) || bars;
+  }
+
+  function clearScan() {
+    ST.mtfCache.clear();
+    ST.scanSeq = (ST.scanSeq || 0) + 1;
+  }
+
+  function attachStudyReplay(shell) {
+    const trigger = shell.querySelector("#tvStudyReplay");
+    if (!window.LongMaiStudyReplay) { trigger.hidden = true; return; }
+    TV.study = window.LongMaiStudyReplay.create({
+      shell, trigger, minBars: 1, getBars: replayBars, notify: showToast,
+      formatTime: (bar, full) => full
+        ? barTime(ST.resumeAt ? { t: ST.resumeAt } : bar, true, ST.resumeAt ? "m1" : ST.tf) + " 北京"
+        : barTime(bar).slice(5),
+      formatPrice: fmtPx,
+      onFrame(bars) {
+        ST.studyAt = ST.resumeAt || closeKey(bars.at(-1), ST.tf);
+        ST.resumeAt = "";
+        ST.qt = null;
+        ST.draft = null;
+        clearScan();
+        runAnalysis(false, bars);
+        syncHeaderUI();
+      },
+      onExit() {
+        ST.studyAt = "";
+        ST.draft = null;
+        ST.qt = ST.reviewYmd ? null : ST.cache.get(ST.sym + "_" + ST.tf)?.qt;
+        clearScan();
+        runAnalysis();
+        syncHeaderUI();
+      }
+    });
   }
 
   function codeToSym(code, isIdx = false) {
@@ -224,7 +312,7 @@
   }
 
   function getDrawings() {
-    const key = `${ST.sym}_${ST.tf}`;
+    const key = ST.sym + "_" + ST.tf + (boundary() ? "_review" : "");
     if (!ST.drawingsMap.has(key)) ST.drawingsMap.set(key, []);
     return ST.drawingsMap.get(key);
   }
@@ -267,7 +355,7 @@
   function parseQqPayload(d, sym, tf) {
     const sub = d?.data?.[sym];
     if (!sub) return { bars: [], qt: null };
-    const raw = sub[`qfq${tf}`] || sub[tf] || sub.qfqday || sub.day || [];
+    const raw = sub[`qfq${tf}`] || sub[tf] || [];
     const bars = raw
       .map((row) => ({
         t: String(row[0] || ""),
@@ -277,7 +365,7 @@
         l: parseFloat(row[4]),
         v: parseFloat(row[5]) || 0
       }))
-      .filter((b) => Number.isFinite(b.o) && Number.isFinite(b.c) && Number.isFinite(b.h) && Number.isFinite(b.l) && b.h > 0);
+      .filter(b => validBar(b, tf));
 
     let qt = null;
     const qtArr = sub.qt?.[sym];
@@ -290,6 +378,11 @@
       qt = { name: (qtArr[1] || "").trim(), px, prev, pct, time: String(qtArr[30] || "") };
     }
     return { bars, qt };
+  }
+
+  function validBar(b, tf) {
+    return Boolean(closeKey(b, tf)) && [b.o, b.h, b.l, b.c].every(Number.isFinite) &&
+      b.l > 0 && b.l <= Math.min(b.o,b.c) && b.h >= Math.max(b.o,b.c);
   }
 
   async function fetchFromEastmoney(sym, tf, count = 800) {
@@ -307,10 +400,10 @@
         t: isMin ? rawT.replace(/[- :]/g, "").slice(0, 12) : rawT.slice(0, 10),
         o: parseFloat(p[1]), c: parseFloat(p[2]), h: parseFloat(p[3]), l: parseFloat(p[4]), v: parseFloat(p[5]) || 0
       };
-    }).filter((b) => Number.isFinite(b.o) && Number.isFinite(b.c) && b.h > 0);
+    }).filter(b => validBar(b, tf));
     const last = bars[bars.length - 1], prev = bars.length > 1 ? bars[bars.length - 2].c : (parseFloat(d?.data?.preKPrice) || last?.o || 0);
     const px = last?.c || 0, pct = prev > 0 ? +(((px / prev) - 1) * 100).toFixed(2) : 0;
-    return { bars, qt: { name: (d?.data?.name || "").trim(), px, prev, pct } };
+    return { bars, qt: { name: (d?.data?.name || "").trim(), px, prev, pct, barOnly: true } };
   }
 
   async function fetchKlines(sym, tf, force = false) {
@@ -318,6 +411,15 @@
     if (!force && ST.cache.has(key)) return ST.cache.get(key);
 
     const isMin = tf.startsWith("m");
+    let archive = [];
+    const cache = payload => {
+      if (archive.length && payload.bars.length) {
+        const combined = new Map([...archive, ...payload.bars].map(bar => [bar.t, bar]));
+        payload.bars = Array.from(combined.values()).sort((a,b) => a.t.localeCompare(b.t));
+      }
+      ST.cache.set(key, payload);
+      return payload;
+    };
 
     try {
       if (tf === "day") {
@@ -325,37 +427,19 @@
         const uOld = `https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=${sym},day,2019-06-01,2024-06-30,1000,qfq`;
         const uNew = `https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=${sym},day,,,800,qfq`;
         const [rOld, rNew] = await Promise.allSettled([fetchJsonTimeout(uOld, 7500), fetchJsonTimeout(uNew, 7500)]);
-        const map = new Map();
-        let qt = null;
-        if (rOld.status === "fulfilled") {
-          const p1 = parseQqPayload(rOld.value, sym, "day");
-          p1.bars.forEach((b) => map.set(b.t, b));
-        }
+        if (rOld.status === "fulfilled") archive = parseQqPayload(rOld.value, sym, "day").bars;
         if (rNew.status === "fulfilled") {
-          const p2 = parseQqPayload(rNew.value, sym, "day");
-          p2.bars.forEach((b) => map.set(b.t, b));
-          if (p2.qt) qt = p2.qt;
-        }
-        const bars = Array.from(map.values()).sort((a, b) => a.t.localeCompare(b.t));
-        if (bars.length) {
-          const payload = { bars, qt };
-          ST.cache.set(key, payload);
-          return payload;
+          const p = parseQqPayload(rNew.value, sym, "day");
+          if (p.bars.length) return cache(p);
         }
       } else if (tf === "week") {
         const u = `https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=${sym},week,,,800,qfq`;
         const p = parseQqPayload(await fetchJsonTimeout(u, 7500), sym, "week");
-        if (p.bars.length) {
-          ST.cache.set(key, p);
-          return p;
-        }
+        if (p.bars.length) return cache(p);
       } else if (isMin) {
         const u = `https://ifzq.gtimg.cn/appstock/app/kline/mkline?param=${sym},${tf},,800`;
         const p = parseQqPayload(await fetchJsonTimeout(u, 7500), sym, tf);
-        if (p.bars.length) {
-          ST.cache.set(key, p);
-          return p;
-        }
+        if (p.bars.length) return cache(p);
       }
     } catch (err) {
       console.warn("[ChanStudio] Tencent fetch warning, falling back:", err?.message || err);
@@ -367,21 +451,17 @@
         ? `https://ifzq.gtimg.cn/appstock/app/kline/mkline?param=${sym},${tf},,320`
         : `https://ifzq.gtimg.cn/appstock/app/fqkline/get?param=${sym},${tf},,,640,qfq`;
       const p = parseQqPayload(await fetchJsonTimeout(u2, 7000), sym, tf);
-      if (p.bars.length) {
-        ST.cache.set(key, p);
-        return p;
-      }
+      if (p.bars.length) return cache(p);
     } catch {}
 
     // Fallback 2: Eastmoney
     try {
       const p = await fetchFromEastmoney(sym, tf, 800);
-      if (p.bars.length) {
-        ST.cache.set(key, p);
-        return p;
-      }
+      if (p.bars.length) return cache(p);
     } catch {}
 
+    // Never promote the old archive alone to a current chart.
+    if (force) ST.cache.delete(key);
     return { bars: [], qt: null };
   }
 
@@ -391,7 +471,7 @@
   function getTvPalette() {
     return ST.lightCanvas
       ? { bg: "#FAFBFC", text: "#475569", grid: "rgba(15, 23, 42, 0.055)", border: "#CBD5E1", cross: "rgba(30, 41, 59, 0.45)", labelBg: "#0F172A" }
-      : { bg: "#131722", text: "#868D9E", grid: "rgba(42, 46, 57, 0.72)", border: "#2A2E39", cross: "rgba(209, 212, 220, 0.45)", labelBg: "#363A45" };
+      : { bg: "#101925", text: "#a3b4c9", grid: "rgba(136, 162, 188, 0.11)", border: "#273649", cross: "rgba(209, 212, 220, 0.45)", labelBg: "#34455c" };
   }
 
   function initTradingViewCharts() {
@@ -407,7 +487,7 @@
     const H1 = Math.max(240, mainMount.clientHeight || 420);
 
     const baseOpts = {
-      layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 10.5 },
+      layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 11.5 },
       grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
       crosshair: {
         mode: lwc.CrosshairMode.Normal,
@@ -627,18 +707,43 @@
     series.setData(pts);
   }
 
-  function runAnalysis(keepView = false) {
+  function clearPlot() {
+    ST.result = null;
+    ST.tvBars = [];
+    ST.hitTargets = [];
+    ST.hoverIdx = -1;
+    for (const series of [TV.candleSeries, TV.volBgSeries, ...Object.values(TV.mainLines)]) series?.setData([]);
+    TV.hubLines.forEach(pl => TV.candleSeries.removePriceLine(pl));
+    TV.hubLines = [];
+    TV.subMgr?.setData({bars: [], chanRes: null, tmRes: null, rsData: null});
+    TV.replayHook?.updateHoveredDate(null, false);
+    for (const id of ["tvChanHud", "tvChanChipBar"]) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = "";
+    }
+    clearDual();
+    hideHoverCard();
+    updateSidebarSub();
+    renderDock();
+    scheduleOverlayDraw();
+  }
+
+  function runAnalysis(keepView = false, frame = null) {
+    if (ST.loading) return;
     const cached = ST.cache.get(`${ST.sym}_${ST.tf}`);
     const availableBars = cached?.bars || [];
-    const rawBars = ST.reviewYmd ? availableBars.filter(bar => String(bar.t).slice(0, 10).replaceAll("-", "") <= ST.reviewYmd) : availableBars;
+    const rawBars = frame || barsUntil(availableBars, ST.tf, boundary());
     if (!rawBars.length || !window.LongMaiChanEngine) {
-      ST.result = null;
-      ST.tvBars = [];
+      clearPlot();
       return;
     }
 
     const isMin = ST.tf.startsWith("m");
-    const tvBars = TVC()?.normalizeBars ? TVC().normalizeBars(rawBars, isMin) : rawBars;
+    const tvBars = frame || TVC()?.normalizeBars?.(rawBars, isMin) || rawBars;
+    if (!tvBars.length) { clearPlot(); return; }
+    ST.hoverIdx = -1;
+    ST.hitTargets = [];
+    hideHoverCard();
     ST.tvBars = tvBars;
     ST.result = window.LongMaiChanEngine.analyze(tvBars, {
       biMode: ST.biMode,
@@ -648,8 +753,11 @@
       tf: ST.tf
     });
 
+    TV.study?.status(ST.result);
     initTradingViewCharts();
     if (TV.mainChart && TV.candleSeries) {
+      const precision = pricePrecision();
+      TV.candleSeries.applyOptions({ priceFormat: { type: "price", precision, minMove: 1 / (10 ** precision) } });
       TV.hubLines.forEach((pl) => { try { TV.candleSeries.removePriceLine(pl); } catch {} });
       TV.hubLines = [];
 
@@ -683,10 +791,10 @@
       if (!keepView) {
         const total = tvBars.length;
         const isMob = window.innerWidth <= 768;
-        const win = Math.min(total, isMob ? 52 : (ST.tf === "week" ? 110 : 125));
+        const win = Math.min(total, frame ? (isMob ? 32 : 78) : (isMob ? 52 : (ST.tf === "week" ? 110 : 125)));
         const range = total <= win
           ? { from: -1, to: total + Math.max(6, Math.round(total * 0.12)) }
-          : { from: Math.max(-0.5, total - win), to: total + (isMob ? 6 : 22) };
+          : { from: Math.max(-0.5, total - win), to: total + (isMob ? 5 : frame ? 9 : 16) };
         TV.mainChart.timeScale().setVisibleLogicalRange(range);
         TV.subMgr?.syncRange(range);
         TVC()?.resetPriceScale?.(TV.mainChart, () => scheduleOverlayDraw());
@@ -709,8 +817,8 @@
     const lwc = LWC();
     const hub = ST.result?.diag?.lastHub;
     if (hub && (ST.layers.hubs || ST.layers.trends)) {
-      TV.hubLines.push(TV.candleSeries.createPriceLine({ price: hub.zg, color: "#F59E0B", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZG压力" }));
-      TV.hubLines.push(TV.candleSeries.createPriceLine({ price: hub.zd, color: "#38BDF8", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZD支撑" }));
+      TV.hubLines.push(TV.candleSeries.createPriceLine({ price: hub.zg, color: ST.lightCanvas ? "#AE6015" : "#F59E0B", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZG 上沿" }));
+      TV.hubLines.push(TV.candleSeries.createPriceLine({ price: hub.zd, color: ST.lightCanvas ? "#157599" : "#38BDF8", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZD 下沿" }));
     }
     const anom = ST.result?.ind?.anomaly;
     if (!document.getElementById("tvChanShell").classList.contains("simple-mode") && ST.layers.anomaly && anom?.active) {
@@ -1401,6 +1509,7 @@
     // --- 14. User Manual Drawings ---
     const allDrawings = [...getDrawings(), ...(ST.draft ? [ST.draft] : [])];
     for (const dr of allDrawings) {
+      if (dr.at && boundary() && dr.at > boundary()) continue;
       ctx.save();
       if (dr.type === "hline") {
         const y = yOf(dr.p1);
@@ -1428,7 +1537,7 @@
             ctx.fillStyle = up ? "rgba(242,54,69,0.18)" : "rgba(8,153,129,0.18)";
             ctx.strokeStyle = up ? C.up : C.dn; ctx.lineWidth = 1.4;
             ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh);
-            const lbl = `${up ? "+" : ""}${pct.toFixed(2)}% (${up ? "+" : ""}${diff.toFixed(2)}) · ${bCnt}K`;
+            const lbl = `${up ? "+" : ""}${pct.toFixed(2)}% (${up ? "+" : ""}${fmtPx(diff)}) · ${bCnt}K`;
             ctx.font = "800 10.5px 'JetBrains Mono', monospace";
             const tw = ctx.measureText(lbl).width + 14;
             const tx = Math.max(padLeft + 4, Math.min(plotW - tw - 4, (x1 + x2) / 2 - tw / 2));
@@ -1442,7 +1551,7 @@
     }
 
     // --- 15. Floating Top-Right Overall Trend Banner (HUD Row 2 Right) ---
-    if (R.diag?.regime && plotW > 520) {
+    if (!simple && !TV.study?.active() && R.diag?.regime && plotW > 520) {
       const tone = R.diag.regimeTone;
       const bTxt = `${tone === "bull" ? "📈 " : tone === "bear" ? "📉 " : "↔ "}${R.diag.regime}`;
       ctx.save();
@@ -1457,6 +1566,7 @@
       ctx.restore();
     }
 
+    TV.study?.mark(ctx, xOf, yOf, plotW, H);
     ctx.restore();
   }
 
@@ -1504,7 +1614,7 @@
       const { idx, price } = getCoords(e);
       if (!Number.isFinite(price)) return;
       if (ST.tool === "hline") {
-        getDrawings().push({ type: "hline", p1: price });
+        getDrawings().push({ type: "hline", p1: price, at: boundary() });
         ST.tool = "pan"; syncHeaderUI(); scheduleOverlayDraw();
         showToast(`已添加水平线 ${fmtPx(price)}`); return;
       }
@@ -1513,7 +1623,7 @@
         showToast("移动鼠标并再次点击确定终点", 2500); scheduleOverlayDraw();
       } else {
         ST.draft.i2 = idx; ST.draft.p2 = price;
-        getDrawings().push(ST.draft); ST.draft = null; ST.tool = "pan";
+        getDrawings().push({ ...ST.draft, at: boundary() }); ST.draft = null; ST.tool = "pan";
         syncHeaderUI(); scheduleOverlayDraw();
       }
     });
@@ -1542,7 +1652,7 @@
       <div class="tv-hud-row">
         <span class="tv-hud-sym">${esc(ST.name)}</span>
         <span style="color:var(--tv-ink-3);">${ST.code} · ${tfLbl} · ${cnt.bars}K</span>
-        <span class="tv-hud-tag">TV引擎 · ${ST.biMode === "new" ? "标准新笔" : ST.biMode === "old" ? "严格老笔" : "灵敏笔"}</span>
+        <span class="tv-hud-tag">${ST.biMode === "new" ? "标准新笔" : ST.biMode === "old" ? "严格老笔" : "灵敏笔"}</span>
         <span>开 <b class="${cls}">${fmtPx(b.o)}</b></span>
         <span>高 <b class="${cls}">${fmtPx(b.h)}</b></span>
         <span>低 <b class="${cls}">${fmtPx(b.l)}</b></span>
@@ -1751,7 +1861,11 @@
   // 5. Four-Timeframe Interval-Nesting Resonance Scanner (日线 × 60 × 15 × 5分)
   // -------------------------------------------------------------------------
   async function scanMultiTimeframeResonance() {
+    if (ST.loading || !ST.tvBars.length) return;
     const sym = ST.sym, code = ST.code, isIdx = ST.isIdx;
+    const cutoff = boundary();
+    clearScan();
+    const seq = ST.scanSeq;
     ST.mtfCache.set(sym, { scanning: true, items: [] });
     renderDock();
     const tfs = [
@@ -1761,17 +1875,20 @@
       { id: "m5",  label: "5分" }
     ];
     const results = await Promise.all(tfs.map(async (t) => {
-      const { bars } = await fetchKlines(sym, t.id, false);
-      if (!bars.length) return { ...t, tone: "neutral", short: "暂无数据", sig: "" };
+      const data = await fetchKlines(sym, t.id, false);
+      const bars = barsUntil(data.bars, t.id, cutoff);
+      if (!bars.length || seq !== ST.scanSeq) return { ...t, tone: "neutral", short: cutoff ? "该时点无数据" : "暂无数据", sig: "" };
       const res = window.LongMaiChanEngine.analyze(bars, { biMode: ST.biMode, allowGapBi: ST.layers.allowGapBi, code, isIdx, tf: t.id });
       const latestSig = res.signals[res.signals.length - 1];
       return {
         ...t,
+        asOf: barTime(bars.at(-1), false, t.id),
         tone: res.diag.regimeTone,
         short: res.diag.regime.split("·")[0].trim(),
         sig: latestSig ? `${latestSig.label}@${fmtPx(latestSig.price)}` : `${res.hubs.length}中枢`
       };
     }));
+    if (seq !== ST.scanSeq) return;
     ST.mtfCache.set(sym, { scanning: false, items: results });
     renderDock();
   }
@@ -1787,6 +1904,32 @@
     if (tf === "m15")  return [{ id: "m5",  label: "下钻 5分"  }, { id: "m1", label: "下钻 1分" }, { id: "m60", label: "回看 60分" }];
     if (tf === "m5")   return [{ id: "m1",  label: "下钻 1分"  }, { id: "m30", label: "回看 30分" }, { id: "day", label: "回看 日线" }];
     return [{ id: "m5", label: "回看 5分" }, { id: "m30", label: "回看 30分" }, { id: "day", label: "回看 日线" }];
+  }
+
+  // With inclusions, the right-hand merged bar can extend after its first
+  // distinct close. Keep the original proof price and timestamp in the dock.
+  function lastFractalCard(R) {
+    const fx = R.fractals?.at(-1);
+    if (!fx) return "";
+    const i = R.merged?.[fx.mIdx + 1]?.rawStart ?? fx.confirmRaw;
+    const pivot = R.bars[fx.rawIdx], proof = R.bars[i];
+    if (!pivot || !proof || i <= fx.rawIdx) return "";
+    const confirmed = closeKey(proof, ST.tf) <= beijingNow();
+    const delta = (proof.c / fx.price - 1) * 100;
+    const top = fx.type === "top";
+    const title = top ? "顶分型" : "底分型";
+    return `
+      <div class="tv-card tv-proof-card">
+        <div class="tv-card-t">
+          <span>${title} · ${confirmed ? "收盘确认" : "等待收盘"}</span>
+          ${confirmed && TV.study ? `<button type="button" class="tv-nest-btn" style="flex:none" data-tv-study-from="${i - 1}">回到确认前</button>` : ""}
+        </div>
+        <div class="tv-auto-bullets">
+          <div><b>${top ? "高点" : "低点"} ${fmtPx(fx.price)}</b>　${esc(barTime(pivot))}</div>
+          <div><b>${confirmed ? "确认" : "待收"} ${fmtPx(proof.c)}</b>　${esc(barTime(proof, true))}</div>
+          ${confirmed ? `<div>确认收盘价较${top ? "高" : "低"}点 ${delta >= 0 ? "+" : ""}${delta.toFixed(2)}%</div>` : ""}
+        </div>
+      </div>`;
   }
 
   function renderDock() {
@@ -1831,11 +1974,12 @@
     // TAB 2: ⚡ 快速选股
     if (ST.dockTab === "stocks") {
       const lm = getLM();
-      const dragons = (lm?.ST?.unifiedStocks || []).filter((s) => s.isZT && (s.lbc >= 2 || s.isFanbao)).sort((a, b) => (b.lbc - a.lbc) || (b.fund - a.fund)).slice(0, 8);
-      const hotTop = (window.LongMaiHotRadar?.state?.data?.em || []).slice(0, 8);
+      const dragons = boundary() ? [] : (lm?.ST?.unifiedStocks || []).filter((s) => s.isZT && (s.lbc >= 2 || s.isFanbao)).sort((a, b) => (b.lbc - a.lbc) || (b.fund - a.fund)).slice(0, 8);
+      const hotTop = boundary() ? [] : (window.LongMaiHotRadar?.state?.data?.em || []).slice(0, 8);
       const watchList = (() => { try { const a = JSON.parse(localStorage.getItem("longmai_watchlist_v8") || "[]"); return Array.isArray(a) ? a.slice(0, 10) : []; } catch { return []; } })();
 
       const rowHtml = (code, name, sym, isIdx, pct) => {
+        if (boundary()) pct = null;
         const pctStr = Number.isFinite(pct) ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "";
         const pCol = Number.isFinite(pct) ? (pct >= 0 ? "color:#F23645;" : "color:#089981;") : "color:var(--tv-ink-3);";
         return `
@@ -1859,7 +2003,7 @@
     // TAB 1: 📐 缠论诊断
     const R = ST.result;
     if (!R?.diag) {
-      body.innerHTML = `<div style="padding:20px;text-align:center;color:var(--tv-ink-3);font-size:12px;">加载行情后自动生成缠论 108 课结构诊断…</div>`;
+      body.innerHTML = `<div style="padding:20px;text-align:center;color:var(--tv-ink-3);font-size:12px;">${ST.loading ? "正在读取行情…" : "暂无可分析的 K 线"}</div>`;
       return;
     }
     const dg = R.diag, hub = dg.lastHub, dc = dg.divCompare;
@@ -1911,21 +2055,22 @@
           <div><b>中枢坐标</b>：${esc(dg.hubPos)}</div>
         </div>
         <div class="tv-nest-row">
-          ${nestBtns.map((nb) => `<button class="tv-nest-btn" data-tv-tf="${nb.id}" type="button">↳ ${nb.label}</button>`).join("")}
+          ${nestBtns.map((nb) => `<button class="tv-nest-btn" data-tv-tf="${nb.id}" type="button">${nb.label}</button>`).join("")}
         </div>
       </div>
 
       <div class="tv-card">
         <div class="tv-card-t">
-          <span>🧭 四周期区间套共振雷达</span>
-          <button type="button" data-tv-scan-mtf="1" style="border:1px solid rgba(96,165,250,0.45);background:rgba(41,98,255,0.16);color:#93C5FD;border-radius:5px;padding:1px 7px;font-size:10px;font-weight:800;cursor:pointer;">${mtf?.scanning ? "扫描中…" : "⚡ 一键扫描"}</button>
+          <span>四周期共振</span>
+          <button type="button" class="tv-nest-btn" data-tv-scan-mtf="1" style="flex:none" ${mtf?.scanning ? "disabled" : ""}>${mtf?.scanning ? "扫描中…" : "一键扫描"}</button>
         </div>
         ${mtf?.items?.length ? `
           <div class="tv-mtf-grid">
             ${mtf.items.map((it) => `
-              <div class="tv-mtf-cell" data-tv-tf="${it.id}" title="点击切入 ${it.label}">
+            <div class="tv-mtf-cell" data-tv-tf="${it.id}" title="点击切入 ${it.label}">
                 <div class="tv-mtf-top"><span>${it.label}</span><span class="tv-mtf-dot ${it.tone}"></span></div>
                 <div class="tv-mtf-desc">${esc(it.short)}</div>
+                ${it.asOf ? `<div class="tv-mtf-desc">${esc(it.asOf.slice(5))}</div>` : ""}
                 <div class="tv-mtf-desc" style="color:#60A5FA;font-family:var(--font-mono);">${esc(it.sig)}</div>
               </div>
             `).join("")}
@@ -1933,6 +2078,7 @@
         ` : `<div style="font-size:10.4px;color:var(--tv-ink-3);">点击「一键扫描」同步分析当前标的 <b>日线 × 60分 × 15分 × 5分</b> 方向与买卖点共振。</div>`}
       </div>
 
+      ${lastFractalCard(R)}
       ${dg.futurePaths?.length ? `
         <div class="tv-card">
           <div class="tv-card-t"><span>走势必完美 · 当下完全分类</span><span>第17/29课</span></div>
@@ -2009,7 +2155,10 @@
       <div class="tv-shell" id="tvChanShell">
         <div class="tv-header-stack">
           <div class="tv-cur-badge" id="tvCurBadge"></div>
-            <div class="chart-view-action"><button class="chart-mode" type="button" aria-label="切换简洁图或分析图" aria-pressed="false">简洁图</button></div>
+          <div class="chart-view-action">
+            <button class="tv-ico-btn lm-replay-trigger" type="button" id="tvStudyReplay" title="逐根重算缠论和指标">回放</button>
+            <button class="chart-mode" type="button" aria-label="切换简洁图或分析图" aria-pressed="false">简洁图</button>
+          </div>
           <div class="tv-topbar">
             <div class="tv-tb-grp">
               <div class="tv-sym-wrap">
@@ -2126,6 +2275,7 @@
         <div class="tv-menu-pop" id="tvMenuPop"></div>
       </div>
     `;
+    attachStudyReplay(document.getElementById("tvChanShell"));
     window.LongMaiChartLayout.attach(document.getElementById("tvChanShell"), scheduleOverlayDraw);
     document.getElementById("tvChanShell").addEventListener("chartmode", () => {
       TV.subMgr?.relayout();
@@ -2141,15 +2291,35 @@
     const shell = document.getElementById("tvChanShell");
     if (!shell) return;
 
-    window.LongMaiChartLayout.updateStatus(shell, ST.name, ST.loading, ST.tvBars.length);
+    window.LongMaiChartLayout.updateStatus(shell, ST.pendingName || ST.name, ST.loading, ST.tvBars.length);
+    const trigger = document.getElementById("tvStudyReplay");
+    if (trigger) {
+      trigger.disabled = ST.loading || !ST.tvBars.length;
+      let latest = document.getElementById("tvStudyLatest");
+      if (!latest) {
+        latest = document.createElement("button");
+        latest.id = "tvStudyLatest";
+        latest.type = "button";
+        latest.className = "tv-ico-btn";
+        latest.textContent = "回到最新";
+        latest.onclick = () => loadStock(ST.code, ST.name, ST.isIdx, ST.tf, false, "");
+        trigger.after(latest);
+      }
+      latest.style.display = ST.reviewYmd && !ST.studyAt ? "" : "none";
+      latest.disabled = ST.loading;
+    }
+    const panel = document.getElementById("tvChanShellStudyPanel");
+    if (panel) panel.inert = ST.loading;
+    if (!ST.loading && !ST.tvBars.length && boundary()) {
+      shell.querySelector(".plot-state [role=status]").textContent = "该时点未取得已收盘 K 线，可切换更大周期";
+    }
     shell.classList.toggle("tv-light", ST.lightCanvas);
     shell.classList.toggle("tv-fullscreen", ST.fullscreen);
 
     shell.querySelectorAll("[data-tv-idx-pill]").forEach((b) => b.classList.toggle("active", b.dataset.tvIdxPill === ST.sym));
     shell.querySelectorAll(".tv-tf-btn[data-tv-tf]").forEach(b => {
       b.classList.toggle("active", b.dataset.tvTf === ST.tf);
-      b.disabled = Boolean(ST.reviewYmd) && b.dataset.tvTf !== "day";
-      b.title = b.disabled ? "历史复盘提供日线" : "";
+      b.title = boundary() ? "只显示截止复盘时点已收盘的 K 线" : "";
     });
     shell.querySelectorAll("[data-tv-bi]").forEach((b) => b.classList.toggle("active", b.dataset.tvBi === ST.biMode));
     shell.querySelectorAll("[data-tv-preset]").forEach((b) => b.classList.toggle("active", b.dataset.tvPreset === ST.preset));
@@ -2179,8 +2349,8 @@
       const prev = ST.loading ? null : ST.tvBars.at(-2);
       const pct = ST.loading ? null : ST.qt?.pct ?? (last && prev?.c ? (last.c / prev.c - 1) * 100 : null);
       const livePx = ST.loading ? null : ST.qt?.px || last?.c;
-      const quoteLabel = ST.reviewYmd ? "历史复盘 · " + window.LongMaiCycle.fullDate(ST.reviewYmd) :
-        ST.qt?.px ? "行情快照" + (/^\d{12}/.test(ST.qt.time) ? " · " + ST.qt.time.slice(4,6) + "-" + ST.qt.time.slice(6,8) + " " + ST.qt.time.slice(8,10) + ":" + ST.qt.time.slice(10,12) : "") : last?.t ? last.t.slice(0, 10) + " K 线" : "";
+      const quoteLabel = boundary() && last ? (ST.studyAt ? "回放 · " : "复盘 · ") + barTime(last) :
+        ST.qt?.px && !ST.qt.barOnly ? "行情快照" + (/^\d{12}/.test(ST.qt.time) ? " · " + ST.qt.time.slice(4,6) + "-" + ST.qt.time.slice(6,8) + " " + ST.qt.time.slice(8,10) + ":" + ST.qt.time.slice(10,12) : "") : last?.t ? barTime(last) + " K 线" : "";
       const pctStr = Number.isFinite(pct) ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "";
       const pctCls = Number.isFinite(pct) ? (pct >= 0 ? "up" : "dn") : "";
       const costObj = TVC()?.CostStore?.get?.("CN", ST.code);
@@ -2261,7 +2431,7 @@
     if (!listEl) return;
     const q = query.trim();
     if (!q) {
-      const dragons = (getLM()?.ST?.unifiedStocks || []).filter((s) => s.isZT && (s.lbc >= 2 || s.isFanbao)).slice(0, 6);
+      const dragons = boundary() ? [] : (getLM()?.ST?.unifiedStocks || []).filter((s) => s.isZT && (s.lbc >= 2 || s.isFanbao)).slice(0, 6);
       const items = [
         ...DEFAULT_INDICES.map((x) => ({ code: x.code, name: x.name, sym: x.sym, isIdx: true, tag: "核心指数" })),
         ...dragons.map((s) => ({ code: s.code, name: s.name, sym: codeToSym(s.code), isIdx: false, tag: s.boardBadge || `${s.lbc}连板` }))
@@ -2322,28 +2492,53 @@
   // 9. Load Stock & Delegated Root Events
   // -------------------------------------------------------------------------
   let _chanLoadSeq = 0;
-  async function loadStock(code, name = "", isIdx = false, tf = null, force = false, reviewYmd = ST.reviewYmd || "") {
+  async function loadStock(code, name = "", isIdx = false, tf = null, force = false, reviewYmd = undefined) {
     const clean = String(code || "").replace(/\D/g, "").slice(-6);
     if (clean.length !== 6) return;
     const reqId = ++_chanLoadSeq;
     mountShellOnce();
-    ST.code = clean;
-    ST.isIdx = !!isIdx;
-    ST.sym = codeToSym(clean, ST.isIdx);
-    ST.reviewYmd = reviewYmd;
-    ST.name = name || clean;
-    if (tf) ST.tf = tf;
-    if (ST.reviewYmd) ST.tf = "day";
-    window.LongMaiWorkspace?.recordInstrument("p06", clean, ST.tf, ST.isIdx);
-    ST.draft = null;
+    const symbol = codeToSym(clean, !!isIdx);
+    const period = TF_LIST.some(t => t.id === tf) ? tf : ST.tf;
+    const outer = reviewYmd === undefined ? ST.reviewYmd : String(reviewYmd || "").replace(/\D/g, "").slice(0,8);
+    const anchor = reviewYmd === undefined ? ST.studyAt : "";
     ST.loading = true;
+    ST.pendingName = name || clean;
+    clearScan();
     syncHeaderUI();
-
-    const { qt } = await fetchKlines(ST.sym, ST.tf, force);
+    const { qt, bars } = await fetchKlines(symbol, period, force);
     if (reqId !== _chanLoadSeq) return;
     ST.loading = false;
-    ST.qt = ST.reviewYmd ? null : qt;
+    ST.pendingName = "";
+
+    // Refuse to jump forward if the provider's minute history starts later
+    // than the playhead. Keep the previous instrument and its replay intact.
+    if (anchor && !barsUntil(bars, period, anchor).length) {
+      syncHeaderUI();
+      renderDock();
+      showToast("该时点没有此周期的已收盘数据，保留原图", 2800);
+      return;
+    }
+    TV.study?.reset();
+    ST.studyAt = anchor;
+    ST.code = clean;
+    ST.isIdx = !!isIdx;
+    ST.sym = symbol;
+    ST.reviewYmd = /^\d{8}$/.test(outer) ? outer : "";
+    ST.name = name || clean;
+    ST.tf = period;
+    window.LongMaiWorkspace?.recordInstrument("p06", clean, ST.tf, ST.isIdx);
+    ST.draft = null;
+    ST.qt = boundary() ? null : qt;
     if (qt?.name && (!name || name === clean)) ST.name = qt.name;
+    if (anchor && TV.study) {
+      const data = replayBars();
+      const index = barsUntil(data, period, anchor).length - 1;
+      if (index >= 0) {
+        ST.resumeAt = anchor;
+        if (TV.study.seek(index, data)) return;
+        ST.resumeAt = "";
+      }
+    }
     runAnalysis(false);
     syncHeaderUI();
   }
@@ -2356,6 +2551,11 @@
     root.addEventListener("click", async (e) => {
       if (e.target.closest("#tvAnalyzeBtn")) { e.preventDefault(); submitInlineSearch(); return; }
       if (e.target.closest("#tvInlineInp")) { openSearchPop(e.target.value || ""); return; }
+      const from = e.target.closest("[data-tv-study-from]");
+      if (from && !ST.loading) {
+        TV.study?.seek(Number(from.dataset.tvStudyFrom));
+        return;
+      }
 
       // ⓘ info button inside popover (stop toggle propagation!)
       const infoBtn = e.target.closest("[data-tv-info]");
@@ -2392,6 +2592,8 @@
           ST.layers = { ...DEFAULT_LAYERS, ...p.layers };
           ST.subPane = p.subPane || "macd";
           savePrefs();
+          clearScan();
+          runAnalysis(true);
           syncHeaderUI();
           applySeriesVisibility();
           syncHubPriceLines();
@@ -2411,6 +2613,7 @@
         ST.preset = "custom";
         savePrefs();
         if (id === "allowGapBi") {
+          clearScan();
           runAnalysis(true);
         } else {
           applySeriesVisibility();
@@ -2443,10 +2646,9 @@
 
       const pick = e.target.closest("[data-tv-pick]");
       if (pick) {
-        const [sym, code, name, idxFlag] = pick.dataset.tvPick.split("|");
+        const [, code, name, idxFlag] = pick.dataset.tvPick.split("|");
         closeSearchPop();
         const inp = document.getElementById("tvInlineInp"); if (inp) inp.value = "";
-        ST.sym = sym;
         loadStock(code, name, idxFlag === "1");
         return;
       }
@@ -2454,7 +2656,7 @@
       const tfBtn = e.target.closest("[data-tv-tf]");
       if (tfBtn) {
         const nextTf = tfBtn.dataset.tvTf;
-        if (nextTf !== ST.tf) {
+        if (nextTf !== ST.tf || ST.loading) {
           await loadStock(ST.code, ST.name, ST.isIdx, nextTf);
         }
         return;
@@ -2463,6 +2665,7 @@
       const biBtn = e.target.closest("[data-tv-bi]");
       if (biBtn) {
         ST.biMode = biBtn.dataset.tvBi;
+        clearScan();
         savePrefs(); syncHeaderUI(); runAnalysis(true);
         showToast(`已切换「${ST.biMode === "new" ? "标准新笔" : ST.biMode === "old" ? "严格老笔" : "灵敏笔"}」规则`);
         return;
@@ -2492,13 +2695,18 @@
           if (pane) pane.style.display = ST.dualMode ? "flex" : "none";
           if (btn) btn.classList.toggle("on", ST.dualMode);
           if (ST.dualMode) {
-            if (!ST.dualTf || ST.dualTf === ST.tf) ST.dualTf = ST.tf === "day" || ST.tf === "week" ? "m60" : (ST.tf === "m60" ? "m15" : "m5");
+            if (!ST.dualTf || ST.dualTf === ST.tf) ST.dualTf = ({day: "m60", week: "m60", m60: "m15", m5: "m15"})[ST.tf] || "m5";
             refreshDualPane();
           }
           setTimeout(() => { TV.subMgr?.relayout(); scheduleOverlayDraw(); }, 60);
         }
         else if (a === "to-timing") {
-          window.LongMaiTimingStudio?.openStockInTiming?.(ST.code, ST.name, ST.isIdx, ST.reviewYmd);
+          const end = boundary();
+          if (end && end.slice(8) < "1500") {
+            showToast("择时使用日线收盘数据，请先退出盘中回放");
+            return;
+          }
+          window.LongMaiTimingStudio?.openStockInTiming?.(ST.code, ST.name, ST.isIdx, end.slice(0, 8));
         }
         else if (a === "cost") {
           const curPx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c || 0;
@@ -2685,11 +2893,28 @@
     ctx.restore();
   }
 
+  let dualSeq = 0;
+  function clearDual() {
+    ++dualSeq;
+    DUAL.bars = [];
+    DUAL.res = null;
+    for (const series of [DUAL.candle, DUAL.ma5, DUAL.ma10]) series?.setData([]);
+    const cv = document.getElementById("tvDualOverlay");
+    if (cv) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+    const title = document.getElementById("tvDualTitle");
+    if (title) title.textContent = "暂无联动数据";
+  }
+
   async function refreshDualPane() {
     const mount = document.getElementById("tvDualMount");
     const title = document.getElementById("tvDualTitle");
     if (!mount || !LWC()) return;
     const tf = ST.dualTf || "m60";
+    const cutoff = boundary();
+    if (cutoff || DUAL.sym !== ST.sym || DUAL.tf !== tf) clearDual();
+    const seq = ++dualSeq;
+    DUAL.sym = ST.sym;
+    DUAL.tf = tf;
     const tfLbl = (TF_LIST.find((x) => x.id === tf) || {}).label || tf;
     if (title) title.textContent = `${ST.name} · 次级别联动 (${tfLbl})`;
     document.querySelectorAll("#tvDualPane [data-tv-dualtf]").forEach((b) => b.classList.toggle("active", b.dataset.tvDualtf === tf));
@@ -2699,7 +2924,7 @@
       DUAL.chart = lwc.createChart(mount, {
         width: Math.max(260, mount.clientWidth || 380),
         height: Math.max(240, mount.clientHeight || 520),
-        layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 10 },
+        layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 11.5 },
         grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
         rightPriceScale: { borderColor: pal.border, minimumWidth: 58, scaleMargins: { top: 0.12, bottom: 0.12 } },
         timeScale: { borderColor: pal.border, rightOffset: 10, barSpacing: 7, minBarSpacing: 0.5, timeVisible: true, secondsVisible: false },
@@ -2720,10 +2945,18 @@
       DUAL.ro.observe(mount);
     }
 
-    const { bars } = await fetchKlines(ST.sym, tf, false);
-    if (!bars.length) return;
+    const data = await fetchKlines(ST.sym, tf, false);
+    if (seq !== dualSeq || !ST.dualMode || cutoff !== boundary()) return;
+    const bars = barsUntil(data.bars, tf, cutoff);
+    if (!bars.length) {
+      clearDual();
+      if (title) title.textContent = tfLbl + (cutoff ? " · 该时点暂无数据" : " · 暂无数据");
+      return;
+    }
     const isMin = tf.startsWith("m");
     const tvBars = TVC()?.normalizeBars ? TVC().normalizeBars(bars, isMin) : bars;
+    const precision = pricePrecision();
+    DUAL.candle.applyOptions({priceFormat: { type: "price", precision, minMove: 1 / (10 ** precision) }});
     DUAL.bars = tvBars;
     DUAL.res = window.LongMaiChanEngine?.analyze(tvBars, { biMode: ST.biMode, allowGapBi: !!ST.layers.allowGapBi, code: ST.code, isIdx: ST.isIdx, tf }) || null;
     DUAL.candle.setData(tvBars.map((b) => ({ time: b._tvTime, open: b.o, high: b.h, low: b.l, close: b.c })));
@@ -2735,7 +2968,8 @@
     DUAL.chart.timeScale().setVisibleLogicalRange({ from: Math.max(-0.5, total - Math.min(total, 110)), to: total + 10 });
     TVC()?.resetPriceScale?.(DUAL.chart, drawDualOverlay);
     if (title && DUAL.res?.diag) {
-      title.textContent = `${ST.name} · ${tfLbl} (${total}K · ${DUAL.res.diag.regime.split("·")[0].trim()})`;
+      title.textContent = `${ST.name} · ${tfLbl} · ${barTime(tvBars.at(-1), false, tf).slice(5)}`;
+      title.title = `${total}K · ${DUAL.res.diag.regime}`;
     }
   }
 
@@ -2743,16 +2977,20 @@
     getLM()?.switchTab?.("p06");
     bindRootOnce();
     ST.mounted = true;
-    loadStock(code, name, isIdx, null, false, reviewYmd);
+    loadStock(code, name, isIdx, reviewYmd ? "day" : null, false, reviewYmd);
   }
 
   function onTabActivated(tabId) {
     if (tabId !== "p06") return;
     bindRootOnce();
     mountShellOnce();
+    const lm = getLM()?.ST;
+    const date = lm?.followLatest === false ? (lm.selectedYmd || "") : "";
     if (!ST.mounted) {
       ST.mounted = true;
-      loadStock("000001", "上证指数", true, "day");
+      loadStock("000001", "上证指数", true, "day", false, date);
+    } else if (date !== ST.reviewYmd && !ST.loading) {
+      loadStock(ST.code, ST.name, ST.isIdx, ST.tf, false, date);
     } else {
       syncHeaderUI();
       TV.subMgr?.relayout();
@@ -2767,6 +3005,9 @@
     openStockInChan,
     loadStock,
     fetchKlines,
+    boundary,
+    barsUntil,
+    barTime,
     codeToSym,
     DEFAULT_INDICES,
     TF_LIST,

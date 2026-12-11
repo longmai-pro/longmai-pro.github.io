@@ -5,10 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <style>[hidden]{display:none!important}body{margin:0}</style>
-</head>
-<body>
-<title>A股择时体检</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<title>A 股择时体检 · 龙脉</title>
+<script>
+(() => {
+  const root = document.documentElement;
+  try {
+    if (window.parent !== window && parent.location.origin === location.origin) {
+      const host = parent.document.documentElement;
+      root.dataset.embedded = 'true';
+      const sync = () => { root.dataset.lmTheme = host.dataset.lmTheme === 'dark' ? 'dark' : 'light'; };
+      sync();
+      const watch = new MutationObserver(sync);
+      watch.observe(host, { attributes: true, attributeFilter: ['data-lm-theme'] });
+      addEventListener('pagehide', () => watch.disconnect());
+    }
+  } catch (_) { /* External embeds use standalone colors. */ }
+})();
+</script>
 <style>
 /* Layout: a sticky app bar names the page and switches between two views. 大势过滤 follows a top-down review order: a verdict for the day, the three market lines against their 10-day averages, one chart with adjustable pane heights, the short-term profit strip, a daily checklist and the backtest. 指数体检 is the per-index check-up: tiles, readings, a four-pane chart (K线 / 成交额 / MACD / sub-pane) with 日K, 周K and 月K, report rows with verdict stamps, volume and trapped positions, recent signals, margin financing and method notes. */
 :root {
@@ -444,175 +457,6 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .st-chip.no { color: var(--muted); background: var(--chip); font-weight: 500; }
 .kind-chip { font-weight: 500; color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
 
-/* ================= v3: black stage, one light, heavy glass =================
-   Learned from Apple / Linear / Raycast: a true-black stage, panels that are quiet and precise,
-   glass saved for what floats (bar, tabs, the verdict), one dramatic light whose color is the verdict,
-   and selected controls as solid white pills. */
-:root, :root[data-theme="light"], :root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #000;
-  --panel: #0b0b0e;
-  --ink: #f5f5f7; --muted: #a1a1aa; --faint: #63636e;
-  --line: rgba(255, 255, 255, 0.08); --chip: rgba(255, 255, 255, 0.06);
-  --up: #ff4d55; --down: #30d17f; --accent: #8ea4ff; --rsrs: #ffb340; --teal: #4ee0d0; --violet: #b49cff; --fx: #ffd15c; --div: #ff6fae;
-  --ok: #4ee0d0; --part: #ffb340; --no: #7c7c88;
-  --shadow: 0 30px 80px -40px rgba(0, 0, 0, 0.9);
-  --glass: rgba(20, 20, 26, 0.5);
-  --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-  --font-data: var(--font-body);
-  --spring: cubic-bezier(0.34, 1.45, 0.5, 1);
-  --glow: #5b6cff;
-  /* quiet panel */
-  --p-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015) 40%, rgba(255, 255, 255, 0.01));
-  --p-edge: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  /* heavy glass */
-  --g-fill: linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 38%, rgba(255, 255, 255, 0.025) 70%, rgba(255, 255, 255, 0.07) 100%);
-  --g-blur: blur(40px) saturate(210%) brightness(1.06);
-  --g-rim: linear-gradient(150deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.18) 22%, rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.12) 78%, rgba(255, 255, 255, 0.5) 100%);
-  --g-depth: inset 0 2px 1px -1px rgba(255, 255, 255, 0.35), inset 0 -2px 6px -2px rgba(0, 0, 0, 0.55), inset 0 0 30px -10px rgba(255, 255, 255, 0.10), 0 40px 90px -40px rgba(0, 0, 0, 0.95), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
-}
-html { background: #000; }
-body { background: transparent; position: relative; isolation: isolate; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
-html:has(.view:not([hidden]) .v-badge.ok) { --glow: var(--up); }
-html:has(.view:not([hidden]) .v-badge.no) { --glow: var(--down); }
-
-/* the stage: black, with one big light behind the verdict in the verdict's color, and a cool rim light far right */
-.glass-field { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #000; }
-.glass-field i { position: absolute; border-radius: 50%; will-change: transform; transition: background 1.2s ease; }
-.glass-field i:nth-child(1) { width: 78vmax; height: 52vmax; left: -14vmax; top: -24vmax;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 70%, transparent), color-mix(in srgb, var(--glow) 18%, transparent) 55%, transparent);
-  animation: gf1 26s ease-in-out infinite alternate; }
-.glass-field i:nth-child(2) { width: 60vmax; height: 46vmax; right: -24vmax; top: -6vmax; background: radial-gradient(closest-side, rgba(70, 90, 255, 0.40), transparent); animation: gf2 38s ease-in-out infinite alternate; }
-.glass-field i:nth-child(3) { width: 46vmax; height: 36vmax; left: 20vmax; top: 38vh; background: radial-gradient(closest-side, rgba(150, 70, 255, 0.20), transparent); animation: gf3 44s ease-in-out infinite alternate; }
-.glass-field i:nth-child(4) { width: 40vmax; height: 30vmax; right: 0; bottom: -14vmax; background: radial-gradient(closest-side, rgba(30, 200, 210, 0.16), transparent); animation: gf1 52s ease-in-out infinite alternate-reverse; }
-.glass-field::after { content: ""; position: absolute; inset: 0; opacity: 0.07; mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
-@keyframes gf1 { to { transform: translate3d(8vmax, 5vmax, 0) scale(1.08); } }
-@keyframes gf2 { to { transform: translate3d(-8vmax, 8vmax, 0) scale(0.92); } }
-@keyframes gf3 { to { transform: translate3d(6vmax, -6vmax, 0) scale(1.1); } }
-
-/* ---------- quiet panels (Linear / Raycast): black glass with a hairline and a lit top edge ---------- */
-.card, .cond, .rt-thermo {
-  background: var(--p-fill), rgba(12, 12, 16, 0.62);
-  -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
-  border: 0; box-shadow: var(--p-edge), 0 30px 80px -50px rgba(0, 0, 0, 1); position: relative;
-}
-.card { border-radius: 28px; padding: 20px 22px; }
-.cond, .rt-thermo { border-radius: 22px; }
-.cond.ref { background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.card::after, .cond::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(90% 60% at var(--lx, 18%) var(--ly, -10%), rgba(255, 255, 255, 0.07), transparent 60%);
-}
-.card > *, .cond > *, .ds-hero > * { position: relative; z-index: 1; }
-.card > .rt-search { z-index: 4; }
-.card:focus-within, .card:has(.rt-sugg:not([hidden])) { z-index: 6; }
-
-/* ---------- heavy glass: only what floats ---------- */
-.appbar, .ds-hero, .tabs, .rt-sugg {
-  background: var(--g-fill); border: 0;
-  -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
-  box-shadow: var(--g-depth); position: relative;
-}
-.ds-hero::before, .tabs::before, .appbar::before {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
-  background: var(--g-rim);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-.ds-hero::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background:
-    radial-gradient(70% 55% at var(--lx, 14%) var(--ly, -14%), rgba(255, 255, 255, 0.26), transparent 55%),
-    linear-gradient(180deg, transparent 70%, rgba(255, 255, 255, 0.05));
-}
-/* the bar floats, inset from the edges like Apple's and Raycast's */
-.appbar { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 10px); margin: 10px max(12px, env(safe-area-inset-left, 0px)) 0; max-width: 1220px; border-radius: 22px; z-index: 20;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04) 50%, rgba(255, 255, 255, 0.06)), rgba(10, 10, 14, 0.45); }
-@media (min-width: 1244px) { .appbar { margin-left: auto; margin-right: auto; } }
-.appbar-in { padding-block: 8px; padding-left: 18px; padding-right: 8px; }
-body::before { background: #000; }
-.brand h1 { font-family: var(--font-display); font-weight: 700; font-size: 18px; letter-spacing: 0.02em; }
-.brand-date { color: var(--faint); }
-
-/* segmented controls: the selection is a solid white pill with black text */
-.tabs { border-radius: 999px; padding: 4px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); -webkit-backdrop-filter: none; backdrop-filter: none; }
-.tabs::before { display: none; }
-.tabs button { position: relative; z-index: 1; border-radius: 999px; color: var(--muted); font-weight: 500; transition: color .3s ease, transform .18s var(--spring); }
-.tabs button[aria-selected="true"] { color: #000; font-weight: 600; }
-.tabs.has-ind button[aria-selected="true"] { background: transparent; box-shadow: none; }
-.tab-ind { position: absolute; top: 4px; bottom: 4px; left: 0; width: 0; border-radius: 999px; z-index: 0; pointer-events: none;
-  background: linear-gradient(180deg, #fff, #e9e9ef); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 8px 24px -8px rgba(255, 255, 255, 0.35), 0 2px 6px rgba(0, 0, 0, 0.5);
-  transition: transform .5s var(--spring), width .5s var(--spring); }
-.seg { border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); padding: 3px; gap: 2px; }
-.seg button { border-radius: 999px; color: var(--muted); }
-.seg button + button { border-left: 0; }
-.seg button[aria-pressed="true"] { background: #f5f5f7; color: #000; font-weight: 600; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
-.ghost, .star, .mk { background: rgba(255, 255, 255, 0.06); border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.10); color: var(--ink); border-radius: 999px; }
-.ghost:hover, .star:hover, .mk:hover { background: rgba(255, 255, 255, 0.11); }
-.ghost[aria-expanded="true"] { background: #f5f5f7; color: #000; }
-#rt-refresh { background: #f5f5f7; color: #000; font-weight: 600; box-shadow: 0 6px 20px -8px rgba(255, 255, 255, 0.45); }
-.rt-search input, .rt-day input[type="date"], .rt-io textarea { background: rgba(255, 255, 255, 0.05); border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10); border-radius: 16px; color: var(--ink); }
-.rt-search input:focus { outline: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 80%, transparent), 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
-.rt-search input::placeholder { color: var(--faint); }
-.rt-sugg { border-radius: 18px; background: linear-gradient(155deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05)), rgba(14, 14, 20, 0.8); }
-.ghost, .seg button, .mk, .star, .tabs button, .sk { -webkit-tap-highlight-color: transparent; }
-.ghost, .mk, .star, .seg button { transition: transform .18s var(--spring), background-color .2s ease, color .2s ease; }
-.ghost:active, .mk:active, .star:active, .seg button:active, .tabs button:active { transform: scale(.94); }
-
-/* ---------- the verdict: heavy glass over its own light ---------- */
-.ds-hero { border-radius: 36px; padding: 28px 30px 24px; overflow: hidden; }
-.ds-hero::before { background: linear-gradient(150deg, color-mix(in srgb, var(--glow) 40%, #fff) 0%, rgba(255, 255, 255, 0.16) 24%, rgba(255, 255, 255, 0.04) 56%, rgba(255, 255, 255, 0.10) 78%, color-mix(in srgb, var(--glow) 55%, rgba(255, 255, 255, 0.4)) 100%); }
-.ds-hero .verdict { position: relative; }
-.ds-hero .verdict::before {
-  content: ""; position: absolute; z-index: -1; left: -60px; top: 50%; width: min(620px, 95vw); height: 260px; transform: translateY(-50%);
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--glow) 60%, transparent), transparent);
-  filter: blur(22px); opacity: .55; animation: breathe 7s ease-in-out infinite; pointer-events: none;
-}
-@keyframes breathe { 0%, 100% { opacity: .35; transform: translateY(-50%) scale(0.94); } 50% { opacity: .65; transform: translateY(-50%) scale(1.05); } }
-.v-badge { font-family: var(--font-display); font-weight: 800; font-size: clamp(52px, 8.4vw, 92px); line-height: 1; letter-spacing: -0.01em;
-  background: linear-gradient(180deg, color-mix(in srgb, currentColor 60%, #fff) 0%, currentColor 70%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 28px color-mix(in srgb, currentColor 40%, transparent)); transition: color .6s ease; }
-.v-date { color: var(--muted); }
-.ds-hero .sum { color: color-mix(in srgb, var(--ink) 88%, transparent); font-size: 15px; line-height: 1.65; max-width: 62ch; }
-.eyebrow { color: var(--muted); letter-spacing: 0.04em; }
-.h-card { font-family: var(--font-display); font-weight: 650; font-size: 19px; letter-spacing: 0.01em; }
-.ds-hero.condense { animation: condense 1.1s var(--spring) both; }
-@keyframes condense { from { opacity: 0; transform: scale(.96); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
-
-/* gauges: the state reads first */
-.cond-name { font-weight: 650; }
-.cond-state { font-size: 15px; }
-
-/* ---------- stock tiles: quiet, the buy points glow ---------- */
-.sk { background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02)); border: 0; border-radius: 22px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.07); transition: box-shadow .25s ease, transform .18s var(--spring); }
-.sk:hover { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.10); }
-.sk:active { transform: scale(.985); }
-.sk.okk { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--up) 16%, transparent), transparent 60%), linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--up) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 20px 50px -30px color-mix(in srgb, var(--up) 80%, transparent); }
-.sk.hld { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--up) 22%, rgba(255, 255, 255, 0.06)), inset 0 1px 0 rgba(255, 255, 255, 0.07); }
-.sk.sell { background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--down) 14%, transparent), transparent 60%), rgba(255, 255, 255, 0.02); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--down) 45%, transparent); }
-.sk.warn { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rsrs) 40%, transparent); }
-.sk-name { font-weight: 650; }
-.sk-name small { color: var(--muted); }
-.ok-chip, .no-chip, .tr-chip, .bn-chip, .sg-chip, .st-chip, .kind-chip { border-radius: 999px; }
-.st-chip.buy { color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--up) 85%, #fff), var(--up)); box-shadow: 0 6px 18px -8px var(--up), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
-.st-chip.hold { color: color-mix(in srgb, var(--up) 80%, #fff); background: color-mix(in srgb, var(--up) 15%, transparent); }
-.bn-chip { color: color-mix(in srgb, var(--teal) 90%, #fff); border: 0; background: color-mix(in srgb, var(--teal) 11%, transparent); }
-.kind-chip { color: var(--accent); border: 0; background: color-mix(in srgb, var(--accent) 13%, transparent); }
-.no-chip { background: rgba(255, 255, 255, 0.04); }
-.rt-gate { border-radius: 16px; background: rgba(255, 255, 255, 0.04); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); transition: background-color .4s ease, color .4s ease; }
-.rt-empty { border-color: rgba(255, 255, 255, 0.12); border-radius: 18px; }
-
-/* charts sit in a black well */
-.chart-box { background: rgba(0, 0, 0, 0.55); border-radius: 20px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06); }
-
-/* five gauges in one row on wide screens; on phones the 科技闸门 card takes the full width */
-@media (min-width: 1000px) { #rt-conds { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-@media (max-width: 999px) and (min-width: 341px) { #rt-conds > .cond:nth-child(5):last-child { grid-column: 1 / -1; } }
-
 /* numbers that change on a refresh glow briefly */
 .flash-up { animation: flashUp 1.2s ease-out; } .flash-down { animation: flashDn 1.2s ease-out; }
 @keyframes flashUp { 0% { background: color-mix(in srgb, var(--up) 34%, transparent); } 100% { background: transparent; } }
@@ -621,39 +465,14 @@ body::before { background: #000; }
 .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--up); margin-right: 6px; vertical-align: 1px; animation: pulse 2s ease-out infinite; }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--up) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 
-/* Chromium: real refraction on the floating bar's tab capsule */
-.lg-refract .tabs { background: linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03)), rgba(10, 10, 16, 0.3); -webkit-backdrop-filter: url(#lg-tabs) blur(1px) saturate(180%) brightness(1.1); backdrop-filter: url(#lg-tabs) blur(1px) saturate(180%) brightness(1.1); }
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .appbar, .ds-hero, .card, .cond, .rt-thermo, .rt-sugg { background: #111116; }
-}
-@media (max-width: 560px) {
-  .card { padding: 16px 15px; border-radius: 24px; }
-  .ds-hero { padding: 22px 18px 18px; border-radius: 30px; }
-  .cond { border-radius: 20px; }
-  .appbar { border-radius: 20px; margin-top: 8px; }
-  .appbar-in { padding-left: 14px; padding-right: 6px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .glass-field i, .live-dot, .ds-hero .verdict::before, .ds-hero.condense { animation: none; }
-  .tab-ind, .sk, .ghost, .mk, .star, .seg button, .tabs button { transition: none; }
-  .flash-up, .flash-down { animation: none; }
-}
-/* phones: keep the floating bar on one line */
-@media (max-width: 560px) {
-  .appbar-in { flex-wrap: nowrap; gap: 8px; }
-  .brand { flex-wrap: nowrap; min-width: 0; }
-  .brand h1 { font-size: 16px; }
-  .brand-date, #brand-rt { display: none; }
-  .tabs button { padding: 6px 11px; font-size: 13px; }
-}
-@media (max-width: 360px) { .tabs button { padding: 6px 8px; font-size: 12.5px; } }
-
+@media (prefers-reduced-motion: reduce) { .flash-up, .flash-down, .live-dot { animation: none; } }
 </style>
-
+<link rel="stylesheet" href="./css/timing-studio.css?v=20261212">
+</head>
+<body>
 <header class="appbar">
   <div class="appbar-in">
-    <div class="brand"><h1>A股择时体检</h1><span class="brand-date">数据截至 <span class="num" id="asof-top">—</span> 收盘</span></div>
+    <div class="brand"><h1>A股择时体检</h1><span class="brand-date">数据截至 <span class="num" id="asof-top">—</span></span></div>
     <nav class="tabs" role="tablist" aria-label="切换界面">
       <button type="button" role="tab" id="tab-rt" aria-controls="view-rt" aria-selected="true">盘中实时</button>
       <button type="button" role="tab" id="tab-ds" aria-controls="view-ds" aria-selected="false" tabindex="-1">大势过滤</button>
@@ -665,24 +484,39 @@ body::before { background: #000; }
 <div class="wrap">
   <section class="view" id="view-rt" role="tabpanel" aria-labelledby="tab-rt" hidden>
     <section class="ds-hero" aria-labelledby="rt-h">
-      <div class="eyebrow"><span id="rt-h">盘中实时</span><span>先看大势，再看量能，最后才选股</span></div>
+      <div class="eyebrow"><span id="rt-h">非科技股大势</span><span>同花顺三指数 / MA10</span></div>
       <div class="verdict"><span class="v-badge" id="rt-badge">读取中</span><span class="v-date num" id="rt-time"></span></div>
-      <p class="sum" id="rt-sum">正在从行情接口拉取最新数据……</p>
+      <p class="sum" id="rt-sum" aria-live="polite">正在核对全 A、昨成交前十与热股指数…</p>
       <div class="rt-bar">
-        <button type="button" class="ghost" id="rt-refresh">立即刷新</button>
-        <label class="rt-auto"><input type="checkbox" id="rt-auto" checked> 盘中每 10 秒自动刷新</label>
+        <button type="button" class="ghost" id="rt-refresh"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.5 7M20 5v6h-6"/></svg>刷新</button>
+        <label class="rt-auto"><input type="checkbox" id="rt-auto" checked> 盘中每 10 秒刷新</label>
         <span class="rt-status" id="rt-status"></span>
       </div>
     </section>
 
     <div class="conds-wrap">
+      <div class="card-head">
+        <h2 class="h-card">三项指数</h2>
+        <span class="cap chart-key"><i></i>指数<i class="dash"></i>10 日线 <span>近 40 个交易日</span></span>
+      </div>
       <div class="conds" id="rt-conds"></div>
-      <p class="cap">非科技股看前三条线：都在 10 日线上方才算大势符合。科技股看「科技闸门」（科创50、创业板指）。成交额卡片看的是沪深京三市合计（同花顺全A 的成交额）。</p>
+      <details class="rt-rules lm-method">
+        <summary>蘇川三指数与本站附加条件</summary>
+        <div class="notes">
+          <p><b>三指数择时</b>　同花顺全 A 看市场，昨日成交前十看大容量股，热股看短线情绪。三者分别与自己的 10 日均线比较。按本站非科技股筛选规则，三项都达标才通过大势过滤。</p>
+          <p><b>成交额</b>　取自同花顺全 A 的沪深京成交额。本站按 2 万亿、2.5 万亿、3 万亿元分档。盘中只显示累计值，不能直接与前日全天比较。</p>
+          <p><b>科技股</b>　单独参考科创 50、创业板指，以两者中较强的均线状态为准。5 日线用来观察修复，10 日线用来观察趋势，放量情况另核对。</p>
+          <p><b>风格观察</b>　昨成交前十与热股各自的 5 日线，用来比较大小票风格。大势判断使用 10 日线。</p>
+        </div>
+      </details>
     </div>
-    <div class="rt-thermo" id="rt-thermo"></div>
+    <h2 class="h-card lm-aux-title">附加条件</h2>
+    <div id="lm-filters">
+      <div id="lm-money"></div><div id="lm-tech"></div><div class="rt-thermo" id="rt-thermo"></div>
+    </div>
 
     <section class="card" aria-labelledby="rt-i-title">
-      <div class="card-head"><h2 id="rt-i-title" class="h-card">盘中走势</h2><span class="cap">分时看当天怎么走；30 / 60 分钟看小级别的超跌和企稳</span></div>
+      <div class="card-head"><h2 id="rt-i-title" class="h-card">盘中走势</h2><span class="cap">分时与短周期对照</span></div>
       <div class="chart-bar">
         <span class="seg" id="rt-i-sym" role="group" aria-label="选择指数">
           <button type="button" data-k="A">全A</button><button type="button" data-k="Y">昨成交</button><button type="button" data-k="H">热股</button><button type="button" data-k="sh">上证</button><button type="button" data-k="kc50">科创50</button><button type="button" data-k="cyb">创业板指</button>
@@ -691,9 +525,11 @@ body::before { background: #000; }
           <button type="button" data-m="fs">分时</button><button type="button" data-m="30">30分</button><button type="button" data-m="60">60分</button>
         </span>
       </div>
-      <div class="chart-box"><div id="rt-i-chart" class="ichart"></div></div>
+      <div class="chart-box" id="rt-i-box" data-state="loading">
+        <div id="rt-i-chart" class="ichart"></div>
+        <p class="cap" id="rt-i-err" role="status">正在读取行情…</p>
+      </div>
       <div class="legend" id="rt-i-legend"></div>
-      <p class="cap" id="rt-i-err"></p>
     </section>
 
     <section class="card" aria-labelledby="rt-w-title">
@@ -752,7 +588,7 @@ body::before { background: #000; }
           <p><b>先分两种状态。</b>原规则里「拿着」和「买进」是两套标准：主升里的股票只要趋势不破就一直拿，不需要每天都出买点。所以这里分成「主升持有」和「买点」，两种都算符合。</p>
           <p><b>主升持有（四条都满足）</b>：收盘不跌破 5 日线（盘中破了收回来不算有效跌破）；三个交易日内刷新过阶段新高（20 日新高）；量能堆着（最近 10 天的平均成交额不低于 60 天平均，和前期比，不是和昨天比）；20 日线向上、5 日线在 20 日线上方。原话的意思是：向下不破位，向上能新高，量能能堆起来，分时怎么走都随它。机构趋势股常常不涨停、涨不停，所以这里不要求天天放量，也不设乖离上限（原规则说乖离不用精算，乖离大了是等均线跟上来）。</p>
           <p><b>买点（任一个，且收盘在 5 日线上、没跌停）</b>：爆发日——放量大阳（主板 5%、20cm 7% 以上，成交额是前 5 天均值的 1.5 倍），突破 20 日收盘高点或从 5 日线下翻上来，收在高位，原规则说爆发日追高不叫追；分歧低吸——昨天还在主升里，今天不涨（≤2%），回踩到 5 日线或 10 日线附近，收盘守住 10 日线；反包——前一天跌 3% 以上的阴线，今天收回它的开盘价；放量站上 5 日线；放量新高——整理两天以上后再创 60 日收盘新高，成交额比前 5 天多两成（缩量过前高不算）。</p>
-          <p><b>科技和非科技分开看大势。</b>科技股（科创板，或电子/通信、软件行业，以及创业板的专用设备、仪器仪表）看科创50 和创业板指：在 10 日线上方算共振，只在 5 日线上方算最低要求。原规则说科技只看自己的指数和板块，全A 只要止跌就行，全A 和科创是跷跷板。其他股票还是看同花顺全A、昨日成交前十、热股三条线。两市成交额照旧：2 万亿以下休息，2.5 万亿以上容量票可以重仓，接近 3 万亿是主线走得出来的量。</p>
+          <p><b>科技和非科技分开看大势。</b>科技股（科创板，或电子/通信、软件行业，以及创业板的专用设备、仪器仪表）看科创50 和创业板指：在 10 日线上方算共振，只在 5 日线上方算最低要求。原规则说科技只看自己的指数和板块，全A 只要止跌就行，全A 和科创是跷跷板。其他股票还是看同花顺全A、昨日成交前十、热股三条线。沪深京成交额照旧：2 万亿以下休息，2.5 万亿以上容量票可以重仓，接近 3 万亿是主线走得出来的量。</p>
           <p><b>相对强弱（加分）</b>：强于指数——20 日涨幅跑赢自己那条指数（科技比科创50，其他比上证）；指数跌它抗跌——最近 10 天里有指数跌 1% 以上而它红盘或只跌 0.5% 以内的日子，现在还在 5 日线上（抗跌之后还要能穿越，不能补跌）；率先新高——指数还没回到高点，它先创了 60 日新高。</p>
           <p><b>其他加分</b>：极限量（5 日均量创近两年最大，是一段时间的堆量，不是单日爆量）；大马拉小车（成交额前 100 里换手率排前三成，大成交配小流通）；主线板块（成交额前 40 里同一行业有 3 只以上，并且数量排前两位）；20 日涨幅在候选池前 50。</p>
           <p><b>卖出</b>：收盘跌破 5 日线就出；跌破后第二天还收不回，更要出。警示：三个交易日没刷新阶段新高；高位（20 日涨 30% 以上）两天没新高，先做减法；10 天内 7% 以上的大阳线回吐到一半以下；跌停；指数大涨 1.5% 以上它却下跌（指数大涨你不涨，指数调整你只会更弱）；缩量过前高；放量滞涨。</p>
@@ -765,7 +601,7 @@ body::before { background: #000; }
 
   <section class="view" id="view-ds" role="tabpanel" aria-labelledby="tab-ds">
     <section class="ds-hero" aria-labelledby="ds-h">
-      <div class="eyebrow"><span id="ds-h">大势过滤</span><span>复盘顺序：先看大势，不符合就不选股</span></div>
+      <div class="eyebrow"><span id="ds-h">历史大势</span><span>同花顺三指数 / MA10</span></div>
       <div class="verdict"><span class="v-badge" id="ds-badge">—</span><span class="v-date num" id="ds-date"></span></div>
       <p class="sum" id="ds-sum"></p>
       <ol class="steps" id="ds-steps" aria-label="复盘顺序">
@@ -854,9 +690,9 @@ body::before { background: #000; }
 
   <section class="view" id="view-tj" role="tabpanel" aria-labelledby="tab-tj" hidden>
   <header class="masthead">
-    <div class="eyebrow"><span>指标体检单</span><span>数据截至 <span class="num" id="asof">—</span> 收盘</span><span>回测 2004 – 2026</span></div>
+    <div class="eyebrow"><span>指标体检单</span><span>数据截至 <span class="num" id="asof">—</span></span><span>回测 2004 – 2026</span></div>
     <h2 class="h-view">指数体检</h2>
-    <p class="lede">把超跌线、MACD 顶背离、RSI、均线、RSRS、成交量与套牢盘、两融这些择时指标，放进创业板指、科创50、上证指数的历史里逐条回测：哪条在哪个指数上真的管用，现在各自读数是多少。</p>
+    <p class="lede">选择指数，对照当前信号与历史表现。查看超跌线、MACD、RSI、均线、RSRS、量价、筹码及两融。</p>
   </header>
 
   <nav class="picker" id="picker" role="tablist" aria-label="选择指数"></nav>
@@ -1301,70 +1137,192 @@ body::before { background: #000; }
     const n = bars.length, C = bars.map(b => b.c);
     const ma = (k, i) => { let s = 0; for (let j = i - k + 1; j <= i; j++) s += C[j]; return s / k; };
     const c = C[n - 1], m10 = ma(10, n - 1), m5 = ma(5, n - 1);
-    return { t: bars[n - 1].t, c, chg: c / C[n - 2] - 1, m10, m5, above: c >= m10, above5: c >= m5, dist: c / m10 - 1, spark: bars.slice(-40).map((b, k) => [b.c, ma(10, n - 40 + k)]) };
+    return { t: bars[n - 1].t, c, chg: c / C[n - 2] - 1, m10, m5, above: c >= m10, above5: c >= m5, dist: c / m10 - 1, spark: bars.slice(-40).map((b, k) => [b.c, ma(10, Math.max(0, n - 40) + k)]) };
   };
   const AMT = [[0, '不到 2 万亿', '休息：2 万亿以下不开仓'], [2e12, '2 万亿到 2.5 万亿', '局部机会，只做局部放量的方向，不重仓'], [2.5e12, '2.5 万亿以上', '容量票有重仓机会'], [3e12, '接近 3 万亿以上', '主线走得出来的量']];
   const amtLevel = a => (a >= 3e12 ? 3 : a >= 2.5e12 ? 2 : a >= 2e12 ? 1 : 0);
-  async function loadMarket() {
-    const res = await Promise.all(LINES.map(([k, code]) => thsDaily(code).then(d => [k, d])));
-    const m = {}; res.forEach(([k, d]) => { m[k] = Object.assign(lineStat(d.bars), { bars: d.bars }); });
-    try { const sh = await emKline('1.000001', 30); m.sh = lineStat(sh.bars); m.sh.v = sh.bars.map(b => b.a); } catch (e) { m.sh = null; }
-    m.G = {};
-    await Promise.all(['kc', 'cy'].map(k => indexBars(GIX[k], 60).then(b => { if (b.length >= 50) m.G[k] = Object.assign(lineStat(b), { bars: b }); }).catch(() => {})));
-    if (m.sh) m.G.sh = Object.assign({}, m.sh, { bars: [] });
-    const lvOf = g => (g ? (g.above ? 2 : g.above5 ? 1 : 0) : -1);
-    m.techLv = Math.max(lvOf(m.G.kc), lvOf(m.G.cy));
-    const A = m.A.bars; m.amt = A[A.length - 1].a; m.amtPrev = A[A.length - 2].a; m.amtT = A[A.length - 1].t;
+  // The overview shares just the three THS series. A background embed never
+  // runs stock screening or subscribes to live charts until the tab is opened.
+  let recentLines, recentAt = 0, inflight, archivedLines;
+  const amounts = value => value > 0 && Number.isFinite(value) ? value : null;
+  let idle = window !== window.parent && new URLSearchParams(location.search).get('summary') === '1';
+  function selectSnapshot(lines, requested, source) {
+    if (!lines) return null;
+    const lastDates = lines.map(series => series[series.length - 1]?.t);
+    if (lastDates.some(t => !t)) return null;
+    const date = requested || lastDates.slice().sort()[0];
+    if (date > bj().date) return null;
+    const indexes = [];
+    let amount = null, previousAmount = null;
+    let signature;
+    for (const [i, [, code, short]] of LINES.entries()) {
+      const bars = lines[i], end = bars.findIndex(b => b.t === date);
+      if (end < 9) return null;
+      const recent = bars.slice(Math.max(0,end - 48), end + 1);
+      if (recent.some((b,j) => !Number.isFinite(b.c) || b.c <= 0 || (j && b.t <= recent[j - 1].t))) return null;
+      const dates = recent.slice(-10).map(b => b.t).join(',');
+      if (signature && signature !== dates) return null;
+      signature = dates;
+      const stat = lineStat(recent);
+      const points = recent.slice(9).map((b,j) => ({
+        date: b.t, close: b.c, ma10: recent.slice(j, j + 10).reduce((sum,r) => sum + r.c, 0) / 10
+      }));
+      indexes.push({ code, name: i === 1 ? '昨成交前十' : short, close: stat.c, change: 100 * stat.chg,
+        ma10: stat.m10, ma5: stat.m5, distance: 100 * stat.dist, above: stat.above, above5: stat.above5, points });
+      if (i === 0) {
+        amount = amounts(bars[end].a);
+        previousAmount = amounts(bars[end - 1].a);
+      }
+    }
+    return { date, source, live: date === bj().date && ['open','noon'].includes(session()), amount, previousAmount, indexes };
+  }
+  async function requestLines(force = false) {
+    if (inflight) return inflight;
+    if (!force && recentLines && Date.now() - recentAt < 15000 && recentAt <= Date.now()) return recentLines;
+    inflight = Promise.all(LINES.map(([,code]) => thsDaily(code).then(result => result.bars)))
+      .then(lines => {
+        const detail = selectSnapshot(lines, '', '同花顺');
+        if (!detail) throw new Error('三项指数日期或样本不足');
+        recentLines = lines; recentAt = Date.now();
+        if (parent !== window) {
+          try {
+            if (parent.location.origin === location.origin) parent.dispatchEvent(new parent.CustomEvent('longmai:timing', { detail }));
+          } catch (_) { /* No parent API for external embeds. */ }
+        }
+        return lines;
+      }).finally(() => { inflight = null; });
+    return inflight;
+  }
+  async function getSummary(input = '') {
+    const day = String(input || '').replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+    const today = bj().date;
+    if (day && (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < '2018-05-01' || day > today)) return null;
+    try {
+      if (day && [0,6].includes(new Date(day + 'T00:00:00Z').getUTCDay())) return null;
+      if (day && day < today) {
+        const available = selectSnapshot(recentLines, day, '同花顺') || selectSnapshot(archivedLines, day, '同花顺历史快照');
+        if (available) return available;
+      }
+      if (!day || Date.parse(today) - Date.parse(day) <= 90 * 86400000) {
+        const res = await requestLines().catch(() => null);
+        const result = selectSnapshot(res, day, '同花顺');
+        if (result) return result;
+        if (!day || day === today) return selectSnapshot(recentLines, day, '同花顺缓存') || selectSnapshot(archivedLines, day, '同花顺历史快照');
+      }
+      const y = +day.slice(0,4);
+      const hist = await Promise.all(LINES.map(async ([,code]) => {
+        const year = await thsYear(code, y);
+        const end = year.findIndex(b => b.t === day);
+        if (end < 0 || end >= 48) return year;
+        return (await thsYear(code, y - 1)).concat(year);
+      }));
+      return selectSnapshot(hist, day, '同花顺历史日线');
+    } catch (_) { return null; }
+  }
+  window.LongMaiTiming = Object.freeze({
+    summary: getSummary,
+    get idle() { return idle; },
+    activate() {
+      if (!idle) return;
+      idle = false;
+      document.dispatchEvent(new Event('longmai:timing-activate'));
+    }
+  });
+  function marketRows(rows) {
+    const snapshot = selectSnapshot(rows, '', '同花顺');
+    if (!snapshot || !snapshot.amount) throw new Error('缺少同日的三项指数或成交额');
+    const m = { amt: snapshot.amount, amtPrev: snapshot.previousAmount, amtT: snapshot.date, techLv: -1, G: {} };
+    LINES.forEach(([k], i) => {
+      const bars = rows[i].filter(b => b.t <= snapshot.date);
+      m[k] = Object.assign(lineStat(bars), { bars });
+    });
     m.dsOk = LINES.every(([k]) => m[k].above);
     m.lv = amtLevel(m.amt);
+    return m;
+  }
+  async function loadMarket() {
+    const m = marketRows(await requestLines(S.mkt != null));
+    // Show the primary evidence without waiting for secondary market providers.
+    if (!S.mkt) renderMarket(m, 'pending');
+    await Promise.all([
+      emKline('1.000001', 30).then(sh => {
+        const bars = sh.bars.filter(b => b.t <= m.amtT);
+        if (bars.length >= 10 && bars[bars.length - 1].t === m.amtT) {
+          m.sh = lineStat(bars); m.sh.v = bars.map(b => b.a);
+          m.G.sh = Object.assign({}, m.sh, { bars: [] });
+        }
+      }).catch(() => {}),
+      ...['kc', 'cy'].map(k => indexBars(GIX[k], 60).then(series => {
+        const bars = series.filter(b => b.t <= m.amtT);
+        if (bars.length >= 10 && bars[bars.length - 1].t === m.amtT) m.G[k] = Object.assign(lineStat(bars), { bars });
+      }).catch(() => {}))
+    ]);
+    const lvOf = g => (g ? (g.above ? 2 : g.above5 ? 1 : 0) : -1);
+    m.techLv = Math.max(lvOf(m.G.kc), lvOf(m.G.cy));
     S.mkt = m;
   }
   function sparkSvg(pts) {
     const W = 200, H = 40, all = pts.flat().filter(ok), lo = Math.min(...all), hi = Math.max(...all), sx = W / (pts.length - 1), sy = v => H - 3 - (v - lo) / ((hi - lo) || 1) * (H - 6);
-    const path = k => pts.map((p, i) => ok(p[k]) ? (i ? 'L' : 'M') + (i * sx).toFixed(1) + ' ' + sy(p[k]).toFixed(1) : '').join('');
+    const path = k => pts.map((p, i) => ok(p[k]) ? (i && ok(pts[i - 1][k]) ? 'L' : 'M') + (i * sx).toFixed(1) + ' ' + sy(p[k]).toFixed(1) : '').join('');
     return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-hidden="true"><path class="sm" d="' + path(1) + '"/><path class="sp" d="' + path(0) + '"/></svg>';
   }
-  function renderMarket() {
-    const m = S.mkt, box = $('rt-conds'); box.innerHTML = '';
-    const sess = session(), live = sess === 'open' || sess === 'noon';
+  function renderMarket(m = S.mkt, mode = 'current') {
+    const box = $('rt-conds'), focus = [...box.children].indexOf(document.activeElement);
+    box.innerHTML = '';
+    const sess = session(), live = m.amtT === bj().date && (sess === 'open' || sess === 'noon');
     LINES.forEach(([k, code, short, full]) => {
-      const s = m[k], d = el('div', 'cond ' + (s.above ? 'is-up' : 'is-down'));
-      d.innerHTML = '<div class="cond-top"><span class="cond-name">' + short + '</span><span class="cond-code">' + code + '</span></div><div class="cond-sub">' + full + '</div>' +
-        '<div class="cond-state"><span class="mark">' + (s.above ? '✓' : '×') + '</span>' + (s.above ? '在 10 日线上方' : '在 10 日线下方') + '</div>' +
-        '<div class="cond-nums"><span>现值 <b>' + s.c.toFixed(2) + '</b></span><span class="' + cls(s.chg) + '">' + pct(s.chg) + '</span><span>10 日线 <b>' + s.m10.toFixed(2) + '</b></span><span>距离 <b class="' + cls(s.dist) + '">' + pct(s.dist, 1) + '</b></span></div>' +
-        sparkSvg(s.spark) + '<div class="cond-foot"><span>' + (s.above5 ? '在 5 日线上' : '在 5 日线下') + '</span><span>' + s.t.slice(5).replace('-', '/') + '</span></div>';
+      const s = m[k], d = el('button', 'cond ' + (s.above ? 'is-up' : 'is-down'));
+      d.type = 'button';
+      d.setAttribute('aria-label', short + '，距10日线 ' + pct(s.dist, 1) + '，查看盘中走势');
+      d.addEventListener('click', () => {
+        $('rt-i-sym').querySelector('[data-k="' + k + '"]').click();
+        $('rt-i-title').scrollIntoView({ block: 'start' });
+      });
+      d.innerHTML = '<span class="cond-top"><span class="cond-name">' + (k === 'Y' ? '昨成交前十' : short) + '</span><span class="cond-code">' + code + '</span></span>' +
+        '<span class="lm-quote"><b>' + s.c.toFixed(2) + '</b><span class="' + cls(s.chg) + '">' + pct(s.chg) + '</span></span>' +
+        sparkSvg(s.spark) + '<span class="cond-nums"><span>MA10 <b>' + px(s.m10) + '</b></span><span class="cond-state">' + (s.above ? '线上 ' : '线下 ') + pct(s.dist, 1) + '</span></span>' +
+        '<span class="cond-foot"><span>MA5 ' + px(s.m5) + ' · ' + (s.above5 ? '线上' : '线下') + '</span><span>' + s.t.slice(5).replace('-', '/') + '</span></span>';
       box.appendChild(d);
     });
+    if (focus >= 0) box.children[focus]?.focus({preventScroll:true});
     const lv = m.lv, a = el('div', 'cond amt lv' + lv);
-    a.innerHTML = '<div class="cond-top"><span class="cond-name">两市成交额</span><span class="cond-code">沪深京</span></div><div class="cond-sub">' + (live ? '盘中累计，收盘前还会增加' : m.amtT.slice(5).replace('-', '/') + ' 全天') + '</div>' +
+    a.innerHTML = '<div class="cond-top"><span class="cond-name">沪深京成交额</span><span class="cond-code">全 A</span></div><div class="cond-sub">' + (live ? '盘中累计，收盘前还会增加' : m.amtT.slice(5).replace('-', '/') + ' 全天') + '</div>' +
       '<div class="cond-state"><span class="mark">' + (lv >= 2 ? '✓' : lv === 1 ? '~' : '×') + '</span>' + yi(m.amt) + '</div>' +
       '<div class="cond-nums"><span>档位 <b>' + AMT[lv][1] + '</b></span><span>前一天 <b>' + yi(m.amtPrev) + '</b></span></div>' +
       '<p class="sk-why">' + AMT[lv][2] + '</p>';
-    box.appendChild(a);
+    $('lm-money').replaceChildren(a);
+    $('lm-tech').replaceChildren();
     // 科技 has its own gate: 科创50 / 创业板指
     if (m.techLv >= 0) {
       const t = el('div', 'cond ' + (m.techLv === 2 ? 'is-up' : 'is-down'));
       const row = (k, nm) => { const g = m.G[k]; return g ? '<span>' + nm + ' <b class="' + cls(g.chg) + '">' + pct(g.chg) + '</b> ' + (g.above ? '10日线上' : g.above5 ? '5日线上' : '5日线下') + '</span>' : ''; };
-      t.innerHTML = '<div class="cond-top"><span class="cond-name">科技闸门</span><span class="cond-code">科创50 · 创业板指</span></div><div class="cond-sub">科技股不看全A，看这两个</div>' +
-        '<div class="cond-state"><span class="mark">' + (m.techLv === 2 ? '✓' : m.techLv === 1 ? '~' : '×') + '</span>' + LV_TXT[m.techLv] + '</div>' +
-        '<div class="cond-nums">' + row('kc', '科创50') + row('cy', '创业板指') + '</div>' + (m.G.kc ? sparkSvg(m.G.kc.spark) : '') + '<p class="sk-why">原规则：科技只看自己的指数和板块；放量站上 10 日线才算共振，一波下跌后起码要上 5 日线。</p>';
-      box.appendChild(t);
+      t.innerHTML = '<div class="cond-top"><span class="cond-name">科技股</span><span class="cond-code">指数对照</span></div>' +
+        '<div class="cond-state">' + ['低于 5 日线', '站上 5 日线', '站上 10 日线'][m.techLv] + '</div>' +
+        '<div class="cond-nums">' + row('kc', '科创50') + row('cy', '创业板指') + '</div>' +
+        (m.G.kc ? '<div class="lm-mini"><span>科创50</span>' + sparkSvg(m.G.kc.spark) + '</div>' : '');
+      $('lm-tech').appendChild(t);
+    } else {
+      $('lm-tech').innerHTML = '<div class="cond"><span class="cond-name">科技股</span><span class="cap">' +
+        (mode === 'pending' ? '正在核对科创 50 和创业板指…' : '暂缺同日科技指数数据') + '</span></div>';
     }
     // two thermometers on the 5-day line
     const y = m.Y.above5, h = m.H.above5;
     const T4 = { '11': ['强强', '两个温度计同频，行情级别最高：容量中军和持续大涨的强势股都可以跟'], '10': ['强弱', '大容量票是行情主体：做成交前排的中军'], '01': ['弱强', '大票走弱、小票走强：小票和情绪方向，轻仓'], '00': ['弱弱', '两个都在走弱：休息'] };
     const tk = T4[(y ? '1' : '0') + (h ? '1' : '0')];
-    $('rt-thermo').innerHTML = '<div><b>两个温度计：' + tk[0] + '</b>　昨成交' + (y ? '在 5 日线上方' : '跌破 5 日线') + '，热股' + (h ? '在 5 日线上方' : '跌破 5 日线') + '。</div><div>' + tk[1] + '。</div>' +
-      (m.sh ? '<div class="cap">上证 ' + m.sh.c.toFixed(2) + '（' + pct(m.sh.chg) + '），在 5 日线' + (m.sh.above5 ? '上方' : '下方') + '、10 日线' + (m.sh.above ? '上方' : '下方') + '。原规则：一波下跌后指数起码要上 5 日线，放量站上 10 日线才算共振。</div>' : '');
-    // verdict
+    $('rt-thermo').innerHTML = '<div class="cond-top"><span class="cond-name">短线风格</span><span class="cond-code">MA5</span></div>' +
+      '<div class="lm-style">' + ({'强强':'同步走强','强弱':'大票占优','弱强':'小票占优','弱弱':'同步偏弱'})[tk[0]] + '</div>' +
+      '<div class="lm-position">昨成交前十 ' + (y ? '线上' : '线下') + ' · 热股 ' + (h ? '线上' : '线下') + '</div>' +
+      '<div class="sk-why">' + tk[1] + '</div>' +
+      (m.sh ? '<div class="cap">上证 ' + px(m.sh.c) + '（' + pct(m.sh.chg) + '）<br>MA5 ' + (m.sh.above5 ? '线上' : '线下') + ' · MA10 ' + (m.sh.above ? '线上' : '线下') + '</div>' : '');
     const nUp = LINES.filter(([k]) => m[k].above).length;
-    $('rt-badge').textContent = m.dsOk ? '大势符合' : '大势不符合';
+    $('rt-badge').textContent = m.dsOk ? '三项达标' : (3 - nUp) + ' 项低于 10 日线';
     $('rt-badge').className = 'v-badge ' + (m.dsOk ? 'ok' : 'no');
-    $('rt-time').innerHTML = (sess === 'open' ? '<span class="live-dot" aria-hidden="true"></span>' : '') + m.A.t + ' · ' + SESS_TXT[sess] + ' · 北京时间 ' + bj().hms;
-    $('rt-sum').textContent = (m.dsOk ? '三条线都在 10 日线上方' : (nUp === 0 ? '三条线全部' : '三条线里有 ' + (3 - nUp) + ' 条') + '在 10 日线下方') + '；两市成交额' + (live ? '目前' : '') + ' ' + yi(m.amt) + '，' + AMT[lv][2] + '。' +
-      (m.dsOk && lv >= 1 ? '可以往下看选股。' : m.techLv === 2 && lv >= 1 ? '不过科技指数在 10 日线上方，科技股可以单独看。' : '按原规则，今天到这里就够了，不选股。') +
-      (m.techLv >= 0 ? ' 科技闸门：科创50 / 创业板指' + LV_TXT[m.techLv] + '。' : '');
-    gate();
+    $('rt-time').textContent = m.A.t + ' · ' + (live ? SESS_TXT[sess] : '收盘数据');
+    const above = LINES.filter(([k]) => m[k].above).map(([k, , short]) => k === 'Y' ? '昨成交前十' : short);
+    $('rt-sum').textContent = (nUp ? above.join('、') + '站上 10 日线。' : '三个指数均处于 10 日线下方。') +
+      '沪深京' + (live ? '累计' : '成交') + ' ' + yi(m.amt) + '元。' + (lv === 0 ? '未达 2 万亿元门槛。' : '');
+    $('rt-h').textContent = mode === 'archive' ? '历史快照 · 实时源暂缺' : '非科技股大势';
+    if (mode === 'current') gate();
     flashNums($('rt-conds'), '.cond', 'b');
   }
   // numbers that changed since the last refresh glow red (up) or green (down) for a moment
@@ -1429,7 +1387,7 @@ body::before { background: #000; }
   }
   async function loadScan() {
     const pages = [];
-    for (const p of [1, 2]) { try { pages.push(await emTop(p)); } catch (e) { if (p === 1) throw new Error('成交额排行没拉到'); } }
+    for (const p of [1, 2]) { try { pages.push(await emTop(p)); } catch (e) { if (p === 1) throw new Error('成交额排行暂缺'); } }
     const rows = pages.flat().filter(r => typeof r.f2 === 'number' && r.f6 > 0 && !/ST|退/.test(r.f14));
     const seen = new Set(), list = [];
     rows.forEach(r => { const id = r.f13 + '.' + r.f12; if (!seen.has(id)) { seen.add(id); patch(id, fromEM(r)); list.push({ id, code: r.f12, name: r.f14, amt: r.f6, turn: r.f8, flt: r.f21 }); } });
@@ -1763,7 +1721,7 @@ body::before { background: #000; }
     sec.scrollIntoView({ behavior: 'instant', block: 'start' });
     const initialScroll = window.scrollY;
     const brand = $('brand-rt');
-    if (brand) brand.textContent = focus ? '历史复盘 · ' + focus : '实时行情 · 北京时间';
+    if (brand) brand.textContent = focus ? '历史复盘 · ' + focus : '行情数据 · 北京时间';
     if (!dc) makeChart();
     let source, short = false;
     try {
@@ -1861,7 +1819,7 @@ body::before { background: #000; }
     store.set('rt-detail-ma', showDetailMA ? '1' : '0');
     if (S.detail) drawDetail(false);
   });
-  $('rt-d-close').addEventListener('click', () => { ++detailRequest; $('rt-detail').hidden = true; S.detail = null; if ($('brand-rt')) $('brand-rt').textContent = '实时行情 · 北京时间'; });
+  $('rt-d-close').addEventListener('click', () => { ++detailRequest; $('rt-detail').hidden = true; S.detail = null; if ($('brand-rt')) $('brand-rt').textContent = '行情数据 · 北京时间'; });
   $('rt-d-star').addEventListener('click', () => { const D = S.detail; if (D) toggleWatch({ id: D.id, code: D.code, name: D.name }); });
 
 
@@ -1976,6 +1934,7 @@ body::before { background: #000; }
     const u = css('--up'), d = css('--down');
     if (mode === 'fs') {
       const F = await fenshi(key), last = F.pts[F.pts.length - 1];
+      if (!last) throw new Error('无数据');
       o.candle.setData([]); o.ma5.setData([]); o.fx.setData([]); o.mk.setMarkers([]);
       const col = last && last.p >= F.pre ? u : d;
       o.price.applyOptions({ color: col, visible: true }); o.avg.applyOptions({ visible: true });
@@ -2026,13 +1985,28 @@ body::before { background: #000; }
   if (!ISYM[IN.key]) IN.key = 'A';
   if (!['fs', '30', '60'].includes(IN.mode)) IN.mode = 'fs';
   async function intraRender(fit) {
-    if (IN.busy) return; IN.busy = true;
-    if (!IN.o) IN.o = makeIntra('rt-i-chart');
+    const key = IN.key, mode = IN.mode;
+    if (fit) {
+      $('rt-i-box').dataset.state = 'loading';
+      $('rt-i-err').textContent = '正在读取' + ISYM[key].name + '…';
+      $('rt-i-legend').replaceChildren();
+    }
     [...$('rt-i-sym').children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.k === IN.key)));
     [...$('rt-i-tf').children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === IN.mode)));
-    try { $('rt-i-legend').innerHTML = await drawIntra(IN.o, IN.key, IN.mode === 'fs' ? 'fs' : +IN.mode, fit); $('rt-i-err').textContent = ''; }
-    catch (e) { $('rt-i-err').textContent = ISYM[IN.key].name + '的' + (IN.mode === 'fs' ? '分时' : IN.mode + ' 分钟线') + '暂时没拉到，稍后会自动重试。'; }
-    IN.busy = false;
+    if (IN.busy) return;
+    IN.busy = true;
+    try {
+      if (!IN.o) IN.o = makeIntra('rt-i-chart');
+      $('rt-i-legend').innerHTML = await drawIntra(IN.o, key, mode === 'fs' ? 'fs' : +mode, fit);
+      $('rt-i-err').textContent = ''; $('rt-i-box').dataset.state = 'ready';
+    } catch (_) {
+      $('rt-i-legend').replaceChildren();
+      $('rt-i-err').textContent = ISYM[key].name + (mode === 'fs' ? '分时' : mode + ' 分钟线') + '暂缺，点击上方周期重试';
+      $('rt-i-box').dataset.state = 'missing';
+    } finally {
+      IN.busy = false;
+      if (key !== IN.key || mode !== IN.mode) intraRender(true);
+    }
   }
   $('rt-i-sym').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; IN.key = b.dataset.k; store.set('rt-i-key', IN.key); intraRender(true); });
   $('rt-i-tf').addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (!b) return; IN.mode = b.dataset.m; store.set('rt-i-mode', IN.mode); intraRender(true); });
@@ -2059,18 +2033,29 @@ body::before { background: #000; }
   $('rt-auto').addEventListener('change', () => { store.set('rt-auto', $('rt-auto').checked ? '1' : '0'); schedule(); });
   async function refresh(full) {
     if (S.busy) return; S.busy = true;
-    status('更新中……');
+    status('正在刷新…');
     const errs = [];
-    try { await loadMarket(); renderMarket(); } catch (e) { errs.push('大势 ' + e.message); if (!S.mkt) { $('rt-badge').textContent = '暂不可用'; $('rt-badge').className = 'v-badge'; $('rt-sum').textContent = '实时数据暂时拉不到，可以切到「大势过滤」看页面里保存的收盘数据。'; } }
+    const graph = intraRender(full).catch(() => {});
+    try { await loadMarket(); renderMarket(); }
+    catch (e) {
+      errs.push('大势 ' + e.message);
+      if (!S.mkt) {
+        if (archivedLines) renderMarket(marketRows(archivedLines), 'archive');
+        else {
+          $('rt-badge').textContent = '暂不可用'; $('rt-badge').className = 'v-badge';
+          $('rt-sum').textContent = '暂缺实时数据，可切到「大势过滤」查看历史收盘数据。';
+        }
+      } else $('rt-h').textContent = '上次快照 · 刷新失败';
+    }
     try { await refreshWatch(); } catch (e) { errs.push('自选 ' + e.message); }
     if (full || Date.now() - S.lastScan > 28000) {
       try { await loadScan(); S.scanErr = ''; S.lastScan = Date.now(); } catch (e) { S.scanErr = e.message; errs.push('选股 ' + e.message); }
       renderScan();
     }
     if (S.detail) { try { await openDetailQuiet(); } catch (e) {} }
-    try { await intraRender(full); } catch (e) {}
+    await graph;
     if (S.detail && DI.mode !== 'D') { try { await detailTf(DI.mode, false); } catch (e) {} }
-    status((errs.length ? '部分数据没拉到（' + errs.join('；') + '）· ' : '') + '更新于北京时间 ' + bj().hms + ' · ' + SESS_TXT[session()], errs.length > 0);
+    status((errs.length ? '部分数据缺失（' + errs.join('、') + '） · ' : '') + '刷新于 ' + bj().hms + ' 北京时间', errs.length > 0);
     S.busy = false;
   }
   async function openDetailQuiet() {
@@ -2100,93 +2085,26 @@ body::before { background: #000; }
     return q && q['1'] && ok(+q['11']) ? { t: ymd(q['1']), o: +q['7'], h: +q['8'], l: +q['9'], c: +q['11'], v: +q['13'], a: +q['19'] } : null;
   }
   const RT = window.RT = {
+    // Keep a separate copy so offline snapshots never contain live fallback bars.
+    cacheInitialLines(dates, data) {
+      if (archivedLines) return;
+      archivedLines = LINES.map(([k]) => dates.map((t,i) => ({t, c:data[k].C[i], a:data[k].A[i]*1e8})));
+    },
     selectDetailTf: tf => detailTf(tf, true),
-    session, today: () => bj().date, indexBars, thsToday, snap: emSnap, thsDaily: code => thsDaily(code).then(d => d.bars),
+    session, today: () => bj().date, indexBars, thsToday, snap: emSnap,
+    thsDaily: code => {
+      const i = LINES.findIndex(line => line[1] === code);
+      return i < 0 ? thsDaily(code).then(d => d.bars) : requestLines().then(rows => rows[i]);
+    },
     openDetail,
     visible: false,
     onShow() { RT.visible = true; RT.brand(true); if (!S.started) { S.started = true; renderWatch(); renderScan(); refresh(true).then(schedule); } else { schedule(); } },
     onHide() { RT.visible = false; RT.brand(false); },
-    brand(on) { const bd = document.querySelector('.brand-date'); if (!bd) return; let x = document.getElementById('brand-rt'); if (!x) { x = document.createElement('span'); x.id = 'brand-rt'; x.className = 'brand-date'; x.textContent = '实时行情 · 北京时间'; bd.after(x); } bd.hidden = on; x.hidden = !on; },
+    brand(on) { const bd = document.querySelector('.brand-date'); if (!bd) return; let x = document.getElementById('brand-rt'); if (!x) { x = document.createElement('span'); x.id = 'brand-rt'; x.className = 'brand-date'; x.textContent = '行情数据 · 北京时间'; bd.after(x); } bd.hidden = on; x.hidden = !on; },
     theme() { paintChart(); paintIntra(IN.o); paintIntra(DI.o); }
   };
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => RT.theme()); } catch (e) {}
-  // ---------- glass + motion ----------
-  (function glass() {
-    const f = document.createElement('div'); f.className = 'glass-field'; f.setAttribute('aria-hidden', 'true'); f.innerHTML = '<i></i><i></i><i></i><i></i>';
-    document.body.prepend(f);
-    // a pill that slides to the selected tab
-    const tabs = document.querySelector('.tabs');
-    if (tabs) {
-      const ind = document.createElement('span'); ind.className = 'tab-ind'; tabs.prepend(ind); tabs.classList.add('has-ind');
-      const move = () => { const b = tabs.querySelector('button[aria-selected="true"]'); if (!b) return; ind.style.width = b.offsetWidth + 'px'; ind.style.transform = 'translateX(' + b.offsetLeft + 'px)'; };
-      new MutationObserver(move).observe(tabs, { subtree: true, attributes: true, attributeFilter: ['aria-selected'] });
-      addEventListener('resize', move); if (document.fonts && document.fonts.ready) document.fonts.ready.then(move);
-      requestAnimationFrame(() => { ind.style.transition = 'none'; move(); requestAnimationFrame(() => { ind.style.transition = ''; }); });
-    }
-    // light moves across the glass: with the pointer on a desktop, with scrolling on a phone
-    const lit = '.card, .cond, .ds-hero';
-    const fine = matchMedia('(hover: hover) and (pointer: fine)').matches, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!still) {
-      if (fine) {
-        let pend = null;
-        addEventListener('pointermove', e => { pend = e; requestAnimationFrame(() => { if (!pend) return; const t = pend.target.closest && pend.target.closest(lit); if (t) { const r = t.getBoundingClientRect(); t.style.setProperty('--lx', ((pend.clientX - r.left) / r.width * 100).toFixed(1) + '%'); t.style.setProperty('--ly', ((pend.clientY - r.top) / r.height * 100).toFixed(1) + '%'); } pend = null; }); }, { passive: true });
-      }
-      let ticking = false;
-      const sweep = () => { ticking = false; const H = innerHeight; document.querySelectorAll(lit).forEach(t => { if (fine && t.matches(':hover')) return; const r = t.getBoundingClientRect(); if (r.bottom < 0 || r.top > H) return; const f = Math.min(1, Math.max(0, (r.top + r.height / 2) / H)); t.style.setProperty('--lx', (8 + f * 30).toFixed(1) + '%'); t.style.setProperty('--ly', (-12 + f * 20).toFixed(1) + '%'); }); };
-      addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(sweep); } }, { passive: true });
-      sweep();
-    }
-    // real refraction where the browser can do it (Chromium): the tab capsule bends what scrolls beneath it.
-    // Safari and every browser on iPhone keep the frosted version.
-    const chromium = !!(navigator.userAgentData && navigator.userAgentData.brands && navigator.userAgentData.brands.some(b => /Chromium/.test(b.brand)));
-    if (chromium && tabs && !still) {
-      const NS = 'http://www.w3.org/2000/svg';
-      const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.style.position = 'absolute';
-      document.body.appendChild(svg);
-      // displacement map for a rounded rect: pixels near the rim sample from further inside, like the curved edge of a lens
-      const lensMap = (w, h, r, bezel) => {
-        const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), img = g.createImageData(w, h), d = img.data;
-        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-          const px = x + 0.5 - w / 2, py = y + 0.5 - h / 2, qx = Math.abs(px) - (w / 2 - r), qy = Math.abs(py) - (h / 2 - r);
-          const lo = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)), inset = r - (lo + Math.min(Math.max(qx, qy), 0));
-          let dx = 0, dy = 0;
-          if (inset > 0 && inset < bezel) {
-            let nx, ny; if (qx > 0 && qy > 0) { nx = qx / lo; ny = qy / lo; } else if (qx > qy) { nx = 1; ny = 0; } else { nx = 0; ny = 1; }
-            nx *= px < 0 ? -1 : 1; ny *= py < 0 ? -1 : 1;
-            const t = 1 - inset / bezel, k = t * t * (3 - 2 * t);
-            dx = -nx * k; dy = -ny * k;
-          }
-          const i = (y * w + x) * 4; d[i] = 128 + dx * 127; d[i + 1] = 128 + dy * 127; d[i + 2] = 128; d[i + 3] = 255;
-        }
-        g.putImageData(img, 0, 0); return c.toDataURL();
-      };
-      const build = (el, id, scale) => {
-        const w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight); if (!w || !h) return;
-        const r = Math.min(h / 2, parseFloat(getComputedStyle(el).borderTopLeftRadius) || h / 2), map = lensMap(w, h, r, Math.min(h * 0.45, 22));
-        const disp = (sc, res) => '<feDisplacementMap in="SourceGraphic" in2="m" scale="' + sc + '" xChannelSelector="R" yChannelSelector="G" result="' + res + '"/>';
-        const only = (inp, row, res) => '<feColorMatrix in="' + inp + '" type="matrix" values="' + row + '" result="' + res + '"/>';
-        let f = svg.querySelector('#' + id); if (!f) { f = document.createElementNS(NS, 'filter'); f.id = id; svg.appendChild(f); }
-        f.setAttribute('x', '0'); f.setAttribute('y', '0'); f.setAttribute('width', w); f.setAttribute('height', h); f.setAttribute('filterUnits', 'userSpaceOnUse'); f.setAttribute('color-interpolation-filters', 'sRGB');
-        // three channels bent by slightly different amounts: the faint color fringe of real glass
-        f.innerHTML = '<feImage href="' + map + '" x="0" y="0" width="' + w + '" height="' + h + '" preserveAspectRatio="none" result="m"/>' +
-          disp(scale, 'dr') + disp(scale * 0.9, 'dg') + disp(scale * 0.8, 'db') +
-          only('dr', '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', 'r') + only('dg', '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', 'gg') + only('db', '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0', 'b') +
-          '<feBlend in="r" in2="gg" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/>';
-      };
-      const go = () => { build(tabs, 'lg-tabs', 36); };
-      document.documentElement.classList.add('lg-refract');
-      go(); let rt = 0; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(go, 150); }).observe(tabs);
-    }
-    // the verdict glass condenses once, the first time each view is shown
-    const seen = new Set();
-    const enter = v => {
-      if (v.hidden || seen.has(v.id)) return; seen.add(v.id);
-      const h = v.querySelector('.ds-hero'); if (!h) return;
-      h.classList.add('condense'); setTimeout(() => h.classList.remove('condense'), 1200);
-    };
-    document.querySelectorAll('.view').forEach(v => { enter(v); new MutationObserver(() => enter(v)).observe(v, { attributes: true, attributeFilter: ['hidden'] }); });
-  })();
-  new MutationObserver(() => RT.theme()).observe(root, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+  new MutationObserver(() => RT.theme()).observe(root, { attributes: true, attributeFilter: ['data-theme', 'class', 'data-lm-theme'] });
 })();
 
 </script>
@@ -3104,6 +3022,7 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
     return { C: ci.map(v => v / sc), O: off(x.o), H: off(x.h), L: off(x.l), A: numL(x.a), sd: x.sd };
   }
   const DD = { A: decodeDS(DS.A), Y: decodeDS(DS.Y), H: decodeDS(DS.H), sh: { C: IX.sh.c.map(v => v / 100) } };
+  window.RT?.cacheInitialLines(DATES, DD);
   let NALL = DATES.length, DL = NALL - 1;
   const M10 = {}, UP = {};
   ['A', 'Y', 'H', 'sh'].forEach(k => { M10[k] = sma(DD[k].C, 10); UP[k] = DD[k].C.map((c, i) => i >= 9 ? c > M10[k][i] : null); });
@@ -3118,10 +3037,10 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
   function fillDsHero() {
     const f = FS[DL], run = runLen(FS, DL), nUp = ['A', 'Y', 'H'].filter(k => UP[k][DL]).length;
     const b = $('ds-badge'); b.textContent = f ? '大势符合' : '大势不符合'; b.className = 'v-badge ' + (f ? 'ok' : 'no');
-    $('ds-date').textContent = DATES[DL] + ' 周' + wdN(DATES[DL]) + (LIVEADDED.has(DATES[DL]) ? ' 盘中实时' : ' 收盘');
+    $('ds-date').textContent = DATES[DL] + ' 周' + wdN(DATES[DL]) + (nowSession() ? ' 盘中实时' : ' 收盘');
     $('ds-sum').textContent = f
       ? '三条线都在 10 日线上方，已连续 ' + run + ' 个交易日。按这套顺序，接着复盘板块和个股：个股在 5 日线上、符合极限量，才算买点。'
-      : (nUp === 0 ? '三条线全部' : '三条线里有 ' + (3 - nUp) + ' 条') + '在 10 日线下方，按这套顺序，今天的复盘到这里结束。已连续 ' + run + ' 个交易日不符合' + (lastF >= 0 ? '，上一次三条线同时站上是 ' + cn(DATES[lastF]) + '。' : '。');
+      : (nUp === 0 ? '三条线全部' : '三条线里有 ' + (3 - nUp) + ' 条') + '在 10 日线下方，按这套顺序，当日复盘止于大势过滤。已连续 ' + run + ' 个交易日不符合' + (lastF >= 0 ? '，上一次三条线同时站上是 ' + cn(DATES[lastF]) + '。' : '。');
     document.querySelectorAll('#ds-steps .step').forEach((s, i) => { s.className = 'step ' + (i === 0 ? (f ? 'pass' : 'fail') : f ? (i === 1 ? 'next' : '') : 'off'); });
     const first = document.querySelector('#ds-steps .step b'); if (first) first.textContent = f ? '✓' : '×';
   }
@@ -3144,7 +3063,7 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
       const st = el('div', 'cond-state'); st.append(el('span', 'mark', up ? '✓' : '×'), '在 10 日线' + (up ? '上方' : '下方'));
       const nums = el('div', 'cond-nums');
       const kv = (k2, v) => { const s = el('span'); s.append(k2 + ' ', el('b', null, v)); return s; };
-      nums.append(kv(LIVEADDED.has(DATES[DL]) ? '现值' : '收盘', fp(k, c)), kv('10日线', fp(k, ma)), kv('距离', pct(c / ma - 1)));
+      nums.append(kv(nowSession() ? '现值' : '收盘', fp(k, c)), kv('10日线', fp(k, ma)), kv('距离', pct(c / ma - 1)));
       const foot = el('div', 'cond-foot'); foot.append(el('span', null, '已连续 ' + run + ' 个交易日在 10 日线' + (up ? '上' : '下')));
       a.append(top, el('div', 'cond-sub', m.sub), st, nums, spark(k, 40), foot);
       box.appendChild(a);
@@ -3222,7 +3141,7 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
   // background spans for 大势符合 / 不符合, created first so they sit under the candles
   const dBand = dsc.addSeries(LWC.HistogramSeries, { priceScaleId: 'band', base: 0, priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'custom', minMove: 1, formatter: () => '' }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) }, 0);
   dBand.priceScale().applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false });
-  let dsBand = store.get('ztj-ds-band') !== '0';
+  let dsBand = store.get('ztj-ds-band') === '1';
   const dC = dsc.addSeries(LWC.CandlestickSeries, { priceFormat: pPrice, priceLineVisible: false }, 0);
   const dM5 = dsc.addSeries(LWC.LineSeries, Object.assign({ lineWidth: 1, priceFormat: pPrice }, quiet), 0);
   const dM10 = dsc.addSeries(LWC.LineSeries, Object.assign({ lineWidth: 2, priceFormat: pPrice }, quiet), 0);
@@ -3240,7 +3159,7 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
   dV.priceScale().applyOptions({ scaleMargins: { top: 0.22, bottom: 0 } });
   dHi.priceScale().applyOptions({ scaleMargins: { top: 0.16, bottom: 0.08 } });
   dDist.priceScale().applyOptions({ scaleMargins: { top: 0.12, bottom: 0.06 } });
-  let dsKey = 'A', dsTf = 'D', dsPane = 'dist', dsRangeV = '126', dsMarks = true, dsLines = [], dsHoverI = -1, dsNarrow = false;
+  let dsKey = 'A', dsTf = 'D', dsPane = 'dist', dsRangeV = '126', dsMarks = false, dsLines = [], dsHoverI = -1, dsNarrow = false;
   const DS_RANGES = { D: [['63', '3个月'], ['126', '半年'], ['243', '1年'], ['all', '全部']], W: [['52', '1年'], ['all', '全部']], M: [['all', '全部']] };
   const DS_RANGE_DEF = { D: '126', W: 'all', M: 'all' };
   const DSV = {};
@@ -3285,11 +3204,11 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
     pl(dRsi, 70, c.up, '70'); pl(dRsi, 30, c.muted, '30'); pl(dRsi, 20, c.teal, '20');
     const M = [], showBand = isD && dsBand && v.F;
     dBand.applyOptions({ visible: !!showBand });
-    dBand.setData(showBand ? tm.map((t, i) => v.F[i] == null ? { time: t } : { time: t, value: 1, color: v.F[i] ? c.up + '3a' : c.down + '24' }) : []);
+    dBand.setData(showBand ? tm.map((t, i) => v.F[i] == null ? { time: t } : { time: t, value: 1, color: v.F[i] ? c.up + '24' : c.down + '15' }) : []);
     $('ds-band').setAttribute('aria-pressed', String(dsBand)); $('ds-band').disabled = !isD;
-    if (isD && (dsMarks || showBand) && v.F) for (let i = 1; i < v.n; i++) {
-      if (v.F[i] && !v.F[i - 1]) M.push({ time: tm[i], position: 'belowBar', color: c.up, shape: 'arrowUp', text: showBand ? '大势符合' : (dsNarrow ? '' : '站上') });
-      else if (!v.F[i] && v.F[i - 1]) M.push({ time: tm[i], position: 'aboveBar', color: c.down, shape: 'arrowDown', text: showBand ? '不符合' : '' });
+    if (isD && dsMarks && v.F) for (let i = 1; i < v.n; i++) {
+      if (v.F[i] && !v.F[i - 1]) M.push({ time: tm[i], position: 'belowBar', color: c.up, shape: 'arrowUp', text: dsNarrow ? '' : '站上' });
+      else if (!v.F[i] && v.F[i - 1]) M.push({ time: tm[i], position: 'aboveBar', color: c.down, shape: 'arrowDown', text: dsNarrow ? '' : '跌破' });
     }
     dMk.setMarkers(M);
     dsSetPane(dsPane, true);
@@ -3503,16 +3422,22 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
     for (const d of cal) {
       let i = DATES.indexOf(d); const isNew = i < 0;
       if (!isNew && !LIVEADDED.has(d)) continue;          // never rewrite the days built into the page
+      // Never fill missing sessions with the previous close. Stop at the last
+      // common valid date and request the entire missing tail on the next tick.
+      if (Object.values(got).some(bars => !bars.some(b => b.t === d && [b.o,b.h,b.l,b.c].every(n => Number.isFinite(n) && n > 0)))) {
+        liveFull = false;
+        break;
+      }
       if (isNew) { DATES.push(d); LIVEADDED.add(d); i = DATES.length - 1; }
       for (const k of Object.keys(LIVE_ID)) {
-        const r = IX[k], b = (got[k] || []).find(x => x.t === d), pc = r.c[i - 1];
-        const vals = b ? [Math.round(b.o * 100), Math.round(b.h * 100), Math.round(b.l * 100), Math.round(b.c * 100), ok(b.a) ? b.a / 1e8 : NaN] : [pc, pc, pc, pc, NaN];
+        const r = IX[k], b = got[k].find(x => x.t === d);
+        const vals = [Math.round(b.o * 100), Math.round(b.h * 100), Math.round(b.l * 100), Math.round(b.c * 100), ok(b.a) ? b.a / 1e8 : NaN];
         ['o', 'h', 'l', 'c', 'a'].forEach((f, j) => { if (isNew) r[f].push(vals[j]); else r[f][i] = vals[j]; });
         if (isNew) { r.z.push(r.z[r.z.length - 1]); r.p.push(r.p[r.p.length - 1]); EX[k].tr.push(EX[k].tr[EX[k].tr.length - 1]); }
       }
       for (const k of Object.keys(LIVE_TH)) {
-        const dd = DD[k], b = (got[k] || []).find(x => x.t === d), pc = dd.C[i - 1];
-        const vals = b ? [b.o, b.h, b.l, b.c, b.a / 1e8] : [pc, pc, pc, pc, NaN];
+        const dd = DD[k], b = got[k].find(x => x.t === d);
+        const vals = [b.o, b.h, b.l, b.c, b.a / 1e8];
         ['O', 'H', 'L', 'C', 'A'].forEach((f, j) => { if (isNew) dd[f].push(vals[j]); else dd[f][i] = vals[j]; });
       }
       if (isNew) { RZ.r.push(null); ZR.push(NaN); }
@@ -3531,25 +3456,31 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
     FS.length = 0; DATES.forEach((_, i) => FS.push(i >= 9 ? !!(UP.A[i] && UP.Y[i] && UP.H[i]) : null));
     YR.length = 0; DD.Y.C.forEach((c, i) => YR.push(i ? c / DD.Y.C[i - 1] - 1 : NaN));
     lastF = -1; for (let i = DL; i >= 9; i--) if (FS[i]) { lastF = i; break; }
-    const tag = LIVEADDED.has(T[LAST]) && window.RT && (RT.session() === 'open' || RT.session() === 'noon') ? T[LAST] + ' 盘中' : T[LAST];
+    const tag = T[LAST] + (nowSession() ? ' 盘中' : ' 收盘');
     ['asof', 'asof2', 'asof-top', 'asof3'].forEach(id => { const e = $(id); if (e) e.textContent = tag; });
     try { buildPicker(); fillNow(); fillReport(); fillVol(); fillRecent(); rerender(); } catch (e) { console.warn('live tj', e); }
     try { fillDsHero(); fillConds(); drawPL(); fillDsTable(); dsRerender(); } catch (e) { console.warn('live ds', e); }
   }
+  const nowSession = () => DATES[DL] === RT.today() && ['open', 'noon'].includes(RT.session());
   async function liveTick(full) {
     if (liveBusy || !window.RT || !RT.indexBars) return; liveBusy = true;
     try {
       const got = {};
       if (full || !liveFull) {
-        for (const k of Object.keys(LIVE_ID)) got[k] = await RT.indexBars(LIVE_ID[k], 15).catch(() => []);
-        for (const k of Object.keys(LIVE_TH)) got[k] = await RT.thsDaily(LIVE_TH[k]).then(b => b.slice(-15)).catch(() => []);
-        if ((got.sh || []).length) liveFull = true;
+        // The bundled data may be many weeks old. Fetch enough rows to bridge
+        // the gap, instead of stitching just the last 15 sessions onto it.
+        const needed = Math.max(15, Math.ceil((Date.parse(RT.today()) - Date.parse(DATES[DL])) / 86400000) + 5);
+        await Promise.all([
+          ...Object.keys(LIVE_ID).map(async k => { got[k] = await RT.indexBars(LIVE_ID[k], needed).catch(() => []); }),
+          ...Object.keys(LIVE_TH).map(async k => { got[k] = await RT.thsDaily(LIVE_TH[k]).then(b => b.slice(-needed)).catch(() => []); })
+        ]);
+        liveFull = Object.values(got).every(bars => bars.length && bars[0].t <= DATES[DL]);
       } else {
         const q = await RT.snap(Object.values(LIVE_ID)).catch(() => ({}));
         for (const k of Object.keys(LIVE_ID)) { const x = q[LIVE_ID[k]]; const t = x && (x.t || (RT.session() === 'open' || RT.session() === 'noon' ? RT.today() : null)); got[k] = x && t ? [Object.assign({}, x, { t })] : []; }
         for (const k of Object.keys(LIVE_TH)) { const b = await RT.thsToday(LIVE_TH[k]).catch(() => null); got[k] = b ? [b] : []; }
       }
-      liveApply(got);
+      if (liveFull) liveApply(got);
     } catch (e) { console.warn('live', e); }
     liveBusy = false;
   }
@@ -3562,7 +3493,7 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
     }, 15000);
   }
   function theme() { paintChart(); rerender(); paintRz(); paintDs(); dsRerender(); paintEq(); }
-  ['asof', 'asof2', 'asof-top', 'asof3'].forEach(id => { const e = $(id); if (e) e.textContent = T[LAST]; });
+  ['asof', 'asof2', 'asof-top', 'asof3'].forEach(id => { const e = $(id); if (e) e.textContent = T[LAST] + ' 收盘'; });
   { const s = store.get('ztj-index'); if (s && D[s]) cur = s; }
   { const s = store.get('ztj-tf'); if (s && RANGES[s]) tf = s; }
   { const s = store.get('ztj-pane'); if (s && PANE_TF[s]) pane = s; }
@@ -3575,7 +3506,7 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
   { const s = store.get('ztj-ds-idx'); if (s && DSK[s]) dsKey = s; }
   { const s = store.get('ztj-ds-tf'); if (s && DS_RANGES[s]) dsTf = s; }
   { const s = store.get('ztj-ds-pane'); if (s === 'dist' || s === 'fx' || s === 'rsi') dsPane = s; }
-  { const s = store.get('ztj-ds-mk'); if (s === '0') dsMarks = false; }
+  { const s = store.get('ztj-ds-mk'); if (s === '1') dsMarks = true; }
   fillDsHero(); fillConds(); drawPL(); fillDsTable(); fillBT();
   dsSelect(dsKey, true); dsSetTf(dsTf, true);
   paintDs(); dsRender(); dsSetRange(dsRangeV);
@@ -3585,6 +3516,7 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
   const VW = { rt: [$('tab-rt'), $('view-rt')], ds: [$('tab-ds'), $('view-ds')], tj: [$('tab-tj'), $('view-tj')] };
   let curView = 'rt';
   function onShow(v) {
+    if (window.LongMaiTiming?.idle || v !== curView) return;
     if (window.RT) { if (v === 'rt') window.RT.onShow(); else window.RT.onHide(); }
     if (v === 'rt') return;
     if (v === 'tj') {
@@ -3602,14 +3534,20 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
   function setView(v) {
     curView = v;
     Object.entries(VW).forEach(([k, [tab, sec]]) => { const on = k === v; sec.hidden = !on; tab.setAttribute('aria-selected', String(on)); tab.tabIndex = on ? 0 : -1; });
-    store.set('ztj-view2', v);
+    if (!window.LongMaiTiming?.idle) store.set('ztj-view2', v);
     requestAnimationFrame(() => requestAnimationFrame(() => onShow(v)));
   }
   Object.entries(VW).forEach(([k, [tab]]) => tab.addEventListener('click', () => { if (k !== curView) { setView(k); window.scrollTo(0, 0); } }));
   $('tab-ds').parentElement.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; const ks = Object.keys(VW), nv = ks[(ks.indexOf(curView) + (e.key === 'ArrowRight' ? 1 : ks.length - 1)) % ks.length]; setView(nv); VW[nv][0].focus(); });
   { let v0 = (location.hash || '').replace('#', ''); if (!VW[v0]) v0 = store.get('ztj-view2'); if (!VW[v0]) v0 = 'rt'; setView(v0); }
-  setTimeout(() => { liveTick(true).then(liveSchedule); }, 300);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && curView !== 'rt') liveTick(false); });
+  const startTiming = () => setTimeout(() => { liveTick(true).then(liveSchedule); }, 300);
+  if (window.LongMaiTiming?.idle) {
+    document.addEventListener('longmai:timing-activate', () => {
+      requestAnimationFrame(() => onShow(curView));
+      startTiming();
+    }, {once:true});
+  } else startTiming();
+  document.addEventListener('visibilitychange', () => { if (!window.LongMaiTiming?.idle && !document.hidden && curView !== 'rt') liveTick(false); });
   if (window.ResizeObserver) {
     let raf = 0;
     new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
@@ -3624,7 +3562,7 @@ Af: "1000,1000,987,987,964,980,975,974,974,974,972,972,972,972,972,972,972,980,9
     }); }).observe(document.body);
   }
   try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme); } catch (e) {}
-  new MutationObserver(theme).observe(root, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+  new MutationObserver(theme).observe(root, { attributes: true, attributeFilter: ['data-theme', 'class', 'data-lm-theme'] });
 })();
 </script>
 

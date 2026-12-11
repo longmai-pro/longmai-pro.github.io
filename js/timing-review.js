@@ -15,11 +15,15 @@
     });
   }
 
+  function ensureFrame() {
+    if (requested) return;
+    requested = true;
+    frame.contentWindow.location.replace(new URL("./timing-review.html?v=501&summary=1", location.href).href);
+  }
   function onTabActivated(tab) {
-    if (tab === "p07" && !requested) {
-      requested = true;
-      frame.contentWindow.location.replace(new URL("./timing-review.html?v=400", location.href).href);
-    }
+    if (tab !== "p07" && tab !== "p01") return;
+    ensureFrame();
+    if (tab === "p07") frame.contentWindow.LongMaiTiming?.activate();
   }
 
   function loadStock(code, name, isIndex, date = "", tf = "D") {
@@ -31,7 +35,12 @@
     showPendingStock();
   }
 
-  frame.addEventListener("load", showPendingStock);
+  frame.addEventListener("load", () => {
+    if (!frame.contentWindow.LongMaiTiming) return;
+    if (pendingStock || frame.parentElement.classList.contains("active")) frame.contentWindow.LongMaiTiming.activate();
+    showPendingStock();
+    window.dispatchEvent(new CustomEvent("longmai:timing-ready"));
+  });
   window.LongMaiTimingStudio = {
     onTabActivated,
     loadStock,
@@ -41,4 +50,5 @@
     }
   };
   if (frame.parentElement.classList.contains("active")) onTabActivated("p07");
+  else if (!new URLSearchParams(location.search).has("tab") || new URLSearchParams(location.search).get("tab") === "overview") ensureFrame();
 })();

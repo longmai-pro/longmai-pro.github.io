@@ -73,7 +73,7 @@ window.LongMaiCycle = (() => {
       if (!currentData) return;
       chartWidth = Math.max(240, Math.round(chart.clientWidth || 400));
       svg.setAttribute("viewBox", `0 0 ${chartWidth} 166`);
-      const grid = [0, 50, 100].map(value =>
+      const grid = [0, 25, 50, 75, 100].map(value =>
         `<path class="cycle-gridline" d="M${padLeft} ${y(value)}H${chartWidth - padRight}"/><text x="2" y="${y(value) + 4}">${value}°</text>`
       ).join("");
       let previousValid = false;
@@ -90,7 +90,17 @@ window.LongMaiCycle = (() => {
         if ((row.emoScore - before.emoScore) * (after.emoScore - row.emoScore) >= 0) return [];
         return [`<circle class="cycle-turn" cx="${x(i)}" cy="${y(row.emoScore)}" r="2.5"/>`];
       });
-      svg.querySelector("g").innerHTML = grid + `<path class="cycle-line" d="${path}"/>` + turning.join("") +
+      // Start a separate fill at each break so a missing session stays visibly missing.
+      let fill = "", startX = null, lastX;
+      rows.forEach((row,i) => {
+        if (!finite(row.emoScore)) return;
+        const here=x(i);
+        fill += (startX === null ? "M"+here+" "+bottom+"L" : "L")+here+" "+y(row.emoScore);
+        startX ??= here;
+        lastX=here;
+        if (!finite(rows[i+1]?.emoScore)) { fill += "L"+lastX+" "+bottom+"Z"; startX=null; }
+      });
+      svg.querySelector("g").innerHTML = grid + '<defs><linearGradient id="cycleShade" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--lm-accent)" stop-opacity=".2"/><stop offset="1" stop-color="var(--lm-accent)" stop-opacity=".01"/></linearGradient></defs><path fill="url(#cycleShade)" d="'+fill+'"/>' + `<path class="cycle-line" d="${path}"/>` + turning.join("") +
         (rows.length ? `<text x="${padLeft}" y="162">${shortDate(rows[0].date)}</text>` : "") +
         (rows.length > 1 ? `<text text-anchor="end" x="${chartWidth - padRight}" y="162">${shortDate(rows.at(-1).date)}</text>` : "");
       chart.setAttribute("aria-valuemax", String(Math.max(0, rows.length - 1)));
@@ -102,6 +112,8 @@ window.LongMaiCycle = (() => {
       const row = rows[index];
       if (row) inspected = row.date;
       const stage = row?.stage || classify();
+      root.dataset.day = row?.date || "";
+      root.dataset.anchor = anchor;
       get("cycleStage").textContent = stage.label;
       root.dataset.cycleTone = stage.tone;
       get("cycleReason").textContent = stage.reason;
@@ -154,15 +166,30 @@ window.LongMaiCycle = (() => {
       const pos = (event.clientX - rect.left) / rect.width * chartWidth;
       select(Math.max(0, Math.min(rows.length - 1, Math.round((pos - padLeft) / (chartWidth - padLeft - padRight) * (rows.length - 1)))));
     }
+    let beforeHover = null;
     chart.addEventListener("pointerdown", event => {
+      beforeHover = null;
       if (event.button !== 0) return;
       pointerId = event.pointerId;
       chart.setPointerCapture(pointerId);
       selectPointer(event);
     });
     chart.addEventListener("pointermove", event => { if (event.pointerId === pointerId) selectPointer(event); });
+    chart.addEventListener("pointermove", event => {
+      if (event.pointerType === "mouse" && !event.buttons && pointerId === null) {
+        beforeHover ??= inspected;
+        selectPointer(event);
+      }
+    });
+    chart.addEventListener("pointerleave", () => {
+      if (beforeHover === null) return;
+      const i = rows.findIndex(row => row.date === beforeHover);
+      beforeHover = null;
+      if (i >= 0) select(i);
+    });
     chart.addEventListener("lostpointercapture", () => { pointerId = null; });
     chart.addEventListener("keydown", event => {
+      beforeHover = null;
       const index = rows.findIndex(row => row.date === inspected);
       const next = ({ ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: rows.length - 1 })[event.key];
       if (!finite(next) || !rows.length) return;

@@ -102,7 +102,7 @@
   // -------------------------------------------------------------------------
   // 3. 3-Tier Top/Bottom Fractals + 停顿确认法 (第82/83课)
   // -------------------------------------------------------------------------
-  function detectFractals(merged, bars) {
+  function detectFractals(merged, bars, priceDigits) {
     const fractals = [];
     for (let i = 1; i < merged.length - 1; i++) {
       const a = merged[i - 1], m = merged[i], c = merged[i + 1];
@@ -121,7 +121,7 @@
         fractals.push({
           type: "top", mIdx: i, rawIdx: m.highRawIdx, confirmRaw: c.rawEnd,
           price: m.h, defensePrice: m.h, strong, strength, pauseConfirmed,
-          detail: `${strong ? "强顶分型(击穿第1K低点)" : normal ? "标准顶分型" : "弱中继顶分型"}${pauseConfirmed ? " · 第4K停顿确认" : ""} · 压力位 ${m.h.toFixed(2)}`
+          detail: `${strong ? "强顶分型(击穿第1K低点)" : normal ? "标准顶分型" : "弱中继顶分型"}${pauseConfirmed ? " · 第4K停顿确认" : ""} · 压力位 ${m.h.toFixed(priceDigits)}`
         });
       } else {
         const strong = !!(b3 && b3.c > a.h);
@@ -131,7 +131,7 @@
         fractals.push({
           type: "bot", mIdx: i, rawIdx: m.lowRawIdx, confirmRaw: c.rawEnd,
           price: m.l, defensePrice: m.l, strong, strength, pauseConfirmed,
-          detail: `${strong ? "强底分型(突破第1K高点)" : normal ? "标准底分型" : "弱中继底分型"}${pauseConfirmed ? " · 第4K停顿确认" : ""} · 止损位 ${m.l.toFixed(2)}`
+          detail: `${strong ? "强底分型(突破第1K高点)" : normal ? "标准底分型" : "弱中继底分型"}${pauseConfirmed ? " · 第4K停顿确认" : ""} · 止损位 ${m.l.toFixed(priceDigits)}`
         });
       }
     }
@@ -637,7 +637,7 @@
     };
   }
 
-  function detectSignals(strokes, hubs, quasiHubs, ind, bars) {
+  function detectSignals(strokes, hubs, quasiHubs, ind, bars, priceDigits) {
     strokes.forEach((s) => { s.macd = computeStrokeMacd(s, ind); });
 
     const signals = [];
@@ -686,7 +686,7 @@
                 code: "2B", label: "二买", side: "buy",
                 rawIdx: sPull.endRaw, price: sPull.endPrice, time: bars[sPull.endRaw]?.t || "",
                 hubId: hub.id, lesson: "第20/29课(右侧二买)", defensePrice: leaveStroke.endPrice,
-                detail: `一买后首次回踩不破前低(${leaveStroke.endPrice.toFixed(2)}) · 止损位 ${leaveStroke.endPrice.toFixed(2)}`
+                detail: `一买后首次回踩不破前低(${leaveStroke.endPrice.toFixed(priceDigits)}) · 止损位 ${leaveStroke.endPrice.toFixed(priceDigits)}`
               });
               const pull2 = strokes[pullIdx + 2];
               if (pull2?.dir === -1 && pull2.endPrice >= sPull.endPrice * 0.995) {
@@ -694,7 +694,7 @@
                   code: "L2B", label: "类二买", side: "buy",
                   rawIdx: pull2.endRaw, price: pull2.endPrice, time: bars[pull2.endRaw]?.t || "",
                   hubId: hub.id, lesson: "第29课(类二买蓄势)", defensePrice: sPull.endPrice,
-                  detail: `二买后二次回踩抬高底(${pull2.endPrice.toFixed(2)}) · 多头蓄势买点`
+                  detail: `二买后二次回踩抬高底(${pull2.endPrice.toFixed(priceDigits)}) · 多头蓄势买点`
                 });
               }
             }
@@ -707,7 +707,7 @@
             code: "3S", label: "三卖", side: "sell",
             rawIdx: reb.endRaw, price: reb.endPrice, time: bars[reb.endRaw]?.t || "",
             hubId: hub.id, lesson: "第20课(中枢三卖)", defensePrice: hub.zd,
-            detail: `跌破中枢#${hub.id}下沿 ZD(${hub.zd.toFixed(2)}) 后反抽不过，严防加速下杀`
+            detail: `跌破中枢#${hub.id}下沿 ZD(${hub.zd.toFixed(priceDigits)}) 后反抽不过，严防加速下杀`
           });
         }
       }
@@ -732,14 +732,14 @@
               code: "3B", label: near2B ? "二三买重合" : "三买", side: "buy",
               rawIdx: pull.endRaw, price: pull.endPrice, time: bars[pull.endRaw]?.t || "",
               hubId: hub.id, lesson: "第20课(主升三买)", defensePrice: hub.zg,
-              detail: `突破中枢#${hub.id}上沿 ZG(${hub.zg.toFixed(2)}) 后回踩不破 · 止损位 ZG ${hub.zg.toFixed(2)}`
+              detail: `突破中枢#${hub.id}上沿 ZG(${hub.zg.toFixed(priceDigits)}) 后回踩不破 · 止损位 ZG ${hub.zg.toFixed(priceDigits)}`
             });
           } else if (pull.endPrice >= hub.zg * 0.988 && pull.endPrice > (hub.zg + hub.zd) / 2) {
             pushSig({
               code: "3B", label: "准三买", side: "buy",
               rawIdx: pull.endRaw, price: pull.endPrice, time: bars[pull.endRaw]?.t || "",
               hubId: hub.id, lesson: "第20课(强势准三买)", defensePrice: hub.zd,
-              detail: `回踩微触中枢#${hub.id}上沿 ZG(${hub.zg.toFixed(2)}) 随即企稳，构成强势准三买`
+              detail: `回踩微触中枢#${hub.id}上沿 ZG(${hub.zg.toFixed(priceDigits)}) 随即企稳，构成强势准三买`
             });
           }
         }
@@ -761,7 +761,7 @@
                 code: "2S", label: "二卖", side: "sell",
                 rawIdx: sReb.endRaw, price: sReb.endPrice, time: bars[sReb.endRaw]?.t || "",
                 hubId: hub.id, lesson: "第20/29课(右侧二卖)", defensePrice: leaveStroke.endPrice,
-                detail: `一卖后首次反弹不过前高(${leaveStroke.endPrice.toFixed(2)}) · 右侧离场卖点`
+                detail: `一卖后首次反弹不过前高(${leaveStroke.endPrice.toFixed(priceDigits)}) · 右侧离场卖点`
               });
             }
           }
@@ -788,7 +788,7 @@
             code: "1B", label: "一买·背驰底", side: "buy",
             rawIdx: lowestDown.endRaw, price: lowestDown.endPrice, time: bars[lowestDown.endRaw]?.t || "",
             hubId: hub.id, lesson: "第25课(中枢下沿背驰底)", defensePrice: lowestDown.endPrice, div4d: div,
-            detail: `下破中枢#${hub.id}下沿创新低(${lowestDown.endPrice.toFixed(2)}) · ${fmt4D(div)}`
+            detail: `下破中枢#${hub.id}下沿创新低(${lowestDown.endPrice.toFixed(priceDigits)}) · ${fmt4D(div)}`
           });
         }
       }
@@ -800,7 +800,7 @@
             code: "1S", label: "一卖·背驰顶", side: "sell",
             rawIdx: highestUp.endRaw, price: highestUp.endPrice, time: bars[highestUp.endRaw]?.t || "",
             hubId: hub.id, lesson: "第25课(中枢上沿背驰顶)", defensePrice: highestUp.endPrice, div4d: div,
-            detail: `上破中枢#${hub.id}上沿创新高(${highestUp.endPrice.toFixed(2)}) · ${fmt4D(div)}`
+            detail: `上破中枢#${hub.id}上沿创新高(${highestUp.endPrice.toFixed(priceDigits)}) · ${fmt4D(div)}`
           });
         }
       }
@@ -824,7 +824,7 @@
               code: "2B", label: "二买", side: "buy",
               rawIdx: strokes[k + 2].endRaw, price: strokes[k + 2].endPrice, time: bars[strokes[k + 2].endRaw]?.t || "",
               hubId: 0, lesson: "第29课(盘整后二买)", defensePrice: sCur.endPrice,
-              detail: `底背驰后回踩不破前低(${sCur.endPrice.toFixed(2)}) · 右侧二买`
+              detail: `底背驰后回踩不破前低(${sCur.endPrice.toFixed(priceDigits)}) · 右侧二买`
             });
           }
         } else if (sCur.dir === 1 && sCur.endPrice > sPrev.endPrice) {
@@ -839,7 +839,7 @@
               code: "2S", label: "二卖", side: "sell",
               rawIdx: strokes[k + 2].endRaw, price: strokes[k + 2].endPrice, time: bars[strokes[k + 2].endRaw]?.t || "",
               hubId: 0, lesson: "第29课(盘整后二卖)", defensePrice: sCur.endPrice,
-              detail: `顶背驰后反抽不过前高(${sCur.endPrice.toFixed(2)}) · 右侧二卖`
+              detail: `顶背驰后反抽不过前高(${sCur.endPrice.toFixed(priceDigits)}) · 右侧二卖`
             });
           }
         }
@@ -877,13 +877,13 @@
             pushCallout({
               kind: "opp", label: "机会·ZD支撑", rawIdx: s.endRaw, price: s.endPrice, time: bars[s.endRaw]?.t || "",
               lesson: "第17课(中枢下沿低吸)", defensePrice: hub.dd,
-              detail: `回踩中枢#${hub.id}下沿 ZD(${hub.zd.toFixed(2)}) 止跌，具备高盈亏比中枢低吸机会，防守 DD(${hub.dd.toFixed(2)})`
+              detail: `回踩中枢#${hub.id}下沿 ZD(${hub.zd.toFixed(priceDigits)}) 止跌，具备高盈亏比中枢低吸机会，防守 DD(${hub.dd.toFixed(priceDigits)})`
             });
           } else if (s.endPrice < hub.zd - tol) {
             pushCallout({
               kind: "risk", label: "风险·破位ZD", rawIdx: s.endRaw, price: s.endPrice, time: bars[s.endRaw]?.t || "",
               lesson: "第20课(破位防三卖)", defensePrice: hub.zd,
-              detail: `向下击穿中枢#${hub.id}下沿 ZD(${hub.zd.toFixed(2)})，警惕反抽不过形成三卖加速下杀`
+              detail: `向下击穿中枢#${hub.id}下沿 ZD(${hub.zd.toFixed(priceDigits)})，警惕反抽不过形成三卖加速下杀`
             });
           }
         } else {
@@ -891,13 +891,13 @@
             pushCallout({
               kind: "risk", label: "风险·ZG承压", rawIdx: s.endRaw, price: s.endPrice, time: bars[s.endRaw]?.t || "",
               lesson: "第17课(中枢上沿高抛)", defensePrice: hub.zg,
-              detail: `上冲中枢#${hub.id}上沿 ZG(${hub.zg.toFixed(2)}) 遇顶分型受阻，注意中枢上沿兑现防回落`
+              detail: `上冲中枢#${hub.id}上沿 ZG(${hub.zg.toFixed(priceDigits)}) 遇顶分型受阻，注意中枢上沿兑现防回落`
             });
           } else if (s.endPrice > hub.zg + tol && k >= hub.endStrokeIdx) {
             pushCallout({
               kind: "opp", label: "机会·突破ZG", rawIdx: s.endRaw, price: s.endPrice, time: bars[s.endRaw]?.t || "",
               lesson: "第20课(突破盯三买)", defensePrice: hub.zg,
-              detail: `有效突破中枢#${hub.id}上沿 ZG(${hub.zg.toFixed(2)})，重点跟踪次笔缩量回踩不破 ZG 的三买机会`
+              detail: `有效突破中枢#${hub.id}上沿 ZG(${hub.zg.toFixed(priceDigits)})，重点跟踪次笔缩量回踩不破 ZG 的三买机会`
             });
           }
         }
@@ -912,7 +912,7 @@
           pushCallout({
             kind: "opp", label: "机会·平台突破", rawIdx: qh.endRaw, price: qh.zg, time: bars[qh.endRaw]?.t || "",
             lesson: "第17/63课(类中枢突破)", defensePrice: qh.zd,
-            detail: `突破${qh.span}根K线强势盘整类中枢上沿(${qh.zg.toFixed(2)})，下方支撑 ${qh.zd.toFixed(2)}`
+            detail: `突破${qh.span}根K线强势盘整类中枢上沿(${qh.zg.toFixed(priceDigits)})，下方支撑 ${qh.zd.toFixed(priceDigits)}`
           });
         }
       }
@@ -926,7 +926,7 @@
   // -------------------------------------------------------------------------
   // 8. Rich Trend Geometry: 趋势线 / 平行通道 / 水平颈线 / 黄金分割 / 中枢箭头 / 当下完全分类路径
   // -------------------------------------------------------------------------
-  function buildGeometryAndPaths(strokes, pendingStroke, hubs, bars) {
+  function buildGeometryAndPaths(strokes, pendingStroke, hubs, bars, priceDigits) {
     const trendLines = [];
     const tops = strokes.filter((s) => s.dir === 1).map((s) => ({ idx: s.endRaw, price: s.endPrice }));
     const bots = strokes.filter((s) => s.dir === -1).map((s) => ({ idx: s.endRaw, price: s.endPrice }));
@@ -983,8 +983,8 @@
         if (b.h > hi) { hi = b.h; hiI = baseOff + idx; }
         if (b.l < lo) { lo = b.l; loI = baseOff + idx; }
       });
-      keyLevels.push({ kind: "res", price: hi, fromIdx: hiI, label: `近120K前高 ${hi.toFixed(2)}` });
-      keyLevels.push({ kind: "sup", price: lo, fromIdx: loI, label: `近120K前低 ${lo.toFixed(2)}` });
+      keyLevels.push({ kind: "res", price: hi, fromIdx: hiI, label: `近120K前高 ${hi.toFixed(priceDigits)}` });
+      keyLevels.push({ kind: "sup", price: lo, fromIdx: loI, label: `近120K前低 ${lo.toFixed(priceDigits)}` });
     }
 
     // Golden Ratio Fibonacci Retracement on latest major swing (0.382 / 0.500 / 0.618)
@@ -1000,9 +1000,9 @@
         hi: majorCand.hi,
         lo: majorCand.lo,
         levels: [
-          { r: 0.382, label: "0.382 强支撑", price: +(isUp ? majorCand.hi - span * 0.382 : majorCand.lo + span * 0.382).toFixed(2), col: "#10B981" },
-          { r: 0.500, label: "0.500 强弱界", price: +(isUp ? majorCand.hi - span * 0.500 : majorCand.lo + span * 0.500).toFixed(2), col: "#F59E0B" },
-          { r: 0.618, label: "0.618 防守线", price: +(isUp ? majorCand.hi - span * 0.618 : majorCand.lo + span * 0.618).toFixed(2), col: "#38BDF8" }
+          { r: 0.382, label: "0.382 强支撑", price: +(isUp ? majorCand.hi - span * 0.382 : majorCand.lo + span * 0.382).toFixed(priceDigits), col: "#10B981" },
+          { r: 0.500, label: "0.500 强弱界", price: +(isUp ? majorCand.hi - span * 0.500 : majorCand.lo + span * 0.500).toFixed(priceDigits), col: "#F59E0B" },
+          { r: 0.618, label: "0.618 防守线", price: +(isUp ? majorCand.hi - span * 0.618 : majorCand.lo + span * 0.618).toFixed(priceDigits), col: "#38BDF8" }
         ]
       };
     }
@@ -1029,32 +1029,32 @@
     const lastHub = hubs[hubs.length - 1] || null;
     if (lastBar) {
       const px = lastBar.c;
-      const zg = lastHub ? lastHub.zg : +(px * 1.04).toFixed(2);
-      const zd = lastHub ? lastHub.zd : +(px * 0.96).toFixed(2);
+      const zg = lastHub ? lastHub.zg : +(px * 1.04).toFixed(priceDigits);
+      const zd = lastHub ? lastHub.zd : +(px * 0.96).toFixed(priceDigits);
       const band = Math.max(px * 0.025, zg - zd);
       futurePaths.push({
         id: "A", tone: "bull", col: "#F23645",
         short: "A:突破走强",
         target1: Math.max(px * 1.03, zg + band * 0.35),
         target2: Math.max(px * 1.06, zg + band * 0.75),
-        cond: `放量站稳 ${zg.toFixed(2)} 上方且回踩不破 → 触发三买/主升延续`,
-        stop: `止损防守 ${zg.toFixed(2)}`
+        cond: `放量站稳 ${zg.toFixed(priceDigits)} 上方且回踩不破 → 触发三买/主升延续`,
+        stop: `止损防守 ${zg.toFixed(priceDigits)}`
       });
       futurePaths.push({
         id: "B", tone: "neutral", col: "#F59E0B",
         short: "B:中枢震荡",
         target1: (zg + zd) / 2,
         target2: px >= (zg + zd) / 2 ? zd : zg,
-        cond: `在 [${zd.toFixed(2)} – ${zg.toFixed(2)}] 区间内延伸震荡 → 下沿低吸、上沿高抛`,
-        stop: `区间风控破 ${zd.toFixed(2)} 减仓`
+        cond: `在 [${zd.toFixed(priceDigits)} – ${zg.toFixed(priceDigits)}] 区间内延伸震荡 → 下沿低吸、上沿高抛`,
+        stop: `区间风控破 ${zd.toFixed(priceDigits)} 减仓`
       });
       futurePaths.push({
         id: "C", tone: "bear", col: "#10B981",
         short: "C:破位防守",
         target1: Math.min(px * 0.97, zd - band * 0.30),
         target2: Math.min(px * 0.93, zd - band * 0.65),
-        cond: `有效跌破 ${zd.toFixed(2)} 且反抽不过 → 构成三卖，空仓等背驰一买`,
-        stop: `纪律止损 ${zd.toFixed(2)}`
+        cond: `有效跌破 ${zd.toFixed(priceDigits)} 且反抽不过 → 构成三卖，空仓等背驰一买`,
+        stop: `纪律止损 ${zd.toFixed(priceDigits)}`
       });
     }
 
@@ -1064,7 +1064,7 @@
   // -------------------------------------------------------------------------
   // 9. Comprehensive Diagnostics + 4D Divergence + Complete Classification Tree
   // -------------------------------------------------------------------------
-  function buildDiagnostics(bars, strokes, pendingStroke, segments, hubs, segHubs, quasiHubs, signals, callouts, futurePaths, ind) {
+  function buildDiagnostics(bars, strokes, pendingStroke, segments, hubs, segHubs, quasiHubs, signals, callouts, futurePaths, ind, priceDigits) {
     const lastBar = bars[bars.length - 1];
     const lastPx = lastBar?.c || 0;
     const lastHub = hubs[hubs.length - 1] || null;
@@ -1075,16 +1075,16 @@
     if (lastHub) {
       if (lastPx > lastHub.gg) {
         regime = "向上突破离开段 · 主升强攻"; regimeTone = "bull";
-        trendDetail = `站上中枢#${lastHub.id}最高点 GG(${lastHub.gg.toFixed(2)})，强多头离开段（${lastHub.evolution}）`;
+        trendDetail = `站上中枢#${lastHub.id}最高点 GG(${lastHub.gg.toFixed(priceDigits)})，强多头离开段（${lastHub.evolution}）`;
       } else if (lastPx > lastHub.zg * 1.12) {
         regime = "中枢上方主升离开段 · 高位回踩"; regimeTone = "bull";
-        trendDetail = `现价高于中枢#${lastHub.id}上沿 ZG(${lastHub.zg.toFixed(2)}) +${(((lastPx / lastHub.zg) - 1) * 100).toFixed(1)}%，处于强多头离开段回踩，重点盯高位类中枢/三买承接`;
+        trendDetail = `现价高于中枢#${lastHub.id}上沿 ZG(${lastHub.zg.toFixed(priceDigits)}) +${(((lastPx / lastHub.zg) - 1) * 100).toFixed(1)}%，处于强多头离开段回踩，重点盯高位类中枢/三买承接`;
       } else if (lastPx < lastHub.dd) {
         regime = "向下破位离开段 · 寻底背驰"; regimeTone = "bear";
-        trendDetail = `跌破中枢#${lastHub.id}最低点 DD(${lastHub.dd.toFixed(2)})，空头主导，紧盯底背驰+停顿确认`;
+        trendDetail = `跌破中枢#${lastHub.id}最低点 DD(${lastHub.dd.toFixed(priceDigits)})，空头主导，紧盯底背驰+停顿确认`;
       } else if (lastPx < lastHub.zd * 0.88) {
         regime = "中枢下方破位离开段 · 严防三卖"; regimeTone = "bear";
-        trendDetail = `现价低于中枢#${lastHub.id}下沿 ZD(${lastHub.zd.toFixed(2)}) ${(((lastPx / lastHub.zd) - 1) * 100).toFixed(1)}%，空头离开段延伸，反抽不过防三卖`;
+        trendDetail = `现价低于中枢#${lastHub.id}下沿 ZD(${lastHub.zd.toFixed(priceDigits)}) ${(((lastPx / lastHub.zd) - 1) * 100).toFixed(1)}%，空头离开段延伸，反抽不过防三卖`;
       } else if (prevHub && lastHub.zd > prevHub.zg) {
         regime = "标准上涨趋势（双中枢抬升）"; regimeTone = "bull";
         trendDetail = `中枢#${lastHub.id}整体高于中枢#${prevHub.id}，主趋势向上，回调以三买/低吸为主`;
@@ -1093,13 +1093,13 @@
         trendDetail = `中枢#${lastHub.id}整体低于中枢#${prevHub.id}，大趋势偏空，反弹靠近 ZG 逢高防守`;
       } else if (lastPx > lastHub.zg) {
         regime = "中枢上方强震荡 · 盯三买"; regimeTone = "bull";
-        trendDetail = `位于 ZG(${lastHub.zg.toFixed(2)}) 之上，回踩不破 ZG 出底分型即触发三买确认`;
+        trendDetail = `位于 ZG(${lastHub.zg.toFixed(priceDigits)}) 之上，回踩不破 ZG 出底分型即触发三买确认`;
       } else if (lastPx < lastHub.zd) {
         regime = "中枢下方弱势区 · 防三卖"; regimeTone = "bear";
-        trendDetail = `位于 ZD(${lastHub.zd.toFixed(2)}) 之下，反抽不能重回中枢则构成三卖风险`;
+        trendDetail = `位于 ZD(${lastHub.zd.toFixed(priceDigits)}) 之下，反抽不能重回中枢则构成三卖风险`;
       } else {
         regime = "中枢区间震荡（高抛低吸）"; regimeTone = "neutral";
-        trendDetail = `运行于 [${lastHub.zd.toFixed(2)} – ${lastHub.zg.toFixed(2)}] 中枢内（${lastHub.evolution}），遵循「下沿低吸、上沿高抛」`;
+        trendDetail = `运行于 [${lastHub.zd.toFixed(priceDigits)} – ${lastHub.zg.toFixed(priceDigits)}] 中枢内（${lastHub.evolution}），遵循「下沿低吸、上沿高抛」`;
       }
     }
 
@@ -1107,11 +1107,11 @@
     if (lastHub) {
       const dZg = (((lastPx / lastHub.zg) - 1) * 100).toFixed(1);
       const dZd = (((lastPx / lastHub.zd) - 1) * 100).toFixed(1);
-      if (lastPx > lastHub.gg) hubPos = `高于 GG(${lastHub.gg.toFixed(2)}) · 距 ZG ${dZg >= 0 ? "+" : ""}${dZg}%`;
-      else if (lastPx > lastHub.zg) hubPos = `站上 ZG(${lastHub.zg.toFixed(2)}) (${dZg >= 0 ? "+" : ""}${dZg}%) · 盯三买回踩`;
+      if (lastPx > lastHub.gg) hubPos = `高于 GG(${lastHub.gg.toFixed(priceDigits)}) · 距 ZG ${dZg >= 0 ? "+" : ""}${dZg}%`;
+      else if (lastPx > lastHub.zg) hubPos = `站上 ZG(${lastHub.zg.toFixed(priceDigits)}) (${dZg >= 0 ? "+" : ""}${dZg}%) · 盯三买回踩`;
       else if (lastPx >= lastHub.zd) hubPos = `中枢内震荡 · 距ZG ${dZg}% / 距ZD +${dZd}%`;
-      else if (lastPx >= lastHub.dd) hubPos = `跌破 ZD(${lastHub.zd.toFixed(2)}) (${dZd}%) · 谨防三卖`;
-      else hubPos = `跌破 DD(${lastHub.dd.toFixed(2)}) 新低 · 盯4维底背驰`;
+      else if (lastPx >= lastHub.dd) hubPos = `跌破 ZD(${lastHub.zd.toFixed(priceDigits)}) (${dZd}%) · 谨防三卖`;
+      else hubPos = `跌破 DD(${lastHub.dd.toFixed(priceDigits)}) 新低 · 盯4维底背驰`;
     }
 
     // 4D Divergence Comparison aligned with active breakout / exit stroke
@@ -1171,18 +1171,18 @@
     const opportunities = [], risks = [];
     if (lastHub) {
       if (lastPx >= lastHub.zg) {
-        opportunities.push(`三买跟踪：缩量回踩不破 ZG(${lastHub.zg.toFixed(2)}) 且出底分型停顿 → 高胜率三买(3B)`);
+        opportunities.push(`三买跟踪：缩量回踩不破 ZG(${lastHub.zg.toFixed(priceDigits)}) 且出底分型停顿 → 高胜率三买(3B)`);
         risks.push(`高位风控：若远离 ZG 且 BIAS5>+10% 或次级别红柱缩窄，防顶背驰回撤`);
-        risks.push(`假突破防线：有效跌回 ZG(${lastHub.zg.toFixed(2)}) 下方则重回中枢震荡`);
+        risks.push(`假突破防线：有效跌回 ZG(${lastHub.zg.toFixed(priceDigits)}) 下方则重回中枢震荡`);
       } else if (lastPx >= lastHub.zd) {
-        opportunities.push(`中枢低吸：回踩 ZD(${lastHub.zd.toFixed(2)}) 附近出地量+底分型可轻仓博弈反弹`);
-        opportunities.push(`突破加速：倍量放量站稳 ZG(${lastHub.zg.toFixed(2)}) 上方切入主升跟踪`);
-        risks.push(`上沿承压：反弹靠近 ZG(${lastHub.zg.toFixed(2)}) 遇强顶分型注意兑现，勿追高`);
-        risks.push(`破位警戒：放量跌破 ZD(${lastHub.zd.toFixed(2)}) 且反抽不过将构成三卖(3S)`);
+        opportunities.push(`中枢低吸：回踩 ZD(${lastHub.zd.toFixed(priceDigits)}) 附近出地量+底分型可轻仓博弈反弹`);
+        opportunities.push(`突破加速：倍量放量站稳 ZG(${lastHub.zg.toFixed(priceDigits)}) 上方切入主升跟踪`);
+        risks.push(`上沿承压：反弹靠近 ZG(${lastHub.zg.toFixed(priceDigits)}) 遇强顶分型注意兑现，勿追高`);
+        risks.push(`破位警戒：放量跌破 ZD(${lastHub.zd.toFixed(priceDigits)}) 且反抽不过将构成三卖(3S)`);
       } else {
-        opportunities.push(`底背驰博弈：在 DD(${lastHub.dd.toFixed(2)}) 下方出现 4维背驰 + 底分型停顿确认，关注 1B/2B`);
-        opportunities.push(`收复化解：放量拉回 ZD(${lastHub.zd.toFixed(2)}) 上方站稳则化解破位风险`);
-        risks.push(`三卖风险：当前位于 ZD(${lastHub.zd.toFixed(2)}) 下方，反抽不过极易加速下杀`);
+        opportunities.push(`底背驰博弈：在 DD(${lastHub.dd.toFixed(priceDigits)}) 下方出现 4维背驰 + 底分型停顿确认，关注 1B/2B`);
+        opportunities.push(`收复化解：放量拉回 ZD(${lastHub.zd.toFixed(priceDigits)}) 上方站稳则化解破位风险`);
+        risks.push(`三卖风险：当前位于 ZD(${lastHub.zd.toFixed(priceDigits)}) 下方，反抽不过极易加速下杀`);
         risks.push(`纪律防守：未出底分型停顿与二买确认前，严控仓位不盲接飞刀`);
       }
       if (lastHub.upgraded) risks.push(`中枢升级变盘：中枢#${lastHub.id} 已达 ${lastHub.strokeCount} 笔(≥9笔)，随时触发大级别变盘`);
@@ -1240,19 +1240,24 @@
   // -------------------------------------------------------------------------
   // Public Entrypoint: analyze(bars, options)
   // -------------------------------------------------------------------------
+  function pricePrecision(code, isIdx = false) {
+    return !isIdx && /^(?:1[568]\d{4}|5\d{5})$/.test(String(code)) ? 3 : 2;
+  }
+
   function analyze(bars, options = {}) {
+    const priceDigits = pricePrecision(options.code, options.isIdx);
     const mode = options.biMode || "new";
     const allowGapBi = options.allowGapBi !== false;
     const ctx = { code: options.code || "", isIdx: !!options.isIdx, tf: options.tf || "day" };
     const ind = computeIndicators(bars, ctx);
     const merged = mergeKlines(bars);
-    const fractals = detectFractals(merged, bars);
+    const fractals = detectFractals(merged, bars, priceDigits);
     const { pivots, strokes, pendingStroke } = buildStrokes(merged, fractals, bars, mode, allowGapBi);
     const segments = buildSegments(strokes);
     const { hubs, segHubs, quasiHubs, sameLevelSplits } = buildZhongShuSuite(strokes, segments, bars);
-    const { signals, callouts } = detectSignals(strokes, hubs, quasiHubs, ind, bars);
-    const { trendLines, channel, keyLevels, fibRetrace, hubArrows, futurePaths } = buildGeometryAndPaths(strokes, pendingStroke, hubs, bars);
-    const diag = buildDiagnostics(bars, strokes, pendingStroke, segments, hubs, segHubs, quasiHubs, signals, callouts, futurePaths, ind);
+    const { signals, callouts } = detectSignals(strokes, hubs, quasiHubs, ind, bars, priceDigits);
+    const { trendLines, channel, keyLevels, fibRetrace, hubArrows, futurePaths } = buildGeometryAndPaths(strokes, pendingStroke, hubs, bars, priceDigits);
+    const diag = buildDiagnostics(bars, strokes, pendingStroke, segments, hubs, segHubs, quasiHubs, signals, callouts, futurePaths, ind, priceDigits);
 
     return {
       bars, ind, merged, fractals, pivots,
@@ -1264,5 +1269,5 @@
     };
   }
 
-  window.LongMaiChanEngine = { analyze, computeIndicators };
+  window.LongMaiChanEngine = { analyze, computeIndicators, pricePrecision };
 })();

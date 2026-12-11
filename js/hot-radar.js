@@ -152,9 +152,7 @@
   }
 
   function nowHm() {
-    const d = new Date();
-    const pad = (n) => String(n).padStart(2, "0");
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return new Date().toLocaleTimeString("zh-CN", {timeZone:"Asia/Shanghai", hour:"2-digit", minute:"2-digit", hourCycle:"h23"});
   }
 
   function fmtPct(v) {
@@ -434,6 +432,9 @@
   // Enrich stock item with live Tencent quote + today's LongMai limit-up/fanbao status
   function getStockPoolMap() {
     const map = new Map();
+    // Rankings are current, so never decorate them with a historical review day's board counts.
+    const state = getLM()?.ST;
+    if (state?.selectedYmd && state.selectedYmd !== state.latestYmd) return map;
     const list = getLM()?.ST?.unifiedStocks || [];
     for (const s of list) {
       if (s?.code) map.set(s.code, s);
@@ -455,8 +456,10 @@
     const agg = new Map();
     for (const p of activePlatforms) {
       const list = HR.data[p.id] || [];
+      const seen = new Set();
       for (const it of list) {
-        if (!it?.code) continue;
+        if (!/^\d{6}$/.test(it?.code) || seen.has(it.code)) continue;
+        seen.add(it.code);
         let rec = agg.get(it.code);
         const q = resolveQuote(it);
         if (!rec) {
@@ -520,6 +523,7 @@
     const isStar = (code) => !!getLM()?.isWatchlisted?.(code);
     const qTerm = HR.query.trim().toLowerCase();
     const filtersOpen = root.querySelector(".rank-filters")?.open || false;
+    const ruleOpen = root.querySelector(".consensus-notes")?.open || false;
     const search = root.querySelector("#hrSearchInp");
     const selection = search && search === document.activeElement ? [search.selectionStart, search.selectionEnd] : null;
     const sourceScroll = root.querySelector(".source-tabs")?.scrollLeft || 0;
@@ -531,13 +535,23 @@
     updateSidebarSub(top10, activeCount);
 
     const leaders = HR.showAllConsensus ? top10 : top10.slice(0, 4);
+    const liveCount = activePlatforms.filter(platform => HR.mode[platform.id] === "live").length;
+    const headerCells = activePlatforms.map(p => `<th class="rank-matrix" scope="col">${p.short}</th>`).join("");
     const consensusRows = leaders.map((stock, index) => {
       const hits = stock.hits.map(hit => `${hit.short} #${hit.rank}`).join(" · ");
+      const ranks = activePlatforms.map(p => {
+        const hit = stock.hits.find(h => h.platId === p.id);
+        const missing = HR.data[p.id]?.length ? "未上榜" : "暂无榜单";
+        const hint = p.name + (hit ? " 第 " + hit.rank + " 名" : " " + missing);
+        const tone = hit ? hit.rank <= 3 ? "first" : hit.rank <= 10 ? "high" : "other" : "none";
+        return `<td class="rank-matrix"><span class="rank-hit ${tone}" title="${hint}" aria-label="${hint}">${hit ? hit.rank : HR.data[p.id]?.length ? "—" : "暂缺"}</span></td>`;
+      }).join("");
       const change = pctBadgeCls(stock.pct, poolMap.get(stock.code), stock.code);
       return `<tr data-open-code="${stock.code}" data-hr-sync="${stock.code}">
         <td class="rank-place">${index + 1}</td>
         <th scope="row"><button type="button" class="rank-name">${esc(stock.name)}</button><small>${stock.code}</small></th>
-        <td title="${esc(hits)}">${stock.platCount} 榜</td>
+        <td class="rank-hits" title="${esc(hits)}">${stock.platCount} 榜<small>${stock.hits[0].short} #${stock.bestRank}</small></td>
+        ${ranks}
         <td class="rank-quote"><b class="rank-change ${change}">${fmtPct(stock.pct)}</b><small>${stock.px != null ? stock.px.toFixed(2) : "—"}</small></td>
       </tr>`;
     }).join("");
@@ -551,7 +565,7 @@
         const q = resolveQuote(it);
         const st = poolMap.get(it.code);
         if (HR.filter === "multi" && (resCountMap.get(it.code) || 0) < 2) return false;
-        if (HR.filter === "zt" && !(st?.isZT || (q.pct != null && q.pct >= 9.7))) return false;
+        if (HR.filter === "zt" && pctBadgeCls(q.pct, st, it.code) !== "zt" && !st?.isZT) return false;
         if (HR.filter === "fb" && !(st?.isFanbao || st?.isMultiBoard || /天\d+板/.test(it.board || ""))) return false;
         if (qTerm) {
           const hay = `${q.name} ${it.code} ${it.tag || ""} ${it.reason || ""} ${it.board || ""}`.toLowerCase();
@@ -566,7 +580,7 @@
         : "云端定时快照 + 浏览器实时行情补齐";
       const rankTime = HR.updatedAt[p.id];
       const rankStamp = rankTime ? `榜单 ${rankTime}` : "榜单时间待补齐";
-      const quoteStamp = HR.lastSyncStr ? `行情最近同步 ${HR.lastSyncStr}` : "行情同步中";
+      const quoteStamp = HR.lastSyncStr ? `上次请求 ${HR.lastSyncStr}` : "行情同步中";
       const subText = rankStamp + " · " + quoteStamp;
 
       const rowsHtml = filtered.length
@@ -669,10 +683,15 @@
     root.innerHTML = `
       <div class="hr-wrap">
         <section class="consensus" aria-labelledby="consensusTitle">
-          <div class="module-heading"><h2 class="module-title" id="consensusTitle">跨平台人气</h2><small>${activeCount} / ${activePlatforms.length} 个平台有数据</small></div>
+          <div class="module-heading"><h2 class="module-title" id="consensusTitle">跨榜人气</h2><small>实时 ${liveCount} 榜　快照 ${activeCount-liveCount} 榜${activeCount < activePlatforms.length ? "　待补 "+(activePlatforms.length-activeCount)+" 榜" : ""}</small></div>
+          <details class="consensus-notes" ${ruleOpen ? "open" : ""}>
+            <summary>榜单口径　·　最新可用数据，独立于复盘日期</summary>
+            <p>每榜得分为权重乘以（32 − 名次），每多上一个榜加 26 分。每榜取前 30 名。横线表示未入榜，暂缺表示没有该榜数据。各榜的北京时间与更新方式见下方。</p>
+            <p>${activePlatforms.map(p => p.short + " " + p.weight.toFixed(2)).join("　")}</p>
+          </details>
           <table class="consensus-table">
-            <thead><tr><th scope="col">排名</th><th scope="col">股票</th><th scope="col">上榜</th><th scope="col">涨跌 / 现价</th></tr></thead>
-            <tbody>${consensusRows || '<tr><td colspan="4">暂无榜单数据</td></tr>'}</tbody>
+            <thead><tr><th scope="col">排名</th><th scope="col">股票</th><th scope="col">上榜</th>${headerCells}<th scope="col">涨跌 / 现价</th></tr></thead>
+            <tbody>${consensusRows || `<tr><td colspan="${4 + activePlatforms.length}">${HR.loading ? "正在读取榜单…" : "暂无榜单数据"}</td></tr>`}</tbody>
           </table>
           ${top10.length > 4 ? `<button type="button" class="rank-expand" data-hr-expand aria-expanded="${HR.showAllConsensus}">${HR.showAllConsensus ? "收起排名" : "查看全部 " + top10.length + " 只"}</button>` : ""}
         </section>
