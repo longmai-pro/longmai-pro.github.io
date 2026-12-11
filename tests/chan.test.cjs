@@ -51,3 +51,27 @@ test("no analysis prefix points to a later pivot, stroke or centre", () => {
   }
   assert.equal(JSON.stringify(bars),original);
 });
+
+test("a leading countertrend stroke does not mask all later segments", () => {
+  const points = [20,10,26,18,34,22,30,15,26,11,19,14,40,27,51,38,43,30,46];
+  for (const direction of [1,-1]) {
+    const path = [19,20];
+    for (let i=1;i<points.length;i++) {
+      for (let k=1;k<=7;k++) path.push(points[i-1]+(points[i]-points[i-1])*k/7);
+    }
+    path.push(45);
+    const bars = sample(path.map(p=>direction===1?p:60-p));
+    const series = analyze(bars, {code:"MU"});
+    const clean = analyze(bars.slice(7), {code:"MU"});
+    assert.ok(series.segments.length>=3);
+    assert.equal(series.segments[0].startStroke,1);
+    assert.equal(series.segments[0].dir,direction);
+    const shape = r => r.segments.map(s=>[s.startPrice,s.endPrice,s.confirmed]);
+    assert.deepEqual(shape(series),shape(clean));
+    for(const s of series.segments) {
+      assert.equal(s.startRaw,series.strokes[s.startStroke].startRaw);
+      assert.equal(s.endRaw,series.strokes[s.endStroke].endRaw);
+      assert.ok(s.endStroke-s.startStroke>=2);
+    }
+  }
+});

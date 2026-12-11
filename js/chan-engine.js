@@ -320,6 +320,19 @@
     const segments = [];
     let segStart = 0;
 
+    // The data window can begin mid-segment. A lone first stroke whose
+    // extreme is never retested must not lock the direction for the whole
+    // chart. Start at the first overlapping triplet that extends in its
+    // own direction. Keep original stroke indices for overlays and replay.
+    while (segStart <= strokes.length - 3) {
+      const a = strokes[segStart], b = strokes[segStart + 1], c = strokes[segStart + 2];
+      const overlap = Math.min(a.hi, b.hi, c.hi) > Math.max(a.lo, b.lo, c.lo);
+      const extendsFirst = a.dir * (c.endPrice - a.endPrice) >= 0;
+      const holdsStart = a.dir * (b.endPrice - a.startPrice) >= 0;
+      if (overlap && extendsFirst && holdsStart) break;
+      segStart++;
+    }
+
     while (segStart <= strokes.length - 3) {
       const segDir = strokes[segStart].dir;
       let segEnd = -1, breakType = 1;
