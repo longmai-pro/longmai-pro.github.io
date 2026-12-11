@@ -26,7 +26,9 @@
   const choices = { code: "", date: "", scope: "all", all: false, explain: false };
 
   function dailyPool(date) {
-    const raw = ST.dayCache.get(date)?.zt;
+    const archived = ST.ladderHistory?.get(date);
+    const raw = ST.dayCache.get(date)?.zt || (archived && !archived.summaryOnly
+      ? {pool:archived.uniqPool, total:archived.zt.total} : null);
     // A summary archive without the stock list cannot establish a broken run.
     if (!raw?.pool?.length) return null;
     const stocks = new Map();
@@ -184,11 +186,6 @@
       toggle.textContent = fallback ? "近期复盘归档" : "同日首板对照";
       supplement.open = fallback;
     }
-    tower.querySelectorAll(".ex-cell-empty").forEach(td => {
-      if (td.textContent.trim() !== "加载中…") return;
-      const dateHeader=tower.querySelector('thead th[data-col-i="'+td.dataset.colI+'"]');
-      if (window._exFailedSet?.has(dateHeader?.dataset.exDate)) td.textContent="暂缺";
-    });
     if (supplement.open) render();
   }
   new MutationObserver(update).observe(tower,{childList:true});

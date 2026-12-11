@@ -1457,7 +1457,7 @@
   <link rel="stylesheet" href="./css/v28-mobile-feed.css?v=290">
   <link rel="stylesheet" href="./css/market-layout.css?v=400">
   <link rel="stylesheet" href="./css/workspace.css?v=501">
-  <link rel="stylesheet" href="./css/leadership.css?v=501">
+  <link rel="stylesheet" href="./css/leadership.css?v=503">
   <link rel="stylesheet" href="./css/journal.css?v=501">
   <link rel="stylesheet" href="./css/studio.css?v=501">
   <link rel="stylesheet" href="./css/multiview.css?v=501">
@@ -2184,6 +2184,7 @@
   <script src="./js/tv-core.js?v=260"></script>
   <script src="./js/chart-interaction.js?v=2"></script>
   <script src="./js/market-cycle.js?v=501"></script>
+  <script src="./js/ladder-history.js?v=1"></script>
   <script>
   // =========================================================================
   // 1. RESILIENT EASTMONEY FREE PUBLIC JSONP CLIENT + LOCAL ARCHIVE CACHE
@@ -2258,7 +2259,7 @@
     if (!entry || !entry.zt.total) return;
     try {
       const db = loadLocalArchive();
-      db[ymd] = { maxB: entry.maxB, topName: entry.topName, ztTotal: entry.zt.total, dtTotal: entry.dt.total, blowRate: entry.blowRate, emoScore: entry.emoScore };
+      db[ymd] = { maxB: entry.maxB, topName: entry.topName, topList: entry.topList, ztTotal: entry.zt.total, dtTotal: entry.dt.total, blowRate: entry.blowRate, emoScore: entry.emoScore };
       localStorage.setItem(LS_KEY, JSON.stringify(db));
     } catch {}
   }
@@ -2948,7 +2949,7 @@
   // =========================================================================
   const ST = {
     sseBars: [], szaBars: [], cybBars: [], idxMaps: { sse: new Map(), sza: new Map(), cyb: new Map() },
-    dayCache: new Map(), sparkCache: new Map(), detailCache: new Map(), localArchive: loadLocalArchive(), staticArchiveLoaded: false,
+    dayCache: new Map(), sparkCache: new Map(), detailCache: new Map(), localArchive: loadLocalArchive(), staticArchiveLoaded: false, ladderHistory: new Map(),
     selectedYmd: "", latestYmd: "", followLatest: true, liveSse: null, liveIndices: [], trend20: [], unifiedStocks: [],
     selectedCode: "", customStock: null, currentDetail: null, currentStockObj: null, currentChipData: null,
     wbCode: "", wbDetail: null, wbStockObj: null, wbChipData: null,
@@ -2979,10 +2980,15 @@
         if (!res.ok) continue;
         const db = await res.json();
         if (db && typeof db === "object") {
-          ST.localArchive = { ...db, ...ST.localArchive };
-          Object.keys(db).forEach(k => {
-            if (!ST.localArchive[k]?.topList && db[k]?.topList) ST.localArchive[k] = { ...db[k], ...ST.localArchive[k], topList: db[k].topList };
-          });
+          // Keep large pool arrays out of localStorage. Do not mix a stale local
+          // intraday count with a different day's closing roster.
+          for (const [ymd, record] of Object.entries(db)) {
+            if (!/^\d{8}$/.test(ymd) || !record) continue;
+            const {ladder, ...summary} = record;
+            const archived = window.LongMaiLadder?.read(record);
+            if (archived) ST.ladderHistory.set(ymd, archived);
+            if (!ST.localArchive[ymd] || archived) ST.localArchive[ymd] = summary;
+          }
           renderMarketBrief();
           return;
         }
@@ -3041,8 +3047,18 @@
     };
   }
 
+  // The dashboard and ladder request the same dates concurrently.
+  const pendingDays = new Map();
   async function ensureDayPools(ymd, force = false, verifyDate = false) {
     if (!force && ST.dayCache.has(ymd) && ymd !== ST.latestYmd) return ST.dayCache.get(ymd);
+    if (force || verifyDate) return loadDayPools(ymd, verifyDate);
+    if (!pendingDays.has(ymd)) {
+      pendingDays.set(ymd, loadDayPools(ymd, false).finally(() => pendingDays.delete(ymd)));
+    }
+    return pendingDays.get(ymd);
+  }
+
+  async function loadDayPools(ymd, verifyDate) {
     let zt = { total: 0, pool: [] }, zb = { total: 0, pool: [] }, dt = { total: 0, pool: [] };
     const latestIdx = ST.sseBars.length - 1;
     const reqIdx = ST.sseBars.findIndex(b => b.ymd === ymd);
@@ -5088,8 +5104,9 @@
       const days = ST.sseBars.slice(startIdx, endIdx + 1).map((bar, ci) => {
         const ymd = bar.ymd;
         const rawEntry = ST.dayCache.get(ymd) || null;
-        const pool = rawEntry ? uniqPool(rawEntry.zt.pool) : null;
-        const entry = rawEntry ? { ...rawEntry, uniqPool: pool } : null;
+        const archive = ST.ladderHistory.get(ymd) || window.LongMaiLadder?.read(ST.localArchive[ymd]);
+        const live = rawEntry ? { ...rawEntry, uniqPool: uniqPool(rawEntry.zt.pool) } : null;
+        const entry = live && (live.uniqPool.length || !archive?.zt.total) ? live : archive;
         const dtObj = new Date(`${ymd.slice(0,4)}-${ymd.slice(4,6)}-${ymd.slice(6,8)}T12:00:00+08:00`);
         const wk = "周" + "日一二三四五六"[dtObj.getUTCDay()];
         const dateLbl = `${parseInt(ymd.slice(4,6),10)}月${parseInt(ymd.slice(6,8),10)}${wk}`;
@@ -5098,7 +5115,7 @@
       });
 
       // Stream missing historical days from newest to oldest (right -> left) in batches of 5
-      const missingDays = days.filter(d => !d.entry).map(d => d.ymd).reverse();
+      const missingDays = days.filter(d => !d.entry || d.entry.summaryOnly).map(d => d.ymd).reverse();
       if (!window._exLoadingSet) window._exLoadingSet = new Set();
       if (!window._exFailedSet) window._exFailedSet = new Set();
       const needFetch = ST.activeTab === "p03" ? missingDays.filter(y => !window._exLoadingSet.has(y) && !window._exFailedSet.has(y)) : [];
@@ -5141,14 +5158,14 @@
         if (st.maxLbc >= 4 || st.peakDay) coreCodes.add(st.code);
       });
 
-      const topRow = Math.min(10, Math.max(6, globalMaxB + 1));
+      const topRow = Math.min(60, Math.max(6, globalMaxB + 1));
 
       // Compute Bold Forest-Jade Vertical Break Waterfalls (断板绿柱)
       const greenSpans = new Map();
       for (let ci = 1; ci < days.length; ci++) {
         const prevE = days[ci - 1].entry;
         const curE = days[ci].entry;
-        if (!prevE || !curE) continue;
+        if (!window.LongMaiLadder?.complete(prevE) || !window.LongMaiLadder.complete(curE)) continue;
         const prevMax = prevE.realMaxB || prevE.maxB || 0;
         const curMax = curE.realMaxB || curE.maxB || 0;
         if (prevMax < 3) continue;
@@ -5173,7 +5190,10 @@
 
       // Compute daily metadata, nuanced soft-floor temperature & continuous regime duration
       const dayMeta = days.map(d => {
-        if (!d.entry) return { theme: window._exFailedSet?.has(d.ymd) ? "暂缺" : "加载中…", topSec: "", regime: "missing", emoLbl: "加载中", emoCls: "ex-emo-cold", emo: null, zt: 0, dt: 0, blow: 0, maxB: 0, topName: "-" };
+        if (!d.entry) {
+          const status = window._exFailedSet.has(d.ymd) ? "暂缺" : "加载中…";
+          return { theme:status, topSec:"", regime:"missing", emoLbl:status, emoCls:"ex-emo-cold", emo:null };
+        }
         const e = d.entry;
         const sc = {};
         e.uniqPool.forEach(x => {
@@ -5181,7 +5201,7 @@
           sc[p] = (sc[p] || 0) + ((+x.lbc || 1) >= 2 ? 2 : 1);
         });
         const topSecs = Object.entries(sc).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => k);
-        const theme = e.zt.total >= 200 ? `普涨·${topSecs[0] || ""}` : (topSecs.join(" / ") || "轮动");
+        const theme = e.summaryOnly ? "归档高标" : e.zt.total >= 200 ? `普涨·${topSecs[0] || ""}` : (topSecs.join(" / ") || "轮动");
         // Recompute nuanced soft-floor emotion temperature so ice periods never flatline at 10°
         let rawE = 46 + Math.tanh((e.zt.total - 58) / 68) * 28 - Math.tanh(e.dt.total / 18) * 26
           - Math.max(0, (e.blowRate - 28) * 0.42) + Math.max(-10, Math.min(14, ((e.realMaxB || e.maxB) - 4) * 5.2))
@@ -5199,7 +5219,7 @@
         else if (emo >= 50) { emoLbl = "回暖试探"; emoCls = "ex-emo-warm"; }
         else { emoLbl = "混沌分歧"; emoCls = "ex-emo-cold"; }
         const topName = e.uniqPool.find(x => (+x.lbc || 1) === e.realMaxB)?.n || e.topName || "-";
-        return { theme, topSec: topSecs[0] || "轮动", regime, emoLbl, emoCls, emo, zt: e.zt.total, dt: e.dt.total, blow: e.blowRate, maxB: e.realMaxB || e.maxB, topName };
+        return { theme, topSec: topSecs[0] || "", regime, emoLbl, emoCls, emo, zt: e.zt.total, dt: e.dt.total, blow: e.blowRate, maxB: e.realMaxB || e.maxB, topName };
       });
 
       const regimeSpans = [];
@@ -5262,8 +5282,14 @@
             if (h < gs.top && h >= gs.bot) continue;
           }
 
-          if (!d.entry) {
-            cells.push(`<td class="ex-cell-empty ${regCls} ${d.isCur ? "ex-cur-col" : ""}" data-col-i="${ci}">加载中…</td>`);
+          if (!d.entry || d.entry.summaryOnly) {
+            // The archived leaderboard is a subset. Never synthesize IDs,
+            // one-price flags, promotion/break signals or clickable quotes.
+            const names = d.entry?.leaders.filter(s => s.lbc === h).map(s => s.n) || [];
+            const level = h === d.entry?.maxB ? "st-peak" : h >= 4 ? "st-r45" : "st-follow";
+            cells.push(names.length
+              ? `<td class="ex-cell-stair ${level}" data-col-i="${ci}" title="仅显示当日归档中的高标"><div class="ex-stk-wrap">${names.map(n => `<span>${n}</span>`).join("")}</div></td>`
+              : `<td class="ex-cell-empty ${regCls}" data-col-i="${ci}"></td>`);
             continue;
           }
 
@@ -5521,6 +5547,7 @@
       });
 
       const loadedCount = days.filter(d => !!d.entry).length;
+      const archivedCount = days.filter(d => d.entry?.summaryOnly).length;
       const canExtendMore = startIdx > 0;
       const curCi = Math.max(0, days.findIndex(d => d.isCur));
 
@@ -5535,7 +5562,7 @@
           <span>最高 <b style="color:#C8232C;">${m.maxB}板 · ${m.topName}</b></span>
           <span>涨停 <b style="color:#C8232C;">${m.zt}</b> / 跌停 <b style="color:#129A63;">${m.dt}</b></span>
           <span>炸板 <b style="color:${m.blow>=40?"#C8232C":"#B45309"};">${m.blow.toFixed(1)}%</b></span>
-          <span style="color:var(--ink-3);">· 题材 ${m.theme}</span>
+          <span style="color:var(--ink-3);">· ${d.entry?.summaryOnly ? "仅归档高标" : "题材 " + m.theme}</span>
         `;
       };
 
@@ -5569,7 +5596,7 @@
         <div class="ex-readout-bar">
           <div class="ex-ro-info" id="exHoverReadout">${formatReadout(curCi)}</div>
           <div class="ex-scroll-nav">
-            <span style="font-size:10.4px;color:var(--ink-3);margin-right:4px;">已载入 ${loadedCount}/${days.length} 日 · 可左右拖拽</span>
+            <span style="font-size:10.4px;color:var(--ink-3);margin-right:4px;">已载入 ${loadedCount}/${days.length} 日 · ${archivedCount ? archivedCount + " 日仅高标" : "可左右拖拽"}</span>
             <button class="zbtn" id="btnExPanLeft" type="button">◀ 左滑看更早</button>
             <button class="zbtn" id="btnExPanRight" type="button">右滑回最新 ▶</button>
           </div>
@@ -5936,8 +5963,8 @@
             } else if (!d.entry) {
               row.push("");
             } else {
-              const list = d.entry.uniqPool.filter(x => (+x.lbc || 1) === h);
-              row.push(list.length ? (h >= 2 ? list.map(x => x.n).join("/") : `${list.length}只首板`) : "");
+              const list = (d.entry.leaders || d.entry.uniqPool).filter(x => (+x.lbc || 1) === h);
+              row.push(list.length ? (h >= 2 || d.entry.summaryOnly ? list.map(x => x.n).join("/") : `${list.length}只首板`) : "");
             }
           });
           csvLines.push(row.map(q).join(","));
@@ -8273,7 +8300,7 @@
   <script src="./js/relative-market.js?v=501"></script>
   <script src="./js/workspace.js?v=501"></script>
   <script src="./js/journal.js?v=501"></script>
-  <script src="./js/leadership.js?v=501"></script>
+  <script src="./js/leadership.js?v=503"></script>
   <script src="./js/studio.js?v=501"></script>
   <script src="./js/multiview.js?v=501"></script>
   <script src="./js/workspace-route.js?v=501"></script>

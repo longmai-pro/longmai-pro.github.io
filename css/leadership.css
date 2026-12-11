@@ -256,3 +256,35 @@ html[data-lm-theme=dark] #panel-p04 .anom-st-head > div:last-child > span[style*
 html[data-lm-theme=dark] #ladderTower :is(.ex-ro-info,.ex-row-stats) :is(span,b)[style*="#C8232C"] {color:var(--lm-up)!important}
 html[data-lm-theme=dark] #ladderTower :is(.ex-ro-info,.ex-row-stats) :is(span,b)[style*="#129A63"] {color:var(--lm-down)!important}
 html[data-lm-theme=dark] #ladderTower :is(.ex-ro-info,.ex-row-cream) b[style*="#B45309"] {color:#f3bd71!important}
+
+/* The workspace header already names this section. Leave room for the table. */
+#p03SubLadder #sec03 {
+  position:absolute; width:1px; height:1px; overflow:hidden;
+  clip-path:inset(50%); white-space:nowrap; padding:0; margin:0;
+}
+#ladderTower .ex-cell-stair[title] .ex-stk-wrap > span {
+  font-size:11px; font-weight:600; white-space:nowrap; padding:2px;
+}
+@media (max-width:600px) {
+  #ladderLayout > .glass-card {padding:10px}
+  #ladderLayout .card-h {gap:4px; margin-bottom:8px; padding-bottom:7px}
+  #ladderLayout #ladderTitle {font-size:12px; line-height:1.45; text-wrap:balance}
+  #ladderTower .ex-toolbar, #ladderTower .ex-readout-bar {padding:7px; gap:6px; margin-bottom:2px}
+  #ladderTower .ex-legend {gap:5px 8px; font-size:10.5px}
+  #ladderTower .ex-lg-item {gap:3px}
+  #ladderTower .ex-lg-swatch {width:9px; height:9px}
+  #ladderTower .ex-ro-info {gap:4px 8px}
+  #ladderTower .ex-scroll-nav {width:100%; flex-wrap:wrap}
+  #ladderTower .ex-scroll-nav > span {margin-right:auto!important}
+  #ladderTower .ex-fusion-btn {padding:5px 4px}
+  #ladderTower .ex-tools .zbtn, #ladderTower .ex-scroll-nav .zbtn {padding:5px 6px}
+}
+html.dark #ladderTower .ex-row-cream td.ex-sticky {background:#30271f}
+@media (max-width:600px) {
+  #ladderTower .ex-tools, #ladderTower .ex-fusion-seg {width:100%}
+  #ladderTower .ex-tools > button, #ladderTower .ex-fusion-btn {flex-grow:1}
+}
+@media (max-width:380px) {
+  #ladderTower .ex-scroll-nav > span {flex-basis:100%}
+  #ladderTower .ex-scroll-nav button {flex:1}
+}
