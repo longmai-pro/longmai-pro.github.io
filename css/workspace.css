@@ -1,22 +1,23 @@
 /* LongMai · shared shell, typography, and the synchronized market overview. */
 :root {
-  --lm-bg:#f4f6f9; --lm-surface:#fff; --lm-tint:#f6f8fb; --lm-line:#e0e6ee;
-  --lm-ink:#142233; --lm-muted:#607084; --lm-accent:#255bc6; --lm-soft:#eaf1ff;
-  --lm-up:#d74048; --lm-down:#008571; --lm-dim:#7e8da1; --lm-grid:#e8edf4;
-  --lm-strong:#34455a; --lm-rail:#f9fbfd; --lm-focus:#0e3270;
-  --sidebar-w:204px; --lm-space:clamp(16px,1.75vw,30px);
+  --lm-bg:#f3f4f5; --lm-surface:#fff; --lm-tint:#f6f7f8; --lm-line:#dfe3e7;
+  --lm-ink:#19222e; --lm-muted:#5e6878; --lm-accent:#8d6024; --lm-soft:#f5eedf;
+  --lm-up:#cb3c4b; --lm-down:#05846a; --lm-dim:#89909a; --lm-grid:#e8ebee;
+  --lm-strong:#394554; --lm-rail:#fafbfb; --lm-focus:#69440f;
+  --sidebar-w:194px; --lm-space:clamp(16px,1.55vw,30px);
   --font-sans:Inter,"SF Pro Text",-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
   --font-mono:"JetBrains Mono","SFMono-Regular",Consolas,monospace;
 }
 html[data-lm-theme="dark"] {
-  color-scheme:dark; --lm-bg:#0c111a; --lm-surface:#141c28; --lm-tint:#1b2636; --lm-line:#283547;
-  --lm-ink:#e9eff9; --lm-muted:#a1afc5; --lm-accent:#8eb6ff; --lm-soft:#1f3455;
-  --lm-up:#ff757e; --lm-down:#35ceac; --lm-dim:#8595ac; --lm-grid:#233041;
-  --lm-strong:#c0ccdb; --lm-rail:#101823; --lm-focus:#b4d0ff;
+  color-scheme:dark; --lm-bg:#0e1218; --lm-surface:#151a22; --lm-tint:#1b212b; --lm-line:#27303a;
+  --lm-ink:#eef2f5; --lm-muted:#99a6b7; --lm-accent:#dfbd83; --lm-soft:#2b2824;
+  --lm-up:#f6757e; --lm-down:#46c7a1; --lm-dim:#78879b; --lm-grid:#27303a;
+  --lm-strong:#c9d2df; --lm-rail:#10151b; --lm-focus:#eed6a7;
 }
 html:root, html:root.dark {
   --bg:var(--lm-bg); --surface:var(--lm-surface); --card:var(--lm-surface); --muted:var(--lm-bg);
   --muted-2:var(--lm-tint); --border:var(--lm-line); --border-strong:color-mix(in srgb,var(--lm-line),var(--lm-ink) 12%);
+  --red-soft:color-mix(in srgb,var(--lm-up) 10%,transparent);--green-soft:color-mix(in srgb,var(--lm-down) 10%,transparent);
   --ui-accent:var(--lm-accent); --ui-selected:var(--lm-soft); --blue:var(--lm-accent);
   --ink-1:var(--lm-ink); --ink-2:var(--lm-strong); --ink-3:var(--lm-muted); --sidebar-bg:var(--lm-rail);
   --red:var(--lm-up); --green:var(--lm-down); --primary:var(--lm-ink);--primary-fg:var(--lm-surface);
@@ -29,8 +30,8 @@ body{font-feature-settings:"tnum"; -webkit-font-smoothing:antialiased}
 #appContent{max-width:1680px;padding:var(--lm-space)}
 #appSidebar{gap:12px;padding:0 12px 14px;border-right:1px solid var(--lm-line);scrollbar-width:thin;height:100dvh;overflow-x:hidden}
 #appSidebar .sb-brand{text-decoration:none;color:var(--lm-ink);padding:0 7px;flex:0 0 64px;gap:7px}
-.lm-brand-title{letter-spacing:-1px;font-size:21px;font-weight:780}
-.lm-brand-en{font-size:15px;font-weight:650;letter-spacing:-.6px}
+.lm-brand-title{letter-spacing:.035em;font-size:20px;font-weight:720}
+.lm-brand-en{font-size:10px;font-weight:660;letter-spacing:.13em;text-transform:uppercase;color:var(--lm-accent)}
 #appSidebar .sb-group-lbl{color:var(--lm-muted);font-size:11px;font-weight:550;letter-spacing:.04em}
 #appSidebar .sb-group-lbl:not(:first-child){margin-top:14px}
 #appSidebar .sb-nav-btn{border:0;border-radius:8px;gap:11px;min-height:39px;padding:8px 11px;color:var(--lm-strong);box-shadow:none}
@@ -81,10 +82,10 @@ body:is([data-workspace=p06],[data-workspace=p08],[data-workspace=p07]) #tabStag
 #panel-p07 #sec07{height:calc(100dvh - 56px)!important;margin:0}
 #panel-p01.tab-panel{gap:16px}
 #panel-p01 .lm-overview{display:grid;grid-template-columns:minmax(0,1.66fr) minmax(325px,1fr);gap:16px;align-items:stretch}
-.lm-overview>section,#panel-p01 .relative-panel,#panel-p01 #kpiRow{min-width:0;border-radius:12px;background:var(--lm-surface);border:1px solid var(--lm-line);box-shadow:var(--shadow-sm);margin:0}
-#panel-p01 .kpi{padding:16px 19px;position:relative}
+.lm-overview>section,#panel-p01 .relative-panel,#panel-p01 #kpiRow{min-width:0;border-radius:14px;background:var(--lm-surface);border:1px solid var(--lm-line);box-shadow:var(--shadow-sm);margin:0}
+#panel-p01 .kpi{padding:15px 22px;position:relative}
 #panel-p01 .kpi .l{color:var(--lm-strong);font-weight:550;font-size:13px}
-#panel-p01 .kpi .v {font-size:clamp(21px,1.75vw,29px);letter-spacing:-.035em;line-height:1.3;margin:5px 0 3px;gap:9px!important}
+#panel-p01 .kpi .v {font-size:clamp(21px,1.55vw,29px);letter-spacing:-.035em;line-height:1.3;margin:5px 0 3px;gap:9px!important}
 #panel-p01 .kpi .s{font-size:11px;color:var(--lm-muted);white-space:normal}
 #kpiRow .kpi-pct-pill {font:600 12px var(--font-sans);letter-spacing:0;padding:2px 5px;border-radius:4px}
 #kpiRow .kpi-pct-pill.up {color:var(--lm-up);background:var(--red-soft)}
@@ -101,15 +102,15 @@ body:is([data-workspace=p06],[data-workspace=p08],[data-workspace=p07]) #tabStag
 #marketBrief .cycle-layout{display:flex;flex-direction:column;gap:12px;margin:11px 0 0}
 #marketBrief .cycle-summary,#marketBrief .cycle-plot{width:100%}
 #marketBrief .cycle-reading{align-items:center;border:0;padding:0 0 12px;gap:10px}
-#marketBrief .cycle-reading h3{font:670 24px/1.35 var(--font-sans);letter-spacing:-.03em}
+#marketBrief .cycle-reading h3{font:680 29px/1.35 var(--font-sans);letter-spacing:-.03em}
 #marketBrief .cycle-reading p{color:var(--lm-muted);font-size:12px;max-width:none;margin:4px 0 0}
 #marketBrief .cycle-temperature{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:11px}
-#marketBrief .cycle-temperature strong{font-size:32px;grid-area:1/2/3/3;letter-spacing:-.035em;color:var(--lm-accent)}
+#marketBrief .cycle-temperature strong{font-size:42px;grid-area:1/2/3/3;letter-spacing:-.035em;color:var(--lm-accent)}
 #marketBrief .cycle-temperature span{font-size:12px}
 #marketBrief .cycle-facts {display:grid;grid-template-columns:repeat(6,auto);justify-content:space-between;gap:6px 8px;background:var(--lm-tint);padding:11px 13px;border-radius:8px}
 #marketBrief .cycle-facts>div {padding:0;border:0}
 #marketBrief .cycle-facts dt{font-size:11.5px;color:var(--lm-muted)}
-#marketBrief .cycle-facts dd{font-size:14px;font-weight:600;white-space:nowrap}
+#marketBrief .cycle-facts dd{font-size:16px;font-weight:600;white-space:nowrap}
 #briefUp{color:var(--lm-up)}#briefDown{color:var(--lm-down)}
 #marketBrief .cycle-control{border:0;border-radius:7px;background:var(--lm-bg);gap:0}
 #marketBrief .cycle-control button{font-size:12px;padding:3px 10px;min-height:27px;color:var(--lm-muted)}
@@ -126,18 +127,16 @@ body:is([data-workspace=p06],[data-workspace=p08],[data-workspace=p07]) #tabStag
 #marketBrief .cycle-guide{float:left;margin:8px 10px 0 0;border:0;padding-top:12px}
 #marketBrief .cycle-guide[open]{float:none}
 #marketBrief .cycle-guide summary{min-height:34px;display:flex;align-items:center;cursor:pointer;color:var(--lm-muted);font-size:12px}
-#marketBrief .cycle-guide summary:after{content:'⌄';margin-left:5px}
-#marketBrief .cycle-guide[open] summary:after{transform:rotate(180deg)}
 #marketBrief .cycle-guide-body{padding:8px 0;font-size:13px}
 #panel-p01 .lm-signals{display:flex;flex-direction:column}
 .lm-text,#relativeRefresh{color:var(--lm-accent);cursor:pointer;border:0;background:none;font:550 12.5px var(--font-sans);min-height:34px}
 #lmSignalBody{display:flex;flex-direction:column;flex:1;gap:10px;justify-content:space-between}
 #lmSignalBody p{margin-top:8px;color:var(--lm-muted);line-height:1.55;font-size:12px}
-#lmSignalBody h3{font:650 clamp(17px,1.4vw,21px)/1.45 var(--font-sans);letter-spacing:-.025em;margin-top:8px}
+#lmSignalBody h3{font:620 clamp(19px,1.52vw,24px)/1.45 var(--font-sans);letter-spacing:-.025em;margin-top:8px}
 .lm-sig-row{display:grid;grid-template-columns:minmax(86px,1fr) minmax(20%,1fr) minmax(70px,.95fr);align-items:center;gap:10px;padding:14px 0;border-top:1px solid var(--lm-line)}
 .lm-sig-row>div:last-child{text-align:right}
 .lm-sig-row b,.lm-amount b{font:610 15px/1.4 var(--font-sans)}
-.lm-sig-row small,.lm-amount small,.lm-sig-foot{display:block;color:var(--lm-muted);font:450 11.5px/1.45 var(--font-sans);margin-top:4px}
+.lm-sig-row small,.lm-amount small,.lm-sig-foot{display:block;color:var(--lm-muted);font:460 11.5px/1.45 var(--font-sans);margin-top:4px}
 .lm-sig-row .lm-micro{height:36px}
 .lm-sig-row .pos{color:var(--lm-up)}.lm-sig-row .neg{color:var(--lm-down)}
 .lm-amount{display:flex;align-items:center;justify-content:space-between;background:var(--lm-tint);padding:13px 14px;border-radius:8px;gap:10px}
@@ -207,12 +206,12 @@ body:is([data-workspace=p06],[data-workspace=p08],[data-workspace=p07]) #tabStag
  #marketBrief .cycle-facts{grid-template-columns:repeat(3,1fr);gap:10px}
  #marketBrief .cycle-temperature{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
  #marketBrief .cycle-temperature span{display:none}
- #marketBrief .cycle-temperature strong{font-size:27px}
+ #marketBrief .cycle-temperature strong{font-size:30px}
  #marketBrief .cycle-head>div:first-child{flex-basis:100%;justify-content:space-between}
  #marketBrief .cycle-head{position:relative}
  #marketBrief .cycle-head>div.cycle-control{order:-1;position:absolute;right:0;top:-5px}
  #marketBrief .cycle-head h2 {flex-basis:100%;margin:1px 0 4px}
- #marketBrief .cycle-reading h3{font-size:21px}
+ #marketBrief .cycle-reading h3{font-size:23px}
  .lm-chart-actions{gap:0!important}
  #marketBrief .cycle-chart-head b{display:none}
  #marketBrief .cycle-chart-head span{margin-left:auto}
@@ -242,6 +241,169 @@ body:is([data-workspace=p06],[data-workspace=p08],[data-workspace=p07]) #tabStag
 #lmSignalBody .lm-keyline{font-size:12px;padding-bottom:10px;color:var(--lm-muted)}
 #marketBrief .cycle-actions{border-top:none}
 #marketBrief .cycle-guide summary{list-style:none}
+#marketBrief .cycle-guide summary::before{content:none}
 #marketBrief .cycle-guide summary::-webkit-details-marker{display:none}
 #marketBrief .cycle-guide summary:after{content:'';display:inline-block;height:6px;width:6px;border:solid currentColor;border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg);margin-left:8px}
 #marketBrief .cycle-guide[open] summary:after{transform:rotate(225deg)}
+
+/* Let the session and the active chart carry the visual emphasis. */
+html[data-lm-theme] .app-header{background:var(--lm-rail)}
+#appSidebar .sb-brand{gap:9px;align-items:center}
+#appSidebar .sb-nav-btn{position:relative;transition:color .14s,background-color .14s}
+#appSidebar .sb-nav-btn.active{background:linear-gradient(95deg,var(--lm-soft),color-mix(in srgb,var(--lm-soft) 45%,transparent))}
+#appSidebar .sb-nav-btn.active:before{content:"";position:absolute;left:-1px;width:3px;border-radius:2px;height:17px;background:currentColor}
+#appSidebar .sb-group-lbl{margin-left:2px;color:var(--lm-dim);font-size:11.5px}
+#appSidebar .sb-watch{min-height:58px}
+#appSidebar:not(.lm-has-watch) #sbWatchGroups{display:none}
+#appSidebar:not(.lm-has-watch) #sbWatchList{opacity:.8}
+#appSidebar .lm-context{padding:0 5px}
+#appSidebar .lm-context>summary{cursor:pointer;font-size:12px;color:var(--lm-muted);padding:8px 0}
+#appSidebar #quadPill{margin-bottom:6px}
+#appSidebar .sb-footer{border-top:1px solid var(--lm-line);padding-top:4px}
+#appSidebar .sb-ctrl-row :is(button,select){border:1px solid var(--lm-line);background:var(--lm-surface);font-size:12px;color:var(--lm-strong);border-radius:6px}
+#appSidebar .sb-ctrl-row #btnBackLive{min-width:46px;background:var(--lm-accent);color:var(--lm-bg);border-color:transparent;font-weight:670}
+#siteTools .site-actions #btnCopyBriefing,#siteTools .site-actions #btnWatchExportEbk{padding-left:32px}
+#siteTools .site-actions{row-gap:4px}
+#siteTools .header-sheet{max-height:calc(100dvh - 75px);overflow:auto}
+#btnSidebarToggle .lm-compact-logo{border-radius:8px}
+#appShell .app-header .lm-chart-actions button:first-child{color:var(--lm-accent)}
+#lmMarketClock{font-size:11px}
+#lmMarketClock b{font:550 12px var(--font-sans)}
+#panel-p01.tab-panel {gap:14px}
+#panel-p01 .lm-overview{grid-template-columns:minmax(0,1.7fr) minmax(330px,1fr);gap:14px}
+#panel-p01 :is(.market-cycle,.lm-signals,.relative-panel) {padding:clamp(17px,1.6vw,26px)}
+#panel-p01 .lm-overview>section{border-radius:14px}
+#panel-p01 #kpiRow{background:none;border:0;border-radius:0;box-shadow:none;padding:0}
+#panel-p01 #kpiRow .kpi{background:none;padding-block:4px;color:var(--lm-ink);overflow:visible}
+#panel-p01 #kpiRow .kpi:first-child{padding-left:2px}
+#panel-p01 #kpiRow .kpi:last-child{padding-right:2px}
+#panel-p01 .kpi .l{font-weight:500;color:var(--lm-muted)}
+#panel-p01 .kpi .v{margin:2px 0;line-height:1.15}
+#panel-p01 #kpiRow .kpi .s{display:none}
+#panel-p01 #kpiRow .kpi.lm-expanded .s{display:block;font-size:11px;line-height:1.5}
+#kpiRow .lm-ma-toggle{appearance:none;position:absolute;inset:0;z-index:1;background:none;border:none;cursor:pointer;border-radius:6px}
+#kpiRow .kpi:has(.lm-ma-toggle) .l:after{content:'';display:inline-block;width:5px;height:5px;margin-left:7px;border-right:1px solid var(--lm-dim);border-bottom:1px solid var(--lm-dim);transform:translateY(-3px) rotate(45deg)}
+#kpiRow .kpi.lm-expanded .l:after{transform:rotate(225deg)}
+#kpiRow .lm-micro{height:38px;top:calc(50% - 18px);right:8%;width:30%}
+#kpiRow .kpi:last-child .lm-micro{right:1%;width:35%}
+#appShell #panel-p01 .cycle-head h2,#appShell #panel-p01 .lm-signal-head h2{color:var(--lm-strong);font-weight:580;font-size:14px;letter-spacing:.035em}
+#marketBrief{background:linear-gradient(145deg,color-mix(in srgb,var(--lm-accent) 3.7%,var(--lm-surface)),var(--lm-surface) 50%);position:relative}
+#marketBrief .cycle-reading {padding-bottom:16px;gap:8px}
+#marketBrief .cycle-reason-wrap{min-width:0}
+#marketBrief .cycle-reason-wrap summary{list-style:none;cursor:pointer}
+#marketBrief .cycle-reason-wrap summary::-webkit-details-marker{display:none}
+#marketBrief .cycle-reason-wrap summary h3{display:flex;align-items:center;gap:12px}
+#marketBrief .cycle-reason-wrap summary h3:after{content:'';display:block;width:6px;height:6px;border:solid var(--lm-dim);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px)}
+#marketBrief .cycle-reason-wrap[open] summary h3:after{transform:rotate(-135deg)}
+#marketBrief #cycleStage{letter-spacing:.025em;font-weight:620;color:var(--lm-ink)}
+#marketBrief .cycle-temperature strong{font-weight:540;letter-spacing:-.055em;line-height:1.04}
+#marketBrief .cycle-temperature span{color:var(--lm-strong)}
+#marketBrief #briefChange{color:var(--lm-muted)}
+#marketBrief .cycle-facts{border-radius:0;padding:12px 0;background:transparent;border-block:1px solid var(--lm-line);margin:0}
+#marketBrief .cycle-facts dt{font-size:12px;margin-bottom:5px}
+#marketBrief .cycle-facts dd{margin:0;letter-spacing:-.02em;line-height:1.3}
+#marketBrief .cycle-facts>div:last-child{text-align:right}
+#marketBrief[data-preview=false] .cycle-facts>div:has(#briefTurn){display:none}
+#marketBrief[data-preview=false] .cycle-facts{grid-template-columns:repeat(5,auto)}
+#marketBrief .cycle-control{background:none;gap:3px;padding:0}
+#marketBrief .cycle-control button{min-width:42px;font-weight:500;line-height:1.35;border-radius:6px}
+#marketBrief .cycle-control button[aria-pressed=true]{color:var(--lm-accent);background:var(--lm-soft);box-shadow:none}
+#marketBrief .cycle-chart-head{display:none}
+#marketBrief #briefChart{margin-top:5px}
+#marketBrief .cycle-line{stroke-width:2.15}
+#marketBrief .cycle-gridline{stroke-dasharray:3 4}
+#briefChart svg text,#cycleTrack text{fill:var(--lm-muted);font-size:10.5px}
+#marketBrief .cycle-evidence{margin:11px 0 2px}
+#marketBrief #cycleEvidence{font-size:11px}
+#marketBrief :is(.cycle-actions,.cycle-guide){margin-top:7px;padding-top:0}
+#marketBrief .cycle-actions button{padding:0 12px;min-height:35px;font-size:13px}
+#marketBrief #cycleLadder{color:var(--lm-accent);background:transparent;padding-right:0;font-weight:600}
+#marketBrief[data-preview=true] #briefDate{color:var(--lm-accent)}
+#lmSignalBody .lm-insight h3{font-weight:610;line-height:1.45;margin:10px 0 22px}
+.lm-insight .lm-levels{display:flex;justify-content:space-between;color:var(--lm-muted);font-size:11.5px}
+#lmSignalBody .lm-indices{flex:1;display:flex;flex-direction:column;justify-content:space-evenly}
+#lmSignalBody .lm-sig-row{flex:1;padding:13px 0;border-color:color-mix(in srgb,var(--lm-line) 82%,transparent)}
+#lmSignalBody .lm-sig-row b{font-size:15px;font-weight:560}
+#lmSignalBody .lm-sig-row small{font-size:12px;margin-top:3px}
+#lmSignalBody .lm-sig-row b:is(.pos,.neg){font-size:18px;letter-spacing:-.02em}
+#lmSignalBody .lm-sig-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 0 0}
+#lmSignalBody .lm-sig-foot button{padding:3px 0;background:none}
+#lmSignalBody .lm-amount{padding:15px 16px}
+#lmSignalBody .lm-amount div:first-child b{font-size:19px;letter-spacing:-.02em}
+#lmSignalBody .lm-amount div:last-child b{font-weight:500;color:var(--lm-strong)}
+#lmSignalBody .lm-amount small{font-size:12px;margin-top:4px}
+#panel-p01 .lm-option:not([open]),#panel-p01 .lm-option>summary{display:none}
+#panel-p01 .lm-option{margin:0}
+.lm-index-tools{display:flex;align-items:center;flex-wrap:nowrap;gap:clamp(16px,2.2vw,38px);padding:0 4px;border-block:1px solid var(--lm-line);overflow:auto;scrollbar-width:none}
+.lm-index-tools button{border:none;cursor:pointer;color:var(--lm-strong);background:none;font:540 14px var(--font-sans);min-height:48px;white-space:nowrap}
+.lm-index-tools button[aria-expanded]:after{content:'';display:inline-block;width:6px;height:6px;margin-left:10px;border:solid var(--lm-dim);border-width:0 1px 1px 0;transform:translateY(-2px) rotate(45deg)}
+.lm-index-tools button[data-jump]:after{content:'↘';color:var(--lm-dim);margin-left:6px}
+.lm-index-tools button[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+.lm-index-tools button:hover,.lm-index-tools button[aria-expanded=true]{color:var(--lm-accent)}
+#v18IndexHub,#heroChartCard{scroll-margin-top:66px}
+@media (max-width:1150px) {
+ #panel-p01 .kpi{padding-inline:16px}
+ #marketBrief .cycle-facts>div:nth-child(5){display:none}
+ #marketBrief .cycle-facts{grid-template-columns:repeat(5,auto)}
+ #marketBrief .cycle-facts dd{font-size:14.5px}
+ #marketBrief .cycle-temperature strong{font-size:35px}
+}
+@media(max-width:880px) {
+ #panel-p01 .lm-overview{grid-template-columns:minmax(0,1fr)}
+ #lmSignalBody .lm-sig-row{min-height:63px}
+ #lmSignalBody .lm-sig-row .lm-micro{justify-self:center}
+}
+@media(max-width:768px){
+ #panel-p01.tab-panel,#panel-p01 .lm-overview{gap:11px}
+ #panel-p01 :is(.market-cycle,.lm-signals,.relative-panel){padding:13px 15px}
+ #panel-p01 .lm-overview>section{border-radius:11px}
+ #panel-p01 #kpiRow .kpi{padding:1px 9px}
+ #panel-p01 #kpiRow .kpi .v{font-size:18px;gap:3px!important}
+ #panel-p01 #kpiRow .kpi .l{font-size:12px}
+ #panel-p01 #kpiRow .kpi:last-child .s{display:block;line-height:1.45;margin-top:4px}
+ #panel-p01 #kpiRow .kpi-pct-pill{background:none;padding-left:0;font-size:12px;font-weight:520}
+ #panel-p01 #kpiRow{padding:2px 3px;grid-template-columns:.95fr 1fr 1.05fr}
+ #panel-p01 #kpiRow .kpi.lm-expanded .s{font-size:10px;white-space:normal}
+ #marketBrief .cycle-control button{padding-inline:7px;min-height:32px}
+ #marketBrief .cycle-layout{margin-top:7px;gap:8px}
+ #marketBrief .cycle-reading{padding-bottom:12px}
+ #marketBrief .cycle-facts{padding:11px 0}
+ #marketBrief .cycle-facts dt{font-size:11px;margin-bottom:3px}
+ #marketBrief .cycle-facts dd{font-size:14px;letter-spacing:-.025em}
+ #marketBrief .cycle-temperature{display:flex;flex-direction:column;align-items:flex-end}
+ #marketBrief #cycleStage{font-size:23px}
+ #marketBrief .cycle-temperature span{display:none}
+ #marketBrief .cycle-head>div:first-child{flex:1}
+ #marketBrief .cycle-head>div.cycle-control{top:0}
+ #marketBrief .cycle-head h2{margin:1px 0 0}
+ #marketBrief .cycle-evidence{margin:7px 0 0}
+ #marketBrief .cycle-guide{font-size:11px}
+ #marketBrief .cycle-evidence #cycleEvidence{font-size:10.5px}
+ #lmSignalBody .lm-insight h3{font-size:19px;margin:6px 0 12px}
+ #lmSignalBody .lm-sig-row{padding:10px 0}
+ #lmSignalBody .lm-sig-row b:is(.pos,.neg){font-size:16px}
+ #lmSignalBody .lm-amount{padding:12px}
+ #lmSignalBody .lm-sig-foot{font-size:11px}
+ .lm-index-tools{flex-wrap:wrap;gap:0 20px}
+ .lm-index-tools button{font-size:13px;min-height:40px}
+}
+@media(max-width:420px){
+ #marketBrief .cycle-facts dd{font-size:13px}
+ #marketBrief .cycle-facts{gap:4px}
+ #marketBrief .cycle-facts dt{font-size:11px}
+ #marketBrief #briefChange{font-size:10.5px}
+ #marketBrief .cycle-control{gap:0}
+ #marketBrief .cycle-control button{padding-inline:6px;font-size:11.5px}
+ #marketBrief .cycle-head>div:first-child{gap:4px}
+ #marketBrief .cycle-temperature strong{font-size:28px}
+ #marketBrief .cycle-reading{padding-bottom:9px}
+}
+@media(max-width:365px) {
+ #panel-p01 :is(.market-cycle,.lm-signals,.relative-panel){padding:12px}
+ #panel-p01 #kpiRow .kpi .v{font-size:16px}
+ #panel-p01 #kpiRow .kpi{padding:1px 7px}
+ #marketBrief .cycle-facts dd{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+ #marketBrief .cycle-facts dt{font-size:10.5px}
+ #marketBrief #cycleEvidence{font-size:10px}
+ #marketBrief .cycle-control button{font-size:11px;min-width:38px;padding-inline:5px}
+}

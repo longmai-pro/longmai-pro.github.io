@@ -30,6 +30,21 @@
     }).format(new Date());
   }
   const day = value => String(value || "").replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
+  const validDay = date => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
+    new Date(date).toISOString().slice(0,10) === date;
+  function nextSession(date) {
+    // Only dated index bars establish a trading session. Never silently call
+    // the next weekday a verified session when the calendar is incomplete.
+    const source = day(date);
+    if (!validDay(source)) return {};
+    const bars = window.LM?.ST?.sseBars || [];
+    const sourceIndex = bars.findIndex(b => day(b.ymd) === source);
+    const next = sourceIndex >= 0 && day(bars[sourceIndex+1]?.ymd);
+    if (next && validDay(next) && next > source) return {date:next, note:"按上证日线带入下一交易日，可修改。"};
+    const guess = new Date(source);
+    do guess.setUTCDate(guess.getUTCDate()+1); while ([0,6].includes(guess.getUTCDay()));
+    return {date:guess.toISOString().slice(0,10), note:"暂按下一工作日填写，遇休市请调整交易日。"};
+  }
   const marketName = value => value === "US" ? "美股" : "A 股";
   const recordID = () => crypto.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2);
 
@@ -37,6 +52,7 @@
   const list = make("section", "lmj lmj-list");
   list.id = "lmj-list";
   list.hidden = true;
+  list.setAttribute("aria-label","交易日志");
   host.append(list);
   const journalTab = make("button", "sub-seg-btn", "交易日志");
   journalTab.type = "button";
@@ -48,20 +64,20 @@
 
   list.innerHTML = `
     <div class="lmj-head">
-      <div><h2>交易日志</h2><p>保存在本机浏览器，清除站点数据前请先导出。</p></div>
+      <div class="lmj-summary" aria-live="polite"></div>
       <div class="lmj-actions">
         <button type="button" data-export>导出全部 CSV</button>
         <button type="button" class="lmj-main" data-new>＋ 新建预案</button>
       </div>
     </div>
-    <div class="lmj-summary" aria-live="polite"></div>
+    <div class="lmj-freq" hidden></div>
     <div class="lmj-filters">
       <select aria-label="筛选市场" data-market><option value="">全部市场</option><option value="A">A 股</option><option value="US">美股</option></select>
       <select aria-label="筛选状态" data-status><option value="">全部进度</option><option value="pending">待复盘</option><option value="done">已复盘</option></select>
       <input type="search" aria-label="搜索代码、标签或内容" placeholder="搜索代码、标签或内容" data-search>
     </div>
     <div class="lmj-items"></div>
-    <div class="lmj-foot"><span>按预案日期倒序排列</span><button type="button" data-methods>查看判断依据</button></div>`;
+    <div class="lmj-foot"><span>日志仅存于本机浏览器，清除数据前请先导出。</span><button type="button" data-methods>方法库</button></div>`;
   const notice = make("div", "lmj-notice");
   notice.setAttribute("role", "status");
   notice.hidden = true;
@@ -81,7 +97,7 @@
     const head = make("div", "lmj-head");
     const name = make("h2", "", title);
     name.id = id + "-title";
-    const close = button("lmj-close", "×", () => node.requestClose ? node.requestClose() : requestClose(node));
+    const close = button("lmj-close", "×", () => requestClose(node));
     close.setAttribute("aria-label", "关闭");
     head.append(name, close);
     node.append(head);
@@ -99,17 +115,19 @@
     ["执行纪律", "个人预案", "盘前写下触发和失效条件。盘中只核对当时可见的信息。盘后分别记录判断偏差与执行偏差。"]
   ];
   const body = make("div", "lmj-body");
-  body.append(make("p", "", "按判断顺序整理的学习摘要。各项独立核对，指标定义以对应页面为准。"));
   sources.forEach(([heading, source, ...notes], i) => {
     const item = make("details");
     item.open = i === 0;
     const summary = make("summary");
-    summary.append(make("b", "", heading), make("span", "", source));
+    const marker = make("small", "", String(i+1).padStart(2,"0"));
+    marker.setAttribute("aria-hidden","true");
+    summary.append(marker, make("b", "", heading), make("span", "", source));
     item.append(summary, ...notes.map(note => make("p", "", note)));
     body.append(item);
   });
   methods.append(body);
   function openMethods() {
+    document.querySelectorAll(".header-pop[open]").forEach(pop => { pop.open = false; });
     if (!methods.open) methods.showModal();
     body.scrollTop = 0;
   }
@@ -120,10 +138,14 @@
     <div class="lmj-body">
       <div class="lmj-meta">
         <label>市场<select name="market"><option value="A">A 股</option><option value="US">美股</option></select></label>
-        <label>预案日期<input type="date" name="date" required></label>
+        <label><span data-day-label>交易日</span><input type="date" name="date" max="9999-12-31" required></label>
         <label>标的<input name="ticker" maxlength="32" placeholder="名称或代码" autocomplete="off" required></label>
       </div>
-      <label>盘前判断<textarea name="thesis" rows="2" maxlength="4000" placeholder="我关注它的原因，最重要的反证是什么？" required></textarea></label>
+      <div class="lmj-context" hidden>
+        <label class="lmj-index" hidden><input type="checkbox" name="indexFlag"><span></span></label>
+        <p data-day-hint hidden></p>
+      </div>
+      <label>盘前判断<textarea name="thesis" rows="2" maxlength="4000" placeholder="关注理由、走势预期和关键反证" required></textarea></label>
       <details class="lmj-event">
         <summary>消息催化与发布时间 <span>选填</span></summary>
         <div>
@@ -135,11 +157,12 @@
         <label>触发条件<textarea name="trigger" rows="2" maxlength="2000" placeholder="价格、成交量、确认周期"></textarea></label>
         <label>失效条件<textarea name="invalid" rows="2" maxlength="2000" placeholder="什么情况下放弃这笔计划？"></textarea></label>
       </div>
-      <div class="lmj-review">
-        <label>盘后核对<select name="outcome"></select></label>
+      <details class="lmj-review">
+        <summary>盘后核对<span data-review-label></span></summary>
+        <label>执行结果<select name="outcome"></select></label>
         <label>实际走势与执行<textarea name="review" rows="2" maxlength="4000" placeholder="实际发生了什么？下次改哪一点？"></textarea></label>
         <fieldset><legend>偏差标签 · 可多选</legend><div class="lmj-tags"></div></fieldset>
-      </div>
+      </details>
     </div>
     <div class="lmj-alert" role="alert" hidden></div>
     <div class="lmj-foot">
@@ -164,10 +187,43 @@
     alert.hidden = !message;
   };
   let original = null, initial = "", all = [], storageError = false;
+  let autoDate = false, seedIndex = "";
+  const indexOption = q(form,".lmj-index");
+  const dateHint = q(form,"[data-day-hint]");
+  const panel = q(form, ".lmj-body");
+  const review = q(form,".lmj-review");
+  function updateContext() {
+    const us = field("market").value === "US";
+    q(form, "[data-day-label]").textContent = us ? "交易日（美东）" : "交易日（北京）";
+    const symbol = field("ticker").value.trim();
+    const idx = window.LongMaiChanStudio?.DEFAULT_INDICES?.find(it => it.code === symbol);
+    indexOption.hidden = us || !symbol || (!idx && seedIndex !== symbol);
+    if(indexOption.hidden) field("indexFlag").checked = false;
+    q(indexOption,"span").textContent = "按" + (idx?.name || "指数") + "回看";
+    q(form,".lmj-context").hidden = indexOption.hidden && dateHint.hidden;
+  }
+  function updateOutcome() {
+    q(form,"[data-review-label]").textContent = field("outcome").value;
+  }
+  review.addEventListener("toggle", () => {
+    if (review.open && editor.open && panel.scrollTop+panel.clientHeight < review.offsetTop+review.offsetHeight)
+      panel.scrollTop = review.offsetTop;
+  });
+  field("outcome").onchange = updateOutcome;
+  field("ticker").addEventListener("input", () => {
+    field("indexFlag").checked = !!seedIndex && seedIndex === field("ticker").value.trim();
+    updateContext();
+  });
+  field("date").addEventListener("input", () => {
+    autoDate = false;
+    dateHint.hidden = true;
+    updateContext();
+  });
 
   function values() {
     return {
       ...Object.fromEntries(fields.map(name => [name, field(name).value.trim()])),
+      isIndex: !indexOption.hidden && field("indexFlag").checked,
       tags: checkboxes.filter(box => box.checked).map(box => box.value)
     };
   }
@@ -180,13 +236,20 @@
   function requestClose(node) {
     if (node !== editor || allowClose()) node.close();
   }
+  // Chrome may send a non-cancelable native close request after an Escape.
+  // Intercept the key before that request so declining discard preserves the draft.
+  editor.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    event.preventDefault();
+    if (!event.repeat) requestClose(editor);
+  });
   editor.addEventListener("cancel", event => { if (!allowClose()) event.preventDefault(); });
   q(form, "[data-cancel]").onclick = () => requestClose(editor);
   form.addEventListener("input", event => { event.target.setCustomValidity?.(""); issue(""); });
   field("market").onchange = () => {
-    if (!original && field("date").value === isoDay(field("market").value === "US" ? "A" : "US")) {
-      field("date").value = isoDay(field("market").value);
-    }
+    if (autoDate) field("date").value = isoDay(field("market").value);
+    dateHint.hidden = true;
+    updateContext();
   };
 
   function edit(row = {}, saved = false) {
@@ -201,6 +264,14 @@
       field(name).value = seed[name] || "";
       field(name).setCustomValidity("");
     }
+    autoDate = !saved && !row.date;
+    seedIndex = row.isIndex ? row.ticker : "";
+    field("indexFlag").checked = !!seedIndex;
+    dateHint.textContent = row.note || "";
+    dateHint.hidden = !row.note;
+    updateContext();
+    updateOutcome();
+    review.open = saved;
     q(form, ".lmj-event").open = !!(row.catalyst || row.published);
     checkboxes.forEach(box => { box.checked = !!row.tags?.includes(box.value); });
     initial = JSON.stringify(values());
@@ -208,7 +279,7 @@
     if (window.matchMedia("(pointer: fine)").matches) {
       field(saved ? "outcome" : row.ticker ? "thesis" : "ticker").focus({ preventScroll: true });
     }
-    q(form, ".lmj-body").scrollTop = saved ? q(form, ".lmj-review").offsetTop : 0;
+    panel.scrollTop = saved ? review.offsetTop : 0;
   }
 
   // Read again immediately before writing so unrelated edits in other tabs survive.
@@ -248,7 +319,7 @@
     }
     editor.close();
     reload();
-    announce(remove ? "记录已删除" : "已保存到「明日预案 / 交易日志」");
+    announce(remove ? "记录已删除" : "已保存至交易日志");
   }
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -267,7 +338,9 @@
   window.addEventListener("storage", event => { if (event.key === key || event.key === null) reload(); });
 
   function render() {
-    const summary = q(list, ".lmj-summary"), items = q(list, ".lmj-items");
+    const summary = q(list, ".lmj-summary"), items = q(list, ".lmj-items"), freq = q(list, ".lmj-freq");
+    freq.hidden = true;
+    freq.replaceChildren();
     newTabCount.hidden = !all.length;
     newTabCount.textContent = all.length;
     items.replaceChildren();
@@ -285,19 +358,19 @@
       (!status || (status === "pending") === (r.outcome === statuses[0])) &&
       (!text || [...fields.map(f => r[f]), ...r.tags].join(" ").toLowerCase().includes(text)))
       .sort((a,b) => b.date.localeCompare(a.date) || String(b.updated).localeCompare(String(a.updated)));
+    const today = { A:isoDay("A"), US:isoDay("US") };
     const reviewed = rows.filter(r => r.outcome !== statuses[0]);
     const frequency = errors.map(tag => [tag, reviewed.filter(r => r.tags.includes(tag)).length])
       .filter(([,n]) => n).sort((a,b) => b[1] - a[1]);
-    const metrics = [["当前记录", rows.length], ["待复盘", rows.length - reviewed.length], ["已复盘", reviewed.length]];
+    const metrics = [["待复盘", rows.length - reviewed.length], ["已复盘", reviewed.length]];
     for (const [label, count] of metrics) {
       const stat = make("div");
       stat.append(make("span", "", label), make("b", "", count));
       summary.append(stat);
     }
     if (frequency.length) {
-      const stat = make("div", "lmj-freq");
-      stat.append(make("span", "", "已复盘中的偏差"), make("strong", "", frequency.map(([tag,n]) => tag + " " + n + " 次").join("　")));
-      summary.append(stat);
+      freq.hidden = false;
+      freq.append(make("span", "", "执行偏差"), make("strong", "", frequency.map(([tag,n]) => tag + " " + n + " 次").join("　")));
     }
     if (!rows.length) {
       const blank = make("div", "lmj-blank");
@@ -312,32 +385,39 @@
     for (const r of rows) {
       const row = make("article", "lmj-row");
       const top = make("div", "lmj-top");
-      top.append(make("span", "lmj-label", marketName(r.market)), make("b", "", r.ticker),
+      top.append(make("span", "lmj-label", r.isIndex ? "A 股指数" : marketName(r.market)), make("b", "", r.ticker),
         make("time", "", r.date), make("span", r.outcome === statuses[0] ? "lmj-pending" : "", r.outcome));
       row.append(top, make("p", "lmj-thesis", r.thesis));
+      const tools = make("div", "lmj-row-tools");
       const details = make("details");
-      details.append(make("summary", "", "核对条件"));
+      details.append(make("summary", "", "详情"));
       const news = [];
       if (r.catalyst) news.push(["催化", r.catalyst]);
       if (r.published) news.push(["发布", r.published.replace("T"," ") + " 北京时间"]);
       for (const [title,value] of [...news,["触发",r.trigger],["失效",r.invalid],["盘后",r.review],["偏差",r.tags.join("、")]]) {
+        if (!value) continue;
         const block = make("div");
-        block.append(make("b", "", title), make("p", "", value || "未记录"));
+        block.append(make("b", "", title), make("p", "", value));
         details.append(block);
       }
       // A record only requests external market data on an explicit chart action.
       const isUS = r.market === "US";
-      if (isUS ? /^[A-Z][A-Z0-9.\-]{0,13}$/.test(r.ticker) : /^\d{6}$/.test(r.ticker)) {
-        details.append(button("lmj-chart", "查看预案当日 K 线", () => {
+      const chartable = isUS ? /^(?:[A-Z][A-Z0-9.\-]{0,13}|\.(?:IXIC|INX|DJI))$/.test(r.ticker) : /^\d{6}$/.test(r.ticker);
+      if (chartable && validDay(r.date) && r.date <= today[r.market]) {
+        const chart = button("lmj-chart", "回看 K 线", () => {
           if (isUS) {
             window.LM.switchTab("p08");
             window.LongMaiUSStudio.loadTicker(r.ticker, "day", false, r.date.replaceAll("-", ""));
           } else {
-            window.LongMaiChanStudio.openStockInChan(r.ticker, "", false, r.date.replaceAll("-", ""));
+            window.LongMaiChanStudio.openStockInChan(r.ticker, "", r.isIndex === true, r.date.replaceAll("-", ""));
           }
-        }));
+        });
+        chart.title = "查看截至 " + r.date + " 的日线";
+        tools.append(chart);
       }
-      row.append(details, button("lmj-edit-btn", r.outcome === statuses[0] ? "写复盘" : "编辑", () => edit(r,true)));
+      if (details.children.length > 1) tools.append(details);
+      if (tools.children.length) row.append(tools);
+      row.append(button("lmj-edit-btn", r.outcome === statuses[0] ? "写复盘" : "编辑", () => edit(r,true)));
       items.append(row);
     }
   }
@@ -348,8 +428,8 @@
       const v = String(value);
       return '"' + (/^[\s\uFEFF]*[+=@\-]/.test(v) ? "'" : "") + v.replace(/"/g, '""') + '"';
     };
-    const rows = [["市场","日期","标的","盘前判断","事件与消息来源","首次发布时间（北京时间）","触发条件","失效条件","结果","盘后核对","偏差标签","创建时间 UTC","更新时间 UTC"]];
-    for (const r of all) rows.push([marketName(r.market), r.date, r.ticker, r.thesis, r.catalyst, r.published.replace("T"," "), r.trigger, r.invalid, r.outcome, r.review, r.tags.join("、"), r.created, r.updated]);
+    const rows = [["市场","日期","标的","盘前判断","事件与消息来源","首次发布时间（北京时间）","触发条件","失效条件","结果","盘后核对","偏差标签","创建时间 UTC","更新时间 UTC","A 股指数"]];
+    for (const r of all) rows.push([marketName(r.market), r.date, r.ticker, r.thesis, r.catalyst, r.published.replace("T"," "), r.trigger, r.invalid, r.outcome, r.review, r.tags.join("、"), r.created || "", r.updated || "", r.isIndex ? "是" : ""]);
     const download = make("a");
     download.download = "龙脉_全部交易日志_" + isoDay("A") + ".csv";
     download.href = URL.createObjectURL(new Blob(["\uFEFF", rows.map(row => row.map(encode).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" }));
@@ -407,8 +487,8 @@
     let [bid, trigger, invalid] = texts(".plan-st-rline > :last-child, .if-tbl-cell, .if-kv .kv");
     if (card.classList.contains("if-card")) invalid = q(card, ".if-ban-line")?.textContent.replace(/^ELSE 禁买红线[：:]?/, "");
     const name = q(card, ".anom-st-name, .pk-name, td:first-child b")?.textContent.trim();
-    const date = window.LM?.ST?.selectedYmd;
-    edit({market:"A", ticker:card.dataset.openCode, date, thesis:[name,bid && "竞价门槛 " + bid].filter(Boolean).join("　"), trigger, invalid});
+    const session = nextSession(window.LM?.ST?.selectedYmd);
+    edit({market:"A", ticker:card.dataset.openCode, ...session, thesis:[name,bid && "竞价门槛 " + bid].filter(Boolean).join("　"), trigger, invalid});
   }
   function linkCards() {
     grid.querySelectorAll(".plan-st-card[data-open-code], .if-card[data-open-code], tr[data-open-code]").forEach(card => {

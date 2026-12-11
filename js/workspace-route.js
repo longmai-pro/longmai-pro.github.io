@@ -42,7 +42,7 @@
     const params = url.searchParams;
     const values = { tab: names[state.tab], date: state.date, symbol: state.symbol, tf: state.symbol ? state.tf : "", index: state.symbol && state.index ? "1" : "" };
     // The journal may use a different trading date from the overview.
-    values.review = ["p06","p08"].includes(state.tab) && state.symbol && state.review !== state.date
+    values.review = ["p06","p07","p08"].includes(state.tab) && state.symbol && state.review !== state.date
       ? state.review || "latest" : "";
     for (const [key, value] of Object.entries(values)) {
       if (value) params.set(key, value);
@@ -63,7 +63,7 @@
       const tf = chan.TF_LIST.some(item => item.id === next.tf) ? next.tf : "day";
       chan.loadStock(next.symbol, index?.name || "", next.index, tf, false, next.review);
     } else if (next.tab === "p07") {
-      window.LongMaiTimingStudio.loadStock(next.symbol, "", next.index, next.date, next.tf);
+      window.LongMaiTimingStudio.loadStock(next.symbol, "", next.index, next.review, next.tf);
     } else if (next.tab === "p08") {
       const us = window.LongMaiUSStudio;
       const tf = us.timeframes.includes(next.tf) || (next.tf.startsWith("ts_") && us.isIntraday(next.tf)) ? next.tf : "day";
@@ -99,11 +99,11 @@
       }
       write({ date }, false);
     },
-    recordInstrument(tab, symbol, tf, index = false) {
+    recordInstrument(tab, symbol, tf, index = false, reviewDate = "") {
       if (!symbol || lm.ST.activeTab !== tab) return;
       const review = tab === "p08"
         ? window.LongMaiUSStudio.state.reviewUntil.slice(0,10).replaceAll("-","")
-        : tab === "p06" ? window.LongMaiChanStudio.state.reviewYmd : "";
+        : tab === "p06" ? window.LongMaiChanStudio.state.reviewYmd : validDate(reviewDate);
       const instrument = { tab, symbol, tf, index, review };
       instruments.set(tab, instrument);
       write(instrument, true);

@@ -121,7 +121,7 @@
       const pts=new Map();
       for(const s of result.strokes){pts.set(s.startRaw,s.startPrice);pts.set(s.endRaw,s.endPrice)}
       if(pts.size){
-        p.stroke=line(pal.blue,2);
+        p.stroke=line(document.documentElement.classList.contains('dark')?'#86afcf':'#426b97',2);
         p.stroke.setData([...pts].sort((a,b)=>a[0]-b[0]).filter(([i])=>rows[i]).map(([i,value])=>({time:rows[i]._tvTime,value})));
         p.stroke.applyOptions({visible:strokes});
       }
@@ -129,7 +129,7 @@
       for(const h of result.hubs.slice(-3)){
         if(!rows[h.startRaw]||!rows[h.endRaw]||h.endRaw<=h.startRaw)continue;
         for(const px of [h.zg,h.zd]){
-          const l=line('#c08430',1,2);
+          const l=line(pal.blue,1,2);
           l.setData([h.startRaw,h.endRaw].map(i=>({time:rows[i]._tvTime,value:px})));
           l.applyOptions({visible:zones});p.borders.push(l);
         }
@@ -243,7 +243,9 @@
     });
     if(series.length<2){awaiting(slot,'未取得同日对照行情，可输入其他代码',()=>render(mode,true));return}
     dates=dates.slice(-limit-1);
-    const pal=colors(),palette=[pal.blue,'#bb7b1a','#009783','#9467d0','#d54964','#54879c','#758831','#b9572a'];
+    const pal=colors(),palette=document.documentElement.classList.contains('dark')
+      ? [pal.blue,'#83baf4','#49c9b2','#c7a3eb','#ff8696','#70d3ea','#a8c082','#f09867']
+      : [pal.blue,'#3769bc','#00836d','#9050bc','#d54964','#387592','#758831','#ba5329'];
     info.textContent=dates[0]+' 至 '+dates.at(-1)+'　·　共同交易日收盘累计变动　·　'+(dates.length-1)+' 个涨跌区间';
     slot.replaceChildren();
     const p=panelChart(slot,'day');
@@ -282,14 +284,35 @@
   }
   function open(mode){
     desk=context();
-    if(!desk.symbol)return;
+    if ((desk.us?US.state:CN.state).loading || !desk.symbol) {
+      if (!base.open) base.showModal();
+      release();
+      const token=revision;
+      const header=node('div','mv-header',base);
+      node('div','mv-title',header,'正在读取当前标的…');
+      button(header,'×',()=>base.close(),'mv-close').setAttribute('aria-label','关闭研究窗口');
+      const start=Date.now();
+      const wait=()=>{
+        if(token!==revision || !base.open)return;
+        const state=desk.us?US.state:CN.state;
+        if(!state.loading && context().symbol){open(mode);return}
+        if(Date.now()-start>18000){
+          header.firstChild.textContent='暂未取得当前标的';
+          button(header,'重新读取',()=>open(mode));
+          return;
+        }
+        setTimeout(wait,180);
+      };
+      wait();
+      return;
+    }
     compareTo=defaults();
     if(!base.open)base.showModal();
     render(mode);
   }
   function guard(){if(base.open&&(context().key!==desk.key||context().cap!==desk.cap))base.close()}
-  base.addEventListener('close',release);
-  base.addEventListener('keydown',e=>{if(e.key!=='Escape')e.stopPropagation()});
+  base.addEventListener('close',()=>{if(!base.open)release()});
+  base.addEventListener('keydown',e=>e.stopPropagation());
   window.addEventListener('popstate',()=>{if(base.open)base.close()});
   new MutationObserver(guard).observe(document.body,{attributes:true,attributeFilter:['data-workspace']});
   document.addEventListener('lm-replay-change',guard,true);

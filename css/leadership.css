@@ -1,11 +1,11 @@
 /* Leader study, risk and attention. Prices and table cells stay tabular in both themes. */
-:is(#panel-p03,#panel-p04,#panel-p05) {
+:is(#panel-p04,#panel-p05) {
   color:var(--lm-ink);
   font-variant-numeric:tabular-nums;
   min-width:0;
   max-width:100%;
 }
-#panel-p03 .glass-card, #panel-p04 :is(.glass-card,.risk-summary,.risk-rules,.v15-floor),
+#panel-p04 :is(.glass-card,.risk-summary,.risk-rules,.v15-floor),
 #panel-p05 :is(.consensus,.source-rankings), #lmPeers {
   background:var(--lm-surface);
   color:var(--lm-ink);
@@ -14,22 +14,16 @@
   border-radius:12px;
   min-width:0;
 }
-#panel-p03 #p03SubNav {
-  display:flex;align-self:stretch;max-width:100%;width:auto;
-  background:transparent;box-shadow:none;padding:0;border:none;border-radius:0;
-  gap:22px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;
+/* The main ladder uses its original longmai-v13 / v28 layout. */
+#ladderLayout:not(:has(#ladderTower > *)) {display:none}
+#lmPeers > summary {
+  font:600 13px/1.5 var(--font-sans);
+  color:var(--lm-strong);cursor:pointer;
+  padding:12px 18px;
 }
-#panel-p03 #p03SubNav .sub-seg-btn {
-  border-radius:0;border:0;border-bottom:2px solid transparent;
-  padding:6px 0 9px;flex:none;font:550 13px/1.5 var(--font-sans);
-  background:none;color:var(--lm-muted);box-shadow:none;
-}
-#panel-p03 #p03SubNav .sub-seg-btn.active {color:var(--lm-accent);border-bottom-color:var(--lm-accent);font-weight:650}
-#panel-p03 #p03SubNav .sub-seg-btn:hover {color:var(--lm-ink)}
-#panel-p03 #sec03 {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-#panel-p03 #p03SubLadder {gap:12px!important;min-width:0}
+#lmPeers[open] > summary {border-bottom:1px solid var(--lm-line)}
 #lmPeers {container:peers / inline-size;position:relative;z-index:2}
-#lmPeers button, #lmPeers select, #lmPeers summary {
+#lmPeers button, #lmPeers select, #lmPeers .lp-help summary {
   color:var(--lm-accent);font:550 13px/1.45 var(--font-sans);
   background:transparent;border:0;padding:6px 0;cursor:pointer;
 }
@@ -76,8 +70,6 @@
 }
 #lmPeers .lp-subnav, #lmPeers .lp-foot {justify-content:space-between}
 #lmPeers .lp-picker label {font-weight:600;color:var(--lm-ink);font-size:13px}
-#lmPeers .lp-picker button {margin-left:auto;background:var(--lm-soft);padding:7px 12px;border-radius:8px}
-#lmPeers .lp-picker button:hover {text-decoration:none;box-shadow:inset 0 0 0 1px var(--lm-accent)}
 #lmPeers .lp-subnav button {
   padding:5px 10px;border-radius:7px;font-size:12px;color:var(--lm-muted)
 }
@@ -120,51 +112,16 @@
   #lmPeers select {max-width:68%;font-size:16px}
   #lmPeers .lp-subnav, #lmPeers .lp-foot {gap:6px;padding:8px 12px}
   #lmPeers table th:first-child {min-width:98px;padding-left:12px;max-width:112px}
-  #lmPeers .lp-picker button {padding:8px 12px}
 }
 
-/* The ladder and SVG share an 84 px frozen column and 152 px trading days. */
-#ladderLayout > .glass-card {padding:16px}
-#ladderLayout .card-h {margin-bottom:12px;font-weight:650;padding:0;border:0;flex-wrap:wrap}
-#ladderTitle {font:650 17px/1.35 var(--font-sans)}
-#ladderLayout #promoSummary {font:500 12px/1.4 var(--font-sans)!important;color:var(--lm-muted)!important}
-#ladderTower .ex-toolbar {background:transparent;padding:0;border:0;gap:12px}
-#ladderTower .ex-tools,#ladderTower .ex-scroll-nav {gap:5px}
-#ladderTower .ex-tools {max-width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
-#ladderTower .ex-tools > * {flex:none}
-#ladderTower .ex-legend {font-weight:500;color:var(--lm-muted);font-size:11px}
-#ladderTower .ex-lg-swatch {height:8px;width:8px;border-radius:2px}
-#ladderTower .ex-fusion-seg {background:var(--lm-tint);border:0;border-radius:8px;padding:3px}
-#ladderTower :is(.ex-fusion-btn,.zbtn) {
-  background:transparent;color:var(--lm-muted)!important;font:550 12px/1.3 var(--font-sans);
-  white-space:nowrap;min-height:29px;border:0;padding:5px 8px;border-radius:6px;box-shadow:none
-}
-#ladderTower .ex-fusion-btn.active {background:var(--lm-surface);color:var(--lm-ink)!important;box-shadow:0 1px 3px #00142c1c}
-#ladderTower :is(.zbtn.on,.zbtn:hover) {background:var(--lm-soft);color:var(--lm-accent)!important}
-#ladderTower .ex-readout-bar {background:var(--lm-tint);border:0;padding:6px 10px;gap:4px 12px}
-#ladderTower .ex-ro-info {font:500 12px/1.6 var(--font-sans);gap:4px 14px}
-#ladderTower .ex-ro-info b {font-weight:600}
-#ladderTower .ex-scroll-nav {flex-wrap:wrap}
-#ladderTower .ex-wrap {border:1px solid var(--lm-line);border-radius:8px;box-shadow:none}
-#ladderTower .ex-tbl .ex-sticky,#ladderTower .ex-emo-axis {width:84px!important;min-width:84px!important;max-width:84px!important;background:var(--lm-surface)}
-#ladderTower .ex-tbl :is(th,td):not(.ex-sticky):not([colspan]) {width:152px!important;min-width:152px!important;max-width:152px!important}
-#ladderTower .ex-tbl :is(th,td)[colspan] {width:auto!important;max-width:none!important;min-width:0!important}
-#ladderTower .ex-tbl :is(.ex-row-cream,.ex-row-theme) td {background:var(--lm-surface);color:var(--lm-ink);font:500 12px/1.4 var(--font-sans)}
-#ladderTower .ex-tbl .ex-row-date th {font:600 12px/1.4 var(--font-sans)}
-#ladderTower .ex-tbl .ex-row-date th.ex-cur-col {background:var(--lm-soft);color:var(--lm-accent)}
-#ladderTower .ex-stk-item {font-size:12px!important;font-weight:600}
-#ladderTower .ex-cell-empty {color:var(--lm-muted)}
-#ladderTower .ex-cell-stair:not(.ex-spot-hit),#ladderTower .ex-cell-green:not(.ex-spot-hit) {box-shadow:none}
-#ladderTower .ex-h-pill {box-shadow:none;font-weight:600}
-#ladderTower .ex-axis-sub {font-size:11px}
+/* Do not let the wide SVG force phone date cells to desktop widths. */
+#exEmoDock {contain:inline-size;width:100%}
+#exEmoDock .ex-emo-svg-host {min-width:0;flex:1}
+#exSyncedEmoSvg {width:100%}
 @media(max-width:768px) {
-  #panel-p03 #p03SubNav {gap:17px}
-  #panel-p03 #p03SubNav .sub-seg-btn {min-height:40px}
-  #ladderLayout > .glass-card {padding:12px}
-  #ladderTower .ex-legend {gap:6px}
-  #ladderTower :is(.ex-fusion-btn,.zbtn) {min-height:35px}
-  #ladderTower .ex-ro-info {gap:3px 10px}
-  #ladderTower .ex-scroll-nav {justify-content:space-between}
+  #exEmoDock .ex-emo-axis {width:56px;min-width:56px;max-width:56px}
+  #exEmoDock .ex-axis-seg {padding-inline:2px}
+  #exCycleTbl td[colspan] {width:auto!important;min-width:0!important;max-width:none!important}
 }
 
 /* Anomaly monitor. Preserve the existing category colors in a narrow key. */
@@ -283,7 +240,6 @@
 #lmPeers table.lp-archive :is(th,td):first-child {min-width:86px;width:18%}
 #lmPeers table.lp-archive tbody td:nth-child(4) {color:var(--lm-up)}
 #lmPeers table.lp-archive tbody td:nth-child(5) {color:var(--lm-down)}
-#panel-p03 #p03SubLadder:has(#lmPeers .lp-archive) #ladderLayout:not(:has(#ladderTower > *)) {display:none}
 #lmPeers .lp-scroll:has(.lp-archive) { max-height:none }
 @container peers (max-width:530px) {
   #lmPeers table.lp-archive :is(td,th) {min-width:0;padding:9px 3px;font-size:12px}

@@ -30,6 +30,7 @@
     { id: "osc",     name: "区间震荡(多空搏杀)", short: "多空搏杀", defH: 138, desc: "0–100 多空摆动 · 冰点极弱(≤12) / 搏杀超买(≥85)" },
     { id: "atr_bbw", name: "ATR / BBW 变盘",   short: "变盘压缩", defH: 134, desc: "布林带宽压缩 + ATR波动率 · 捕捉中枢变盘爆发点" },
     { id: "kdj",     name: "KDJ 随机指标",     short: "KDJ",      defH: 134, desc: "K/D/J 三线 · 自动标低位金叉 / 高位死叉" },
+    { id: "bias", name: "BIAS 乖离率", short: "BIAS", defH: 132, desc: "收盘价与 5、10、20 周期均线的偏离百分比" },
     { id: "rsi",     name: "RSI 强弱指数",     short: "RSI",      defH: 132, desc: "RSI6 / RSI12 · 自动标超卖反弹(30) / 超买回落(70)" }
   ];
   const DEF_MAP = new Map(INDICATOR_DEFS.map((d) => [d.id, d]));
@@ -249,9 +250,10 @@
     const pts = [];
     for (let i = 0; i < bars.length; i++) {
       const v = arr[i];
-      if (v != null && Number.isFinite(v) && bars[i]._tvTime) {
-        pts.push({ time: bars[i]._tvTime, value: v });
-      }
+      // Keep the logical indices aligned with the price chart, including
+      // early warm-up bars and dates missing from a comparison series.
+      const time = bars[i]._tvTime;
+      if (time) pts.push(Number.isFinite(v) ? {time, value:v} : {time});
     }
     ser.setData(pts);
   }
@@ -269,6 +271,7 @@
       mainChart,
       defaultPanes = ["vol", "macd"],
       allowedPanes = INDICATOR_DEFS.map((d) => d.id),
+      showRsi24 = false,
       minBarSpacing = 0.06,
       getPalette,
       getColors, // () => ({ up, dn, greenUp, lightCanvas })
@@ -476,7 +479,7 @@
             <span class="tv-dyn-hud"></span>
           </div>
           <div class="tv-dyn-acts">
-            <button type="button" class="tv-dyn-btn ${isAnnotOn(id) ? "on" : ""}" data-dp-act="annot" title="开关该副图智能标注">🏷 标注</button>
+            <button type="button" class="tv-dyn-btn ${isAnnotOn(id) ? "on" : ""}" data-dp-act="annot" title="开关该副图智能标注">标注</button>
             <button type="button" class="tv-dyn-btn" data-dp-act="up" title="上移">↑</button>
             <button type="button" class="tv-dyn-btn" data-dp-act="down" title="下移">↓</button>
             <button type="button" class="tv-dyn-btn tv-dyn-x" data-dp-act="close" title="关闭该副图">✕</button>
@@ -557,7 +560,13 @@
       } else if (id === "rsi") {
         series.r6 = mkL("#F59E0B", 1.45);
         series.r12 = mkL("#38BDF8", 1.3);
+        if (showRsi24) series.r24 = mkL("#a89ac7", 1.2);
         primaryKey = "r6";
+      } else if (id === "bias") {
+        series.b5 = mkL("#c6a365", 1.4);
+        series.b10 = mkL("#679ac8", 1.3);
+        series.b20 = mkL("#a89ac7", 1.2);
+        primaryKey = "b5";
       }
 
       // Synchronize timescale from this sub-pane -> mainChart + all sibling sub-panes
@@ -578,6 +587,7 @@
         if (!bars.length) return;
         if (!param || param.logical == null || !param.point || param.point.x < 0) {
           if (onCrossIdx) onCrossIdx(-1, chart);
+          clearCrosshairFromAll(chart);
           updateAllHuds(bars.length - 1);
           return;
         }
@@ -721,9 +731,10 @@
       const osc = ctxData.sampled ? null : TR?.rangeOsc || calcOscFallback(bars);
       const atrBbw = ctxData.sampled ? null : calcAtrBbw(bars);
       const kdj = ctxData.sampled ? null : R?.ind?.kdj || calcKdj(bars, 9);
-      const rsi = R?.ind?.rsi || { r6: calcRsi(closes, 6), r12: calcRsi(closes, 12) };
+      const rsi = R?.ind?.rsi || { r6: calcRsi(closes, 6), r12: calcRsi(closes, 12), r24: showRsi24 ? calcRsi(closes, 24) : null };
 
-      computed = { mv5, mv20, macd, macdSig, obv, risk, osc, atrBbw, kdj, rsi };
+      const bias = R?.ind?.bias;
+      computed = { mv5, mv20, macd, macdSig, obv, risk, osc, atrBbw, kdj, rsi, bias };
     }
 
     function populatePane(p, keepView) {
@@ -733,6 +744,9 @@
       clearPanePriceLines(p);
 
       if (!bars.length || missingRange(p.id)) {
+        p.hudEl.textContent = "";
+        const cv = p.overlay;
+        if (cv) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
         Object.values(p.series).forEach((s) => { try { s.setData([]); } catch {} });
         return;
       }
@@ -802,11 +816,15 @@
       } else if (id === "rsi") {
         pushLine(p.series.r6, bars, computed.rsi.r6);
         pushLine(p.series.r12, bars, computed.rsi.r12);
+        pushLine(p.series.r24, bars, computed.rsi.r24);
         if (lwc) {
           [[70, "#EF4444", "70"], [30, "#10B981", "30"]].forEach(([val, col, title]) => {
             p.priceLines.push(p.series.r6.createPriceLine({ price: val, color: col, lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: false, title }));
           });
         }
+      } else if (id === "bias") {
+        for (const k of ["b5", "b10", "b20"]) pushLine(p.series[k], bars, computed.bias?.[k]);
+        if (lwc) p.priceLines.push(p.series.b5.createPriceLine({price:0, color:"#8795a8", lineWidth:1, lineStyle:lwc.LineStyle.Dashed, axisLabelVisible:false}));
       }
 
       if (!keepView) TVC()?.resetPriceScale?.(p.chart);
@@ -860,7 +878,16 @@
         } else if (id === "kdj" && computed.kdj) {
           p.hudEl.innerHTML = `<span style="color:#F59E0B;">K ${(computed.kdj.k[i] || 0).toFixed(1)}</span> <span style="color:#38BDF8;">D ${(computed.kdj.d[i] || 0).toFixed(1)}</span> <span style="color:#E879F9;">J ${(computed.kdj.j[i] || 0).toFixed(1)}</span>`;
         } else if (id === "rsi" && computed.rsi) {
-          p.hudEl.innerHTML = `<span style="color:#F59E0B;">RSI6 ${(computed.rsi.r6[i] || 0).toFixed(1)}</span> <span style="color:#38BDF8;">RSI12 ${(computed.rsi.r12[i] || 0).toFixed(1)}</span>`;
+          const keys = p.series.r24 ? ["r6","r12","r24"] : ["r6","r12"];
+          p.hudEl.innerHTML = keys.map((k,j) => {
+            const v = computed.rsi[k]?.[i];
+            return `<span style="color:${["#F59E0B","#38BDF8","#a89ac7"][j]}">RSI${k.slice(1)} ${Number.isFinite(v) ? v.toFixed(1) : "—"}</span>`;
+          }).join(" ");
+        } else if (id === "bias") {
+          p.hudEl.innerHTML = ["b5","b10","b20"].map((k,j) => {
+            const v = computed.bias?.[k]?.[i];
+            return `<span style="color:${["#c6a365","#679ac8","#a89ac7"][j]}">BIAS${k.slice(1)} ${Number.isFinite(v) ? v.toFixed(2)+"%" : "—"}</span>`;
+          }).join(" ");
         }
       });
     }
@@ -874,17 +901,21 @@
         if (p.chart === skipChart) return;
         const ser = p.series[p.primaryKey];
         if (!ser) return;
-        let val = 0;
-        if (p.id === "vol") val = b.v || 0;
-        else if (p.id === "macd") val = computed.macd?.dif?.[idx] || 0;
-        else if (p.id === "obv") val = computed.obv?.obv?.[idx] || 0;
-        else if (p.id === "rs") val = ctxData.rsData?.rs?.[idx] ?? 100;
-        else if (p.id === "risk") val = computed.risk?.[idx] || 50;
-        else if (p.id === "osc") val = computed.osc?.J?.[idx] || 50;
-        else if (p.id === "atr_bbw") val = computed.atrBbw?.bbw?.[idx] || 0;
-        else if (p.id === "kdj") val = computed.kdj?.k?.[idx] || 50;
-        else if (p.id === "rsi") val = computed.rsi?.r6?.[idx] || 50;
-        try { p.chart.setCrosshairPosition(val, b._tvTime, ser); } catch {}
+        let val;
+        if (p.id === "vol") val = b.v;
+        else if (p.id === "macd") val = computed.macd?.dif?.[idx];
+        else if (p.id === "obv") val = computed.obv?.obv?.[idx];
+        else if (p.id === "rs") val = ctxData.rsData?.rs?.[idx];
+        else if (p.id === "risk") val = computed.risk?.[idx];
+        else if (p.id === "osc") val = computed.osc?.J?.[idx];
+        else if (p.id === "atr_bbw") val = computed.atrBbw?.bbw?.[idx];
+        else if (p.id === "kdj") val = computed.kdj?.k?.[idx];
+        else if (p.id === "rsi") val = computed.rsi?.r6?.[idx];
+        else if (p.id === "bias") val = computed.bias?.b5?.[idx];
+        try {
+          if (Number.isFinite(val)) p.chart.setCrosshairPosition(val, b._tvTime, ser);
+          else p.chart.clearCrosshairPosition();
+        } catch {}
       });
     }
 
@@ -1083,6 +1114,13 @@
         pickerEl.className = "tv-ind-pop";
         document.body.appendChild(pickerEl);
         pickerEl.addEventListener("click", (e) => e.stopPropagation());
+        document.addEventListener("keydown", e => {
+          if (e.key === "Escape" && pickerEl.classList.contains("open")) {
+            e.preventDefault();
+            e.stopPropagation();
+            closePicker();
+          }
+        }, true);
         document.addEventListener("click", (e) => {
           if (pickerEl.classList.contains("open") && !pickerEl.contains(e.target) && !e.target.closest("[data-ind-picker-btn]")) {
             closePicker();
@@ -1099,14 +1137,17 @@
       pickerEl.classList.toggle("is-light", isLight);
 
       const renderPickerBody = () => {
-        const defs = INDICATOR_DEFS.filter((d) => allowedSet.has(d.id));
+        const scrollTop = pickerEl.querySelector(".tv-ip-list")?.scrollTop || 0;
+        const defs = INDICATOR_DEFS.filter(d => allowedSet.has(d.id)).map(d =>
+          d.id === "rsi" && showRsi24 ? {...d, desc:"RSI6 / RSI12 / RSI24 · 相对强弱"} : d
+        );
         const mainItems = hasMain ? (getMainLayers() || []) : [];
         const mainOnCnt = mainItems.filter((x) => x.on).length;
 
         const tabsHtml = hasMain ? `
           <div class="tv-ip-tabs">
-            <button type="button" class="tv-ip-tab ${pickerTab === "main" ? "active" : ""}" data-ip-tab="main">🎨 主图指标/图层 (${mainOnCnt}/${mainItems.length})</button>
-            <button type="button" class="tv-ip-tab ${pickerTab === "sub" ? "active" : ""}" data-ip-tab="sub">📊 副图指标 (${S.panes.length}/${defs.length})</button>
+            <button type="button" class="tv-ip-tab ${pickerTab === "main" ? "active" : ""}" data-ip-tab="main">主图图层 (${mainOnCnt}/${mainItems.length})</button>
+            <button type="button" class="tv-ip-tab ${pickerTab === "sub" ? "active" : ""}" data-ip-tab="sub">副图指标 (${S.panes.length}/${defs.length})</button>
           </div>
         ` : "";
 
@@ -1116,9 +1157,9 @@
         if (pickerTab === "main" && hasMain) {
           presetsHtml = typeof onMainPreset === "function" ? `
             <div class="tv-ip-presets">
-              <button type="button" data-ip-mpre="clean">✨ 纯净K线</button>
-              <button type="button" data-ip-mpre="chan">📐 缠论精简</button>
-              <button type="button" data-ip-mpre="full">🔥 全量叠加</button>
+              <button type="button" data-ip-mpre="clean">纯净 K 线</button>
+              <button type="button" data-ip-mpre="chan">缠论精简</button>
+              <button type="button" data-ip-mpre="full">全量叠加</button>
             </div>
           ` : "";
           listHtml = mainItems.map((m) => `
@@ -1157,8 +1198,8 @@
         pickerEl.innerHTML = `
           <div class="tv-ip-head">
             <div>
-              <b>⚙️ 自由勾选主图 &amp; 副图指标</b>
-              <small>点击任意项实时开启或取消 · 自动记忆你的配置</small>
+              <b>指标与图层</b>
+              <small>自动保存当前配置</small>
             </div>
             <button type="button" class="tv-ip-close">✕</button>
           </div>
@@ -1167,6 +1208,7 @@
           <div class="tv-ip-list">${listHtml}</div>
         `;
 
+        pickerEl.querySelector(".tv-ip-list").scrollTop = scrollTop;
         pickerEl.querySelector(".tv-ip-close").onclick = closePicker;
         pickerEl.querySelectorAll("[data-ip-tab]").forEach((btn) => {
           btn.onclick = () => { pickerTab = btn.dataset.ipTab; renderPickerBody(); };

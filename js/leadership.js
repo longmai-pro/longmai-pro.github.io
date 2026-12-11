@@ -4,8 +4,8 @@
   const lm = window.LM;
   const host = document.getElementById("panel-p03");
   const tower = document.getElementById("ladderTower");
-  const header = document.getElementById("sec03");
-  if (!lm || !host || !tower || !header) return;
+  const layout = document.getElementById("ladderLayout");
+  if (!lm || !host || !tower || !layout) return;
   const { ST } = lm;
   const escape = value => String(value ?? "").replace(/[&<>"']/g, ch =>
     ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
@@ -13,11 +13,17 @@
   const board = stock => Math.max(1, +stock?.lbc || 1);
   const sector = stock => /^(其他|短线连板|-+)$/.test(stock?.hybk) ? "" : stock?.hybk || "";
   const byStrength = (a, b) => board(b) - board(a) || (+b.fund || 0) - (+a.fund || 0);
-  const card = document.createElement("section");
-  card.id = "lmPeers";
-  card.setAttribute("aria-label", "同日首板与连板跟踪");
-  header.after(card);
-  const choices = { code: "", date: "", scope: "all", all: false, expanded: false, explain: false };
+  // The original table, toolbar, title and navigation render untouched.
+  // Keep cohort research below the table and build it only on request.
+  const supplement = document.createElement("details");
+  supplement.id = "lmPeers";
+  const toggle = document.createElement("summary");
+  toggle.textContent = "同日首板对照";
+  const card = document.createElement("div");
+  supplement.append(toggle, card);
+  layout.after(supplement);
+  let showingArchive = false;
+  const choices = { code: "", date: "", scope: "all", all: false, explain: false };
 
   function dailyPool(date) {
     const raw = ST.dayCache.get(date)?.zt;
@@ -114,6 +120,7 @@
   function render(focus) {
     const date = ST.selectedYmd || Object.keys(ST.localArchive).sort().at(-1);
     if (!date) {
+      card._rendered = null;
       card.innerHTML = '<div class="lp-empty">等待连板与复盘数据</div>';
       return;
     }
@@ -130,10 +137,9 @@
       const pools = days.map(dailyPool);
       const options = current.map(s => '<option value="' + s.c + '"' + (s===lead ? " selected" : "") + '>' +
         escape(s.n || s.c) + ' · ' + board(s) + '板</option>').join("");
-      html += '<div class="lp-picker"><label>同日首板<select aria-label="对照标的">' + options + '</select></label>' +
-        '<span>' + day(days[0]) + (days.length > 1 ? ' → ' + day(date) : '') + '</span><button type="button" aria-expanded="' + choices.expanded +
-        '" data-lp-toggle>' + (choices.expanded ? '收起对照' : '对照同期') + '</button></div>';
-      if (choices.expanded) html += peerTable(pools,days,lead);
+      html += '<div class="lp-picker"><label>对照标的<select aria-label="对照标的">' + options + '</select></label>' +
+        '<span>' + day(days[0]) + (days.length > 1 ? ' → ' + day(date) : '') + '</span></div>';
+      html += peerTable(pools,days,lead);
     } else {
       html += '<div class="lp-empty">当前显示归档摘要，完整涨停池加载后可对照同日首板。</div>' + archive(date);
     }
@@ -147,51 +153,49 @@
     if(selector) card.querySelector(selector)?.focus({preventScroll:true});
   }
 
+  supplement.addEventListener("toggle", () => {
+    if (supplement.open) render();
+  });
   card.addEventListener("toggle", event => {
     if (event.target.matches(".lp-help")) choices.explain = event.target.open;
   }, true);
   card.addEventListener("change", event => {
     if (!event.target.matches("select")) return;
-    Object.assign(choices,{code:event.target.value, scope:"all",all:false,expanded:true});
+    Object.assign(choices,{code:event.target.value, scope:"all",all:false});
     render("select");
   });
   card.addEventListener("click", event => {
     const btn = event.target.closest("button");
     if (!btn) return;
     if (btn.dataset.lpDate) {lm.selectReviewDate(btn.dataset.lpDate,true); return;}
-    if (btn.hasAttribute("data-lp-toggle")) {choices.expanded=!choices.expanded; render("[data-lp-toggle]");}
     if (btn.hasAttribute("data-lp-more")) {choices.all=!choices.all; render("[data-lp-more]");}
     if (btn.dataset.lpScope) {choices.scope=btn.dataset.lpScope; choices.all=false; render('[data-lp-scope="'+choices.scope+'"]');}
   });
 
   function update() {
     if (!host.classList.contains("active")) return;
-    const names = {
-      "btnExPanLeft":"向前", "btnExPanRight":"最新", "btnExExtend":"再看 10 日", "btnExportExcelCsv":"导出 CSV"
-    };
-    for (const [id,text] of Object.entries(names)) {
-      const el=document.getElementById(id);
-      if (el) el.textContent = text;
+    // Mobile uses narrower date columns. Scale the SVG to the very same
+    // width, including its invisible crosshair targets.
+    const svg = tower.querySelector("#exSyncedEmoSvg");
+    if (svg) svg.setAttribute("preserveAspectRatio", "none");
+    const fallback = !tower.firstElementChild;
+    if (fallback !== showingArchive) {
+      showingArchive = fallback;
+      toggle.textContent = fallback ? "近期复盘归档" : "同日首板对照";
+      supplement.open = fallback;
     }
-    const titles = {both:"天梯与情绪",ladder:"仅天梯",emo:"仅情绪",smart:"历史核心",full3:"全部三板以上"};
-    tower.querySelectorAll("[data-ex-fusion], [data-ex-scope]").forEach(el => {
-      el.title=el.title || el.textContent.trim();
-      el.textContent=titles[el.dataset.exFusion || el.dataset.exScope];
-    });
-    const title = document.getElementById("ladderTitle");
-    if (title && tower.firstElementChild) title.textContent = "连板天梯与情绪周期";
     tower.querySelectorAll(".ex-cell-empty").forEach(td => {
       if (td.textContent.trim() !== "加载中…") return;
       const dateHeader=tower.querySelector('thead th[data-col-i="'+td.dataset.colI+'"]');
       if (window._exFailedSet?.has(dateHeader?.dataset.exDate)) td.textContent="暂缺";
     });
-    render();
+    if (supplement.open) render();
   }
   new MutationObserver(update).observe(tower,{childList:true});
   new MutationObserver(update).observe(host,{attributes:true,attributeFilter:["class"]});
   const summaryDate = document.getElementById("briefDate");
   if (summaryDate) new MutationObserver(() => {
-    if (host.classList.contains("active") && !ST.selectedYmd) render();
+    if (host.classList.contains("active") && !ST.selectedYmd && supplement.open) render();
   }).observe(summaryDate,{childList:true});
   update();
 })();

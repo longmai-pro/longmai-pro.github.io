@@ -5,8 +5,9 @@ body:is([data-workspace=p06],[data-workspace=p08]) #appContent:has(.lm-studio) {
 }
 :is(#chanStudioRoot,#usChanStudioRoot,#usWrap) {min-width:0;width:100%}
 :is(#tvChanShell,#usShell).lm-studio {
-  --tv-bg:#101925;--tv-panel:#131f2e;--tv-panel-2:#192739;--tv-ink-1:#eef3fc;--tv-ink-2:#b5c5db;--tv-ink-3:#8fa5be;
-  --tv-border:#27364a;--tv-blue:#95baff;--tv-blue-soft:#1f385d;--tv-up:#ff737a;--tv-dn:#31c7a3;--st-gold:#efb861;
+  --tv-bg:#0e1218;--tv-panel:#151a22;--tv-panel-2:#1e2530;--tv-ink-1:#eef2f5;--tv-ink-2:#c1cbd6;--tv-ink-3:#97a4b6;
+  --tv-border:#262e39;--tv-blue:#dfbd83;--tv-blue-soft:#302b24;--tv-up:#fa7078;--tv-dn:#39c19b;--st-gold:#dfbd83;
+  --tv-gold:var(--st-gold);
   --st-gutter:clamp(12px,1.6vw,24px);
   height:calc(100dvh - 56px);min-height:540px;max-width:100%;border:0;box-shadow:none;border-radius:0!important;
   font:500 13px/1.45 var(--font-sans);font-variant-numeric:tabular-nums;
@@ -14,7 +15,7 @@ body:is([data-workspace=p06],[data-workspace=p08]) #appContent:has(.lm-studio) {
 }
 :is(#tvChanShell,#usShell).lm-studio.tv-light {
   --tv-bg:#fafbfc;--tv-panel:#fff;--tv-panel-2:#f3f6fa;--tv-border:#e2e8f0;--tv-ink-1:#142233;--tv-ink-2:#4a5b72;--tv-ink-3:#64758b;
-  --tv-blue:#255bc6;--tv-blue-soft:#eaf1ff;--tv-up:#cf3541;--tv-dn:#008571;--st-gold:#985909;
+  --tv-blue:#0b6964;--tv-blue-soft:#e6f3f1;--tv-up:#cf3541;--tv-dn:#008571;--st-gold:#985909;
 }
 :is(#tvChanShell,#usShell).lm-studio.tv-fullscreen {
   position:fixed!important;inset:0!important;height:100dvh!important;min-height:0!important;z-index:9950;
@@ -23,6 +24,8 @@ body:is([data-workspace=p06],[data-workspace=p08]) #appContent:has(.lm-studio) {
 .lm-studio [hidden]:not(.tv-dyn-pane){display:none!important}
 .lm-studio button,.lm-studio summary {font-family:inherit;cursor:pointer}
 .lm-studio button:disabled{opacity:.43;cursor:default}
+/* Native handlers delegate to the button even if its label is refreshed during a mode switch. */
+.lm-studio .lm-studio-tool :is(.lm-studio-icon,.lm-tool-text,.lm-studio-icon *) {pointer-events:none}
 .lm-studio .tv-header-stack {position:relative;z-index:20;min-width:0}
 .lm-studio .lm-instrument-row,.lm-studio .lm-time-row,.lm-studio .chart-view-action,.lm-studio .lm-instrument-peers,.lm-studio .us-quick-picks {
   display:flex;gap:5px;align-items:center;min-width:0;
@@ -158,7 +161,7 @@ body:is([data-workspace=p06],[data-workspace=p08]) #appContent:has(.lm-studio) {
 .lm-studio .lm-replay-caption time{font-variant-numeric:tabular-nums}
 .lm-studio .lm-replay-caption .lm-replay-fact{font-weight:550}
 .lm-studio .lm-replay-tools button{border-radius:7px;min-height:31px}
-.lm-studio .lm-replay-tools .lm-replay-forward{background:#255bc6}
+
 
 /* One continuous inspector. Headings, thresholds and supporting data have
    distinct levels; tabs and all the original disclosure controls remain. */
@@ -206,6 +209,146 @@ body:is([data-workspace=p06],[data-workspace=p08]) #appContent:has(.lm-studio) {
 .lm-studio .tv-menu-badge {padding-inline:3px}
 .lm-studio .tv-menu-pop .tv-menu-sec-t,.lm-studio .tv-menu-pop .tv-menu-head{font:600 12px/1.6 var(--font-sans)}
 
+
+/* The rail and the quote panel use different levels of contrast. Keep the
+   action colour out of the candle colours and the moving average legends. */
+.lm-studio .lm-instrument-row {
+  min-height:72px;border-bottom:0;padding-block:11px 8px
+}
+.lm-studio .lm-time-row {min-height:45px;padding-bottom:5px}
+.lm-studio .instrument-price strong {font-weight:650;letter-spacing:-.025em}
+.lm-studio .instrument-price>span:not(:empty){background:color-mix(in srgb,currentColor 11%,transparent);padding:3px 6px;border-radius:4px;font-size:12px;font-weight:610;align-self:center}
+.lm-studio .instrument-price .instrument-quote-meta {font-size:11px;color:var(--tv-ink-3);letter-spacing:.01em}
+.lm-studio .instrument-pick>strong {font-weight:630}
+.lm-studio .lm-instrument-peers {gap:3px;padding-right:13px;border-right:1px solid var(--tv-border)}
+.lm-studio .tv-inline-box {border-radius:6px;background:var(--tv-bg)}
+.lm-studio .tv-inline-box .tv-analyze-btn {font-weight:520}
+.lm-studio .lm-instrument-row .us-hdr-ext {color:var(--tv-ink-2);font-weight:520;background:var(--tv-panel-2);border:0}
+.lm-studio .lm-instrument-row .lm-studio-icon svg,.lm-studio .chart-view-action .lm-studio-icon svg{width:16px;height:16px}
+.lm-studio .lm-compact-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.lm-studio .lm-compact-tools:has(>button:only-child){position:absolute;bottom:14px;right:var(--st-gutter)}
+.lm-studio .lm-studio-extras:has(.lm-compact-tools >button:only-child) {padding-right:calc(var(--st-gutter) + 42px)}
+.lm-studio .lm-compact-tools button {display:inline-flex;gap:5px;align-items:center;justify-content:center}
+.lm-studio .lm-compact-tools [aria-label*=深浅色]{width:32px;flex:none}
+.lm-studio .lm-compact-tools button .lm-studio-icon svg {width:15px;height:15px}
+.lm-studio .tv-rail {background:var(--tv-bg);padding-top:10px}
+.lm-studio .tv-rail .tv-tool-btn {border:0;color:var(--tv-ink-3)}
+.lm-studio .tv-rail .tv-tool-btn:is(.active,:hover) {background:var(--tv-blue-soft);color:var(--tv-blue)}
+.lm-studio .tv-split-grip {background:var(--tv-ink-3);opacity:.45}
+.lm-studio .tv-dyn-head {background:var(--tv-bg)}
+.lm-studio .tv-dyn-head .tv-dyn-acts {gap:4px}
+.lm-studio .tv-dyn-head .tv-dyn-btn {border-color:transparent;color:var(--tv-ink-3);font-weight:500}
+.lm-studio .tv-dyn-head .tv-dyn-btn.on {color:var(--tv-blue);background:var(--tv-blue-soft)}
+.lm-studio .tv-dyn-head .tv-dyn-btn:hover {border-color:var(--tv-border)}
+.lm-studio .tv-zoom-float {opacity:.26;transition:opacity .18s}
+.lm-studio .tv-zoom-float:is(:hover,:focus-within){opacity:1}
+.lm-studio .tv-stage:focus-within .tv-zoom-float{opacity:.75}
+.lm-studio :is(button,summary):focus-visible{outline:2px solid var(--tv-blue);outline-offset:-2px}
+
+/* Close and candle body always have first claim on the available space.
+   The rest of the readout opens as a full-width, horizontally scrollable row. */
+.lm-studio .lm-plot-readout {display:flex;align-items:flex-start;min-height:36px}
+.lm-studio .lm-readout-data {flex:auto;min-width:0}
+.lm-studio .lm-readout-actions {display:flex;align-items:center;gap:6px;min-height:36px;flex:none;padding-right:10px}
+.lm-studio .lm-readout-toggle {border:0;background:transparent;color:var(--tv-ink-3);display:grid;place-items:center;width:28px;height:28px;border-radius:5px}
+.lm-studio .lm-readout-toggle:hover {background:var(--tv-panel-2)}
+.lm-studio .lm-readout-toggle:after {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.lm-studio .lm-readout-toggle[aria-expanded=true]:after{transform:translateY(2px) rotate(225deg)}
+.lm-studio .lm-readout-actions .lm-replay-pill {
+  position:static!important;display:inline-flex;align-items:center;gap:5px;min-height:25px;padding:0 6px!important;background:none!important;
+  border:0!important;color:var(--tv-blue)!important;font:550 11px/1.3 var(--font-sans)!important;box-shadow:none!important;white-space:nowrap;transform:none
+}
+.lm-studio .lm-readout-actions .lm-replay-pill:after {content:"";width:6px;height:6px;border:solid currentColor;border-width:1px 1px 0 0;background:linear-gradient(135deg,transparent 44%,currentColor 45% 55%,transparent 56%)}
+.lm-studio .lm-readout-actions .lm-replay-pill:hover {background:var(--tv-blue-soft)!important;transform:none}
+.lm-studio .lm-plot-readout .tv-hud {cursor:pointer;min-height:36px;justify-content:center}
+.lm-studio .lm-readout-data .tv-hud :is(.tv-hud-row:first-child,.tv-hud-r1) {color:var(--tv-ink-3);gap:14px}
+.lm-studio .lm-readout-data .tv-hud :is(.tv-hud-r1,.tv-hud-row:first-child)>span:last-child {order:-1;letter-spacing:.01em}
+.lm-studio .lm-readout-data .tv-hud :is(.tv-hud-row:first-child,.tv-hud-r1)>span:nth-last-child(n+4) b:not([style]) {color:var(--tv-ink-1);font-weight:550}
+.lm-studio .tv-hud .tv-hud-up{color:var(--tv-up)}
+.lm-studio .tv-hud .tv-hud-dn{color:var(--tv-dn)}
+.lm-studio .lm-readout-data .tv-hud .tv-hud-code{font-family:var(--font-sans);font-weight:500}
+.lm-studio .lm-plot-readout:not(.lm-readout-open) :is(.tv-chip-bar,.tv-hud-row:first-child>span:nth-child(2),.tv-hud-tag,.tv-hud-r1:has(>.tv-hud-kv:nth-child(6))>.tv-hud-code:nth-child(2)) {display:none!important}
+.lm-studio .lm-plot-readout:not(.lm-readout-open) .tv-hud>:nth-child(n+2){display:none}
+.lm-studio .lm-plot-readout.lm-readout-open .lm-readout-data .tv-hud {gap:6px!important;padding-block:9px!important}
+.lm-studio .lm-plot-readout.lm-readout-open :is(.tv-hud-row,.tv-hud-r1,.tv-hud-r2){flex-wrap:wrap;row-gap:3px}
+.lm-studio .lm-plot-readout.lm-readout-open :is(.tv-hud-row:last-child,.tv-hud-r2)>span:nth-child(n+5){color:var(--tv-ink-3)!important;filter:none!important}
+:is(#usShell,#tvChanShell).lm-studio .lm-plot-readout.lm-readout-open .tv-chip-bar:not([hidden]) {display:flex!important;overflow-x:auto;max-width:100%;flex-wrap:wrap}
+.lm-studio .lm-replay-tools button.lm-replay-forward:not(:disabled),.lm-studio .lm-replay-tools button.lm-replay-forward:hover{background:var(--tv-blue);color:var(--tv-bg);font-weight:650}
+.lm-studio .lm-replay-tools input[type=range]{accent-color:var(--tv-blue)}
+.lm-studio .lm-replay-panel {border-block:1px solid var(--tv-border);background:var(--tv-panel-2)}
+
+/* Inspector: structure, range and last confirmed turn first. */
+.lm-studio .tv-dock {background:var(--tv-panel);flex-basis:clamp(290px,23vw,352px)}
+.lm-studio .tv-dock .tv-dock-tabs {padding-inline:14px}
+.lm-studio .tv-dock .tv-dock-tabs button {background:none;font-weight:520;border:0;color:var(--tv-ink-3);position:relative}
+.lm-studio .tv-dock .tv-dock-tabs button.active {color:var(--tv-blue);font-weight:625}
+.lm-studio .tv-dock .tv-dock-tabs button.active:after {content:"";position:absolute;height:2px;width:2.5em;bottom:-1px;left:50%;transform:translateX(-50%);background:currentColor;border-radius:3px}
+.lm-studio .tv-dock-body .lm-led .tv-card-t {color:var(--tv-ink-3);font-size:12px;font-weight:500}
+.lm-studio .tv-dock-body .lm-led .tv-regime-pill {
+  border:0;padding:0;background:none;color:var(--tv-ink-1);font-size:17px;letter-spacing:-.018em;font-weight:650;display:block;line-height:1.45
+}
+.lm-studio .tv-dock-body .lm-led .tv-regime-pill:before {content:"";display:inline-block;vertical-align:.1em;width:7px;height:7px;border-radius:50%;margin-right:8px;background:var(--tv-blue)}
+.lm-studio .tv-dock-body .lm-led .tv-regime-pill.bull:before{background:var(--tv-up)}
+.lm-studio .tv-dock-body .lm-led .tv-regime-pill.bear:before{background:var(--tv-dn)}
+.lm-studio .lm-zone {margin-top:4px;display:grid;gap:10px;background:var(--tv-bg);border:1px solid var(--tv-border);border-radius:8px;padding:11px 13px 10px}
+.lm-studio :is(.lm-zone-labels,.lm-zone-caption) {display:flex;align-items:baseline;gap:6px;justify-content:space-between;font-weight:490;color:var(--tv-ink-3);font-size:11px}
+.lm-studio .lm-zone-labels>div:last-child{text-align:right}
+.lm-studio .lm-zone-labels strong{display:block;color:var(--tv-ink-1);font:620 17px/1.4 var(--font-sans);font-variant-numeric:tabular-nums}
+.lm-studio .lm-zone-ruler {position:relative;border-radius:5px;height:4px;background:var(--tv-border);margin-block:3px}
+.lm-studio .lm-zone-ruler:before,.lm-studio .lm-zone-ruler:after {content:"";position:absolute;inset-block:0}
+.lm-studio .lm-zone-ruler:before {left:var(--lo);right:calc(100% - var(--hi));background:color-mix(in srgb,var(--tv-blue) 58%,transparent);box-shadow:-1px 0 var(--tv-blue),1px 0 var(--tv-blue)}
+.lm-studio .lm-zone-ruler:after {left:var(--price);height:8px;width:8px;border-radius:100%;margin:auto 0;transform:translateX(-50%);background:var(--tv-blue);box-shadow:0 0 0 2px var(--tv-bg),0 0 0 3px var(--tv-blue)}
+.lm-studio .lm-zone-caption {justify-content:flex-start;line-height:1.5}
+.lm-studio .lm-zone-caption b {font-weight:580;color:var(--tv-ink-1);font-size:12px}
+.lm-studio .lm-zone-caption span:last-child{margin-left:auto;color:var(--tv-blue)}
+.lm-studio .tv-dock .lm-detail {flex:none}
+.lm-studio .tv-dock .lm-detail>summary {
+  display:flex;align-items:center;font-size:12px;font-weight:520;gap:6px;min-height:30px;list-style:none;color:var(--tv-ink-2)
+}
+.lm-studio .tv-dock .lm-detail>summary::-webkit-details-marker{display:none}
+.lm-studio .tv-dock .lm-detail>summary:after {content:"";flex:none;width:6px;height:6px;border:solid var(--tv-ink-3);border-width:0 1px 1px 0;margin-left:auto;transform:translate(-4px,-2px) rotate(45deg)}
+.lm-studio .tv-dock .lm-detail[open]>summary:after {transform:translate(-4px,1px) rotate(-135deg)}
+.lm-studio .tv-dock .lm-detail>summary:hover {color:var(--tv-blue)}
+.lm-studio .tv-dock .lm-detail>summary>span{font-weight:440!important;font-size:11px!important;color:var(--tv-ink-3)!important}
+.lm-studio .tv-dock .lm-detail[open]>:not(summary){margin-block:7px}
+.lm-studio .tv-dock .lm-detail .tv-diag-txt[style]{color:var(--st-gold)!important}
+:is(#usShell,#tvChanShell).lm-studio .tv-dock .tv-card.lm-fold {padding:0;display:block}
+.lm-studio .tv-dock .lm-fold .lm-detail>summary {min-height:48px;color:var(--tv-ink-1);font-size:13px;font-weight:570}
+.lm-studio .tv-dock .lm-fold .lm-detail[open] {padding-bottom:10px}
+.lm-studio .tv-proof-card .tv-auto-bullets{gap:7px}
+.lm-studio .tv-proof-card .tv-auto-bullets>div{color:var(--tv-ink-3);font-size:11.5px}
+.lm-studio .tv-proof-card .tv-auto-bullets>div:nth-child(-n+2){position:relative;padding-left:15px}
+.lm-studio .tv-proof-card .tv-auto-bullets>div:nth-child(-n+2):before {content:"";position:absolute;top:50%;margin-top:-3px;left:0;width:6px;height:6px;box-sizing:border-box;border-radius:50%;border:1px solid var(--tv-ink-3)}
+.lm-studio .tv-proof-card .tv-auto-bullets>div:nth-child(2):before {background:var(--tv-blue);border-color:var(--tv-blue)}
+.lm-studio .tv-proof-card .tv-auto-bullets>div:nth-child(1):after {content:"";position:absolute;width:1px;left:2.5px;height:calc(100% + 1px);top:calc(50% + 3px);background:var(--tv-border)}
+.lm-studio .tv-proof-card .tv-auto-bullets>div:nth-child(3) {font-size:11.5px;color:var(--tv-ink-3);padding-left:15px}
+.lm-studio .tv-dock .lm-scan-periods {font:500 11.5px/1.5 var(--font-sans)!important;white-space:pre;color:var(--tv-ink-3)!important}
+.lm-studio .tv-dock .tv-mtf-grid:has(.tv-mtf-cell) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.lm-studio .tv-dock .tv-mtf-cell {background:var(--tv-bg);border:1px solid var(--tv-border);border-radius:6px}
+.lm-studio .tv-dock .tv-mtf-cell .tv-mtf-desc[style] {color:var(--tv-blue)!important}
+.lm-studio .tv-dock .tv-branch-row {background:var(--tv-bg);border-left-width:1px}
+.lm-studio .tv-dock .tv-nest-row {gap:6px}
+.lm-studio .tv-dock .tv-nest-row .tv-nest-btn {padding:4px 6px;font-size:11.5px;background:var(--tv-panel-2);color:var(--tv-ink-2)}
+.lm-studio .tv-dock .tv-nest-row .tv-nest-btn:hover {color:var(--tv-blue)}
+
+/* The native indicator picker is mounted directly under body. */
+body:is([data-workspace=p06],[data-workspace=p08]) .tv-ind-pop {
+  --picker-bg:#151a22;--picker-accent:#dfbd83;--picker-soft:#302b24;--picker-line:#303945;
+  background:var(--picker-bg)!important;border-color:var(--picker-line)!important;
+}
+body:is([data-workspace=p06],[data-workspace=p08]) .tv-ind-pop.is-light {
+  --picker-bg:#fff;--picker-accent:#0b6964;--picker-soft:#e6f3f1;--picker-line:#e2e8f0;
+}
+body:is([data-workspace=p06],[data-workspace=p08]) .tv-ind-pop :is(.tv-ip-head,.tv-ip-row,.tv-ip-presets) {background:var(--picker-bg)!important;border-color:var(--picker-line)!important}
+body:is([data-workspace=p06],[data-workspace=p08]) .tv-ind-pop :is(.tv-ip-row.on,.tv-ip-row:hover,.tv-ip-presets button:hover,.tv-ip-tag){
+  background:var(--picker-soft)!important;border-color:color-mix(in srgb,var(--picker-accent) 36%,transparent)!important;color:var(--picker-accent)!important
+}
+body:is([data-workspace=p06],[data-workspace=p08]) .tv-ind-pop :is(.tv-ip-tab.active,.tv-ip-row.on .tv-ip-chk) {
+  background:var(--picker-accent)!important;border-color:var(--picker-accent)!important;color:var(--picker-bg)!important
+}
+body:is([data-workspace=p06],[data-workspace=p08]) .tv-ind-pop .tv-ip-meta b {font:600 12.5px/1.45 var(--font-sans)}
+body:is([data-workspace=p06],[data-workspace=p08]) .tv-ind-pop .tv-ip-meta small {font-size:11px}
+
 /* The workspace width changes independently of the viewport when the
    navigation collapses, so chart chrome is sized from the actual panel. */
 @container longmai-studio (max-width:1050px){
@@ -235,8 +378,6 @@ body:is([data-workspace=p06],[data-workspace=p08]) #appContent:has(.lm-studio) {
 }
 @media(max-width:900px) {
   :is(#tvChanShell,#usShell).lm-studio:not(.tv-fullscreen){height:auto;min-height:0}
-}
-@media(max-width:900px) {
   :is(#tvChanShell,#usShell).lm-studio:not(.tv-fullscreen) .tv-body {overflow:visible}
   .lm-studio .tv-body .lm-plot-column{min-height:auto}
   .lm-studio .tv-body .tv-stage{height:auto!important;overflow:visible!important;flex:none!important}
@@ -244,7 +385,7 @@ body:is([data-workspace=p06],[data-workspace=p08]) #appContent:has(.lm-studio) {
   .lm-studio .tv-dock-tabs {position:static;background:var(--tv-panel)}
   .lm-studio .tv-dock-tab{font-size:14px;height:44px}
 }
-@container longmai-studio (max-width:680px){
+@container longmai-studio (max-width:768px){
   :is(#tvChanShell,#usShell).lm-studio .lm-instrument-row {padding:9px 12px;gap:3px;min-height:65px}
   :is(#tvChanShell,#usShell).lm-studio .lm-instrument-row .tv-cur-badge{gap:5px 12px;flex-basis:calc(100% - 148px)!important}
   .lm-studio .instrument-pick strong{font-size:16px;line-height:1.4;overflow-wrap:anywhere}
@@ -268,7 +409,6 @@ body:is([data-workspace=p06],[data-workspace=p08]) #appContent:has(.lm-studio) {
   }
   :is(#tvChanShell,#usShell).lm-studio .lm-time-row button.tv-tf-btn:not(.instrument-pick,.tv-analyze-btn,.us-tick-pill){flex:1 0 auto;padding-inline:4px}
   .lm-studio .chart-view-action .lm-studio-icon svg{width:15px;height:15px}
-  .lm-studio .chart-view-action :is(.us-universe>summary,.chart-settings,.tv-ind-sticky-btn) .lm-studio-icon {display:none}
   .lm-studio .tv-tb-grp .tv-ico-btn,.lm-studio .tv-tb-grp .tv-preset-btn {min-height:35px}
   .lm-studio .lm-studio-extras{padding:9px 10px;max-height:min(50dvh,400px)}
   .lm-studio .lm-studio-extras .tv-topbar .tv-tb-grp {width:auto!important;flex-wrap:wrap!important}
@@ -317,4 +457,73 @@ body:is([data-workspace=p06],[data-workspace=p08]) #appContent:has(.lm-studio) {
   .lm-studio .instrument-price strong{font-size:17px}
   .lm-studio .chart-mode:before{display:none}
   .lm-studio .tv-tf-group button.tv-tf-btn{font-size:11.5px!important}
+}
+
+/* On phones the native symbol, replay, period and tools stay within thumb
+   reach. Extra controls stay in the same DOM and retain keyboard handlers. */
+@container longmai-studio (max-width:768px) {
+  :is(#tvChanShell,#usShell).lm-studio .lm-instrument-row{
+    padding:8px 10px 5px 12px;column-gap:2px;row-gap:6px;min-height:63px
+  }
+  :is(#tvChanShell,#usShell).lm-studio .lm-instrument-row .tv-cur-badge{
+    display:grid;grid-template-columns:minmax(0,max-content) minmax(0,max-content);
+    align-items:center;gap:2px 11px;flex:1 1 0!important
+  }
+  .lm-studio .tv-cur-badge>:nth-child(n+3){grid-column:1/-1;white-space:normal;font-size:11px;max-width:100%;margin:0}
+  .lm-studio .instrument-pick strong{font-size:15px;font-weight:650;line-height:1.32}
+  .lm-studio .instrument-pick strong .chevron {display:none}
+  .lm-studio .instrument-pick span{font-size:11px!important}
+  .lm-studio .instrument-price {max-width:100%;min-width:0;align-items:center;column-gap:4px;width:auto}
+  .lm-studio .instrument-price strong{font-size:18px}
+  .lm-studio .instrument-price>span:not(:empty){font-size:11px;padding:1px 4px;border-radius:3px;letter-spacing:0}
+  .lm-studio .instrument-price small{font-size:10px;line-height:1.4}
+  .lm-studio .lm-instrument-peers{padding-right:0;border:0}
+  .lm-studio .lm-time-row {display:flex;flex-direction:row;align-items:center;flex-wrap:nowrap;gap:6px;min-height:43px;padding:2px 6px 4px;}
+  :is(#tvChanShell,#usShell).lm-studio .tv-tf-group{
+    flex:1 1 auto;width:auto!important;min-width:0;padding:0;scroll-padding:0 6px;scrollbar-width:none;overflow-y:hidden
+  }
+  .lm-studio .chart-view-action {flex:0 0 auto;min-height:35px;border-top:0;gap:3px;justify-content:flex-end;background:none}
+  .lm-studio .lm-time-row .chart-view-action:before {content:"";width:1px;height:17px;background:var(--tv-border);margin-right:2px}
+  .lm-studio .chart-view-action .chart-settings {font-size:0!important}
+  .lm-studio .lm-time-row .chart-view-action .chart-settings .lm-studio-icon {display:flex}
+  .lm-studio .chart-view-action .chart-settings .lm-studio-icon svg {width:17px;height:17px}
+  :is(#tvChanShell,#usShell).lm-studio .lm-time-row .tv-tf-group button.tv-tf-btn:not(.instrument-pick,.tv-analyze-btn,.us-tick-pill){min-width:29px;padding-inline:4px;font-size:12px}
+  :is(#tvChanShell,#usShell).lm-studio .lm-time-row .chart-view-action button:not(.instrument-pick,.tv-analyze-btn,.us-tick-pill){padding-inline:6px;min-width:32px}
+  .lm-studio .lm-time-row .lm-studio-tool .lm-studio-icon{display:none}
+  .lm-studio .lm-time-row .lm-replay-trigger .lm-tool-text {font-weight:600}
+  .lm-studio .lm-instrument-row .us-universe>summary {font-size:0!important;width:29px;gap:0!important}
+  .lm-studio .lm-instrument-row .us-universe[open]>summary {background:var(--tv-blue-soft)!important;color:var(--tv-blue)!important}
+  .lm-studio .lm-instrument-row .us-universe .lm-studio-icon svg {width:18px;height:18px}
+  .lm-studio .lm-compact-tools{min-height:35px;gap:5px;justify-content:space-between;margin-bottom:4px}
+  .lm-studio .lm-compact-tools button:not([aria-label*=深浅色]){flex:1 1 auto;padding-inline:6px!important}
+  .lm-studio .lm-compact-tools button[aria-label*=深浅色]{flex:none;width:32px;padding:0!important}
+  .lm-studio .lm-compact-tools :is([aria-label*=双屏],[aria-label*=诊断]) .lm-studio-icon {display:none}
+  :is(#tvChanShell,#usShell).lm-studio .lm-compact-tools button:not(.lm-studio-short){min-height:35px;padding-inline:7px}
+  .lm-studio .lm-compact-tools .lm-studio-tool:not(.lm-studio-short) .lm-tool-text {display:inline}
+  .lm-studio .lm-compact-tools :is(#tvDualBtn,#usDualBtn){display:inline-flex!important}
+  .lm-studio .tv-body .lm-readout-actions {padding-right:4px;gap:1px;min-height:33px}
+  .lm-studio .lm-readout-toggle {width:25px;min-height:33px}
+  .lm-studio .lm-plot-readout,.lm-studio .lm-readout-data .tv-hud {min-height:33px}
+  .lm-studio .lm-readout-actions .lm-replay-pill {font-size:11px!important;padding:0 5px!important;gap:2px}
+  .lm-studio .lm-readout-actions .lm-replay-pill:after {display:none}
+  .lm-studio .lm-plot-readout:not(.lm-readout-open):has(.lm-replay-pill:not([hidden])) .tv-hud :is(.tv-hud-row:first-child,.tv-hud-r1)>span:last-child{display:none}
+  .lm-studio .lm-plot-readout:not(.lm-readout-open) .tv-hud :is(.tv-hud-row:first-child,.tv-hud-r1){flex-wrap:wrap;row-gap:1px}
+  .lm-studio .lm-plot-readout:not(.lm-readout-open) .tv-hud .tv-hud-row:first-child>span:nth-last-child(2){display:none}
+  .lm-studio .tv-body .tv-dock-body .lm-led .tv-card-t {font-size:12px}
+  .lm-studio .tv-body .tv-dock-body .lm-led .tv-regime-pill {font-size:17px}
+  .lm-studio .tv-body .tv-dock .tv-card {padding-block:14px}
+  .lm-studio .tv-dock .lm-detail>summary {min-height:35px;font-size:13px}
+  .lm-studio .tv-dock .lm-fold .lm-detail>summary {min-height:51px;font-size:14px}
+  .lm-studio .tv-dock .lm-zone-labels strong{font-size:18px}
+  .lm-studio .tv-dock .lm-zone{padding:10px 13px}
+  .lm-studio .tv-dyn-head .tv-dyn-hud {overflow-x:auto;scrollbar-width:none}
+  .lm-studio .tv-dyn-head .tv-dyn-hud>span{flex:none}
+}
+@container longmai-studio (max-width:385px){
+  .lm-studio .instrument-price strong {font-size:16px}
+  .lm-studio .instrument-price>span:not(:empty){font-size:10.5px;padding-inline:2px}
+  :is(#tvChanShell,#usShell).lm-studio .lm-instrument-row .tv-cur-badge {gap:4px 7px}
+  .lm-studio .lm-instrument-row .tv-cur-badge .instrument-pick strong{font-size:14px}
+  .lm-studio .lm-compact-tools button .lm-studio-icon {display:none}
+  .lm-studio .lm-compact-tools button[aria-label*=深浅色] .lm-studio-icon {display:flex}
 }

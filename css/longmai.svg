@@ -1,5 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40">
- <rect x="0" y="0" width="40" height="40" fill="#2359ca" rx="11"/>
- <path fill="#a1cdfb" d="M5 26 15 9h6L11 26zM18 31 29 12h6L24 31z"/>
- <path fill="#fff" d="m9 31 12-21h6L15 31z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" fill="none">
+ <defs><linearGradient id="gold" x1="10" y1="0" x2="34" y2="44" gradientUnits="userSpaceOnUse"><stop stop-color="#ffedc5"/><stop offset="1" stop-color="#bd914f"/></linearGradient></defs>
+ <rect x="1" y="1" width="42" height="42" rx="12" fill="#15191e" stroke="#b09360" stroke-width="1.5"/>
+ <path d="M5 28 16 12 22 20 29 10 40 28 29 17 18 33H14L20 24 16 19Z" fill="url(#gold)"/>
+ <path d="M21 33 29 22 35 32 29 28 25 33Z" fill="#d3ac67"/>
 </svg>
