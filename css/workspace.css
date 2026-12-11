@@ -168,7 +168,7 @@ body:is([data-workspace=p06],[data-workspace=p08],[data-workspace=p07]) #tabStag
 @media(max-width:839px){
  #panel-p01 .lm-overview{grid-template-columns:1fr}
  #marketBrief .cycle-facts{grid-template-columns:repeat(6,auto)}
- #lmMethods,.app-header .lm-chart-actions button span{display:none}
+ .app-header .lm-chart-actions button span{display:none}
 }
 @media(max-width:768px){
  .app-shell .app-header{height:52px;padding:0 12px;gap:4px}
@@ -220,10 +220,9 @@ body:is([data-workspace=p06],[data-workspace=p08],[data-workspace=p07]) #tabStag
  #relativeMarket .relative-options label{flex:1 0 128px;display:grid;gap:3px}
  #relativeMarket .relative-options select{width:100%;max-width:100%;min-width:0;min-height:40px}
 }
-@media(max-width:408px){body:is([data-workspace=p06],[data-workspace=p08]) #lmDayNight{display:none}.app-shell .app-header{padding-inline:8px}}
+@media(max-width:408px){body:is([data-workspace=p06],[data-workspace=p08]) .app-header #lmDayNight{display:none}.app-shell .app-header{padding-inline:8px}}
 @media(max-width:345px){
  .app-header :is(.lm-tool,.lm-chart-actions button,.header-pop>summary,#routeBack:not([hidden])){min-width:30px}
- #lmDayNight{display:none}
  #panel-p01 .kpi .v{font-size:15px}
  #marketBrief .cycle-control button{padding-inline:6px}
  #marketBrief .cycle-temperature small{font-size:10px}
@@ -231,18 +230,14 @@ body:is([data-workspace=p06],[data-workspace=p08],[data-workspace=p07]) #tabStag
  #marketBrief .cycle-facts{padding:9px 6px}
 }
 /* Allow the chart menu to keep its full set of touch targets on a phone. */
-@media(max-width:1024px){
- .app-header #lmMethods{display:none}
-}
 @media(max-width:585px){
+ #appShell .app-header #lmMethods{display:none}
+ .app-header .hdr-left{flex-shrink:0}
+ .app-header .hdr-crumb{flex-shrink:0}
  body:is([data-workspace=p06],[data-workspace=p08]) .app-header #routeBack:not([hidden]){min-width:27px;width:27px}
  body:is([data-workspace=p06],[data-workspace=p08]) .app-header #headerSearch{display:none}
  .app-header #reviewCalendar>summary{font-size:12px}
  #lmDayNight{min-width:32px}
-}
-@media(max-width:365px){
- .app-header #lmDayNight{display:none}
- .app-header :is(.lm-chart-actions button,.header-pop>summary){min-width:33px}
 }
 #lmSignalBody .lm-keyline{font-size:12px;padding-bottom:10px;color:var(--lm-muted)}
 #marketBrief .cycle-actions{border-top:none}
