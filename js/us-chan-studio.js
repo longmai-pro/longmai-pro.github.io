@@ -116,9 +116,9 @@
     dualTf: "m60",
     gatewayUrl: (localStorage.getItem(GW_KEY) || DEFAULT_GATEWAY_URL || "").trim(),
     layers: {
-      fractals: true, strokes: true, segments: true, hubs: true, segHubs: false, quasiHubs: false,
-      signals: true, callouts: true, trends: false, futurePaths: false, ma: true, boll: false,
-      avwap: false, supertrend: false, chipBar: true, chip: false, gaps: false, timingSigs: false,
+      fractals: true, strokes: true, segments: true, hubs: true, segHubs: false, quasiHubs: true,
+      signals: true, callouts: true, trends: true, futurePaths: true, ma: true, boll: false,
+      avwap: true, supertrend: false, chipBar: true, chip: false, gaps: true, timingSigs: true,
       ...(savedP.layers || {})
     },
     watchlist: loadJson(WATCH_KEY, ["NVDA", "QQQ", "TSLA", "MU", "AVGO", "AAPL"]),
@@ -134,8 +134,6 @@
     chanRes: null,
     tmRes: null,
     minProxyLabel: "",
-    reviewUntil: "", // hard upper bound when a journal date opens this workspace
-    studyAt: "", resumeAt: "",
     hoverIdx: -1,
     hitTargets: [],
     loading: false
@@ -156,123 +154,14 @@
   const isIntraday = (tf = ST.tf) => String(tf || "").startsWith("ts_");
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   const fmtPx = (v) => (v == null || !Number.isFinite(+v)) ? "--" : (+v >= 1000 ? (+v).toFixed(1) : (+v).toFixed(2));
-  // Regular and extended quotes arrive independently and can be incomplete.
-  const pctText = n => Number.isFinite(n) ? (n >= 0 ? "+" : "") + n.toFixed(2) + "%" : "—";
-  const parsePct = value => {
-    const number = parseFloat(value);
-    return Number.isFinite(number) ? number : null;
-  };
   const fmtVol = (v) => {
-    if (v == null) return "—";
     const n = +v || 0;
     if (n >= 1e8) return (n / 1e8).toFixed(2) + "亿";
     if (n >= 1e4) return (n / 1e4).toFixed(1) + "万";
     return String(Math.round(n));
   };
-  const upCol = () => ST.lightCanvas ? (ST.greenUp ? "#087d69" : "#ca3345") : (ST.greenUp ? "#28cda4" : "#ff606a");
-  const dnCol = () => ST.lightCanvas ? (ST.greenUp ? "#ca3345" : "#087d69") : (ST.greenUp ? "#ff606a" : "#28cda4");
-
-  function resolveItem(value) {
-    if (typeof value !== "string") return {...value};
-    const ticker = value.trim().toUpperCase();
-    return {...(CURATED_MAP.get(ticker) || {
-      ticker, qq: "us" + ticker + ".OQ", sina: "gb_" + ticker.toLowerCase(),
-      yahoo: ticker, name: ticker, isIdx: ticker.startsWith(".")
-    })};
-  }
-
-  const validOhlc = b => [b.o, b.h, b.l, b.c].every(x => Number.isFinite(x) && x > 0)
-    && b.h >= Math.max(b.o,b.c) && b.l <= Math.min(b.o,b.c);
-  const volumeOf = v => v != null && v !== "" && Number.isFinite(+v) && +v >= 0 ? +v : null;
-  const sampled = () => isIntraday() && !!ST.tsMeta?.sampled;
-  const useTsCandles = () => ST.intradayStyle === "candle" && !sampled();
-
-  // Display timestamps are exchange-local strings. Sina minute bars use close
-  // labels, Yahoo minute bars use open labels. Align on the completed interval.
-  function closeAt(b, tf = ST.tf) {
-    if (!b) return "";
-    const day = b.t.slice(0,10);
-    if (tf === "week") {
-      const dt = new Date(day+"T12:00:00Z");
-      dt.setUTCDate(dt.getUTCDate() + (5 - dt.getUTCDay() + 7) % 7);
-      return dt.toISOString().slice(0,10) + " 16:00";
-    }
-    if (tf === "day") return day + " 16:00";
-    if (!b.openLabel) return b.t.slice(0,16);
-    const end = new Date((b._tvTime + Number(tf.slice(1)) * 60) * 1000);
-    if (b.etHhmm >= "09:30" && b.etHhmm < "16:00" && end.getUTCHours() >= 16) return day + " 16:00";
-    return end.toISOString().slice(0,16).replace("T"," ");
-  }
-  function replayClock(bar, full, cutoff = "") {
-    const close = closeAt(bar);
-    const et = full && (cutoff || ST.resumeAt) || close;
-    if (!full) return ST.tf.startsWith("m") ? et.slice(5) : et.slice(0,10);
-    // Determine the actual offset on this date, including US daylight saving.
-    const wall = Date.parse(et.replace(" ","T") + ":00Z");
-    const guess = wall + 5 * 3600000;
-    const atGuess = getEtParts(new Date(guess));
-    const observed = Date.parse(atGuess.ymd+"T"+atGuess.hhmm+":00Z");
-    const bj = new Date(guess + wall - observed + 8 * 3600000).toISOString().slice(5,16).replace("T"," ");
-    const last = et !== close ? " · 末根 " + close.slice(5) + " ET" : "";
-    return "美东 " + et + "　北京 " + bj + last;
-  }
-  const replayCutoff = () => ST.studyAt || ST.reviewUntil;
-  const marketQuote = ticker => replayCutoff() ? null : ST.quotes.get(ticker);
-  const scanKey = () => [ST.ticker, ST.biMode, ST.extCandles, replayCutoff()].join("|");
-  const atOrBefore = (bars, tf, until) => until ? bars.filter(b => closeAt(b, tf) <= until) : bars;
-  function normalized(raw, tf) {
-    return TVC()?.normalizeBars ? TVC().normalizeBars(raw, tf.startsWith("m")) : raw;
-  }
-  async function getKlines(ticker, tf, force = false) {
-    if (!TF_LIST.some(t => t.id === tf) || isIntraday(tf)) return [];
-    const at = replayCutoff();
-    const raw = await fetchUsKlines(resolveItem(ticker), tf, force);
-    if (at !== replayCutoff()) return [];
-    const out = atOrBefore(normalized(raw, tf), tf, at);
-    if (raw._proxyEtf) out._proxyEtf = raw._proxyEtf;
-    return out;
-  }
-
-  function closedBars(bars, tf) {
-    const now = getEtParts();
-    const wall = now.ymd + " " + now.hhmm;
-    return atOrBefore(bars, tf, ST.reviewUntil && ST.reviewUntil < wall ? ST.reviewUntil : wall);
-  }
-
-  function installStudy() {
-    const shell = document.getElementById("usShell");
-    const trigger = document.getElementById("usStudyReplay");
-    if (!window.LongMaiStudyReplay) { trigger.hidden = true; return; }
-    TV.study = window.LongMaiStudyReplay.create({
-      shell, trigger, formatPrice: fmtPx, formatTime: replayClock, notify: showToast, minBars: 3,
-      getBars() {
-        if (ST.loading) { showToast("行情读取中"); return null; }
-        if (ST.reviewUntil && !ST.tvBars.length) {
-          loadTicker(ST.ticker, ST.tf, false, "");
-          return null;
-        }
-        if (isIntraday()) { showToast("请先选择 1 分钟至周 K 的完整 K 线周期"); return null; }
-        return closedBars(ST.tvBars, ST.tf);
-      },
-      onFrame(bars) {
-        if (ST.loading) return;
-        ST.studyAt = ST.resumeAt || closeAt(bars.at(-1));
-        ST.resumeAt = "";
-        renderTickerStrip();
-        ST.hoverIdx = -1;
-        hideHoverCard();
-        ST.mtfCache.clear();
-        if (ST.minProxyLabel) bars._proxyEtf = ST.minProxyLabel;
-        runAnalysis(bars);
-        shell.dispatchEvent(new Event("lm-replay-change", {bubbles:true}));
-      },
-      onExit() {
-        ST.studyAt = ST.reviewUntil = ST.resumeAt = "";
-        shell.dispatchEvent(new Event("lm-replay-change", {bubbles:true}));
-        loadTicker({ticker:ST.ticker,qq:ST.qq,sina:ST.sina,yahoo:ST.yahoo,name:ST.name,isIdx:ST.isIdx}, ST.tf);
-      }
-    });
-  }
+  const upCol = () => ST.greenUp ? "#10B981" : "#F23645";
+  const dnCol = () => ST.greenUp ? "#F23645" : "#089981";
 
   function savePrefs() {
     try {
@@ -297,12 +186,15 @@
   function getPalette() {
     return ST.lightCanvas
       ? { bg: "#FAFBFC", text: "#475569", grid: "rgba(15, 23, 42, 0.055)", border: "#CBD5E1", cross: "rgba(30, 41, 59, 0.45)", labelBg: "#0F172A" }
-      : { bg: "#0e1218", text: "#97a4b6", grid: "rgba(147,163,183,.09)", border: "#262e39", cross: "rgba(223,189,131,.6)", labelBg: "#374151" };
+      : { bg: "#0D111A", text: "#8B95A7", grid: "rgba(42, 48, 64, 0.65)", border: "#222938", cross: "rgba(209, 212, 220, 0.45)", labelBg: "#2E3548" };
   }
 
   // --- US Eastern Market Session Clock ---
   function getEtParts(dateObj = new Date()) {
-    const parts = etFormatter.formatToParts(dateObj);
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
+      weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
+    }).formatToParts(dateObj);
     const get = (t) => parts.find((p) => p.type === t)?.value || "";
     const hr = parseInt(get("hour"), 10) % 24;
     const mn = parseInt(get("minute"), 10);
@@ -315,11 +207,6 @@
     };
   }
 
-  const etFormatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
-      weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false
-    });
-
   function getUsSessionInfo() {
     const now = new Date();
     const et = getEtParts(now);
@@ -328,23 +215,23 @@
     }).format(now);
     const mins = et.mins, wd = et.wd;
 
-    let badge = "夜盘时段", tone = "night", code = "night";
+    let badge = "🌙 24h 夜盘交易", tone = "night", code = "night";
     if (wd === "Sat" || (wd === "Sun" && mins < 20 * 60) || (wd === "Fri" && mins >= 20 * 60)) {
-      badge = "周末休市"; tone = "off"; code = "off";
+      badge = "⏸ 周末休市"; tone = "off"; code = "off";
     } else if (mins >= 9 * 60 + 30 && mins < 16 * 60) {
-      badge = "常规盘"; tone = "live"; code = "reg";
+      badge = "🔔 盘中常规交易"; tone = "live"; code = "reg";
     } else if (mins >= 4 * 60 && mins < 9 * 60 + 30) {
-      badge = "盘前时段"; tone = "ext"; code = "pre";
+      badge = "🌅 盘前交易 (Pre)"; tone = "ext"; code = "pre";
     } else if (mins >= 16 * 60 && mins < 20 * 60) {
-      badge = "盘后时段"; tone = "ext"; code = "post";
+      badge = "🌆 盘后交易 (Post)"; tone = "ext"; code = "post";
     }
     return { etStr: `${et.wd} ${et.hhmm}:${String(et.sec).padStart(2, "0")}`, bjStr, badge, tone, code, et };
   }
 
   function classifyEtSession(hhmm) {
-    if (hhmm >= "09:30" && hhmm < "16:00") return "reg";
+    if (hhmm >= "09:30" && hhmm <= "16:00") return "reg";
     if (hhmm >= "04:00" && hhmm < "09:30") return "pre";
-    if (hhmm >= "16:00" && hhmm < "20:00") return "post";
+    if (hhmm > "16:00" && hhmm <= "20:00") return "post";
     return "night";
   }
 
@@ -426,7 +313,7 @@
   function calcAnchoredVwap(bars, chanRes) {
     const n = bars.length;
     const out = new Array(n).fill(null);
-    if (n < 10) return {arr: out, anchorIdx: -1};
+    if (n < 10) return out;
     // Anchor at last hub start if valid, otherwise lowest low in recent 120 bars
     let anchor = Math.max(0, n - 120);
     const lastHub = chanRes?.hubs?.[chanRes.hubs.length - 1];
@@ -441,9 +328,9 @@
     let pv = 0, vv = 0;
     for (let i = anchor; i < n; i++) {
       const tp = (bars[i].h + bars[i].l + bars[i].c) / 3;
-      const v = bars[i].v || 0;
+      const v = Math.max(1, bars[i].v || 1);
       pv += tp * v; vv += v;
-      out[i] = vv > 0 ? pv / vv : null;
+      out[i] = pv / vv;
     }
     return { arr: out, anchorIdx: anchor };
   }
@@ -474,8 +361,8 @@
 
   function parseQqRows(rows) {
     return (rows || []).map((r) => ({
-      t: String(r[0]), o: +r[1], c: +r[2], h: +r[3], l: +r[4], v: volumeOf(r[5])
-    })).filter(validOhlc);
+      t: String(r[0]), o: +r[1], c: +r[2], h: +r[3], l: +r[4], v: +r[5] || 0
+    })).filter((b) => Number.isFinite(b.c) && b.c > 0);
   }
 
   function qqCandidates(qqSym) {
@@ -535,9 +422,10 @@
     for (let i = 0; i < ts.length; i++) {
       const c = q.close?.[i];
       if (!Number.isFinite(c) || c <= 0) continue;
-      const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i];
-      if (!validOhlc({o,h,l,c})) continue;
-      const v = volumeOf(q.volume?.[i]);
+      const o = Number.isFinite(q.open?.[i]) ? q.open[i] : c;
+      const h = Number.isFinite(q.high?.[i]) ? q.high[i] : Math.max(o, c);
+      const l = Number.isFinite(q.low?.[i]) ? q.low[i] : Math.min(o, c);
+      const v = q.volume?.[i] || 0;
       const et = getEtParts(new Date(ts[i] * 1000));
       if (isDayOrWk) {
         bars.push({ t: et.ymd, o, h, l, c, v });
@@ -545,7 +433,7 @@
         const tvSec = etStrToTvSec(et.ymd, et.hhmm);
         bars.push({
           t: `${et.ymd} ${et.hhmm}`, _tvTime: tvSec, etDate: et.ymd, etHhmm: et.hhmm,
-          o, h, l, c, v, openLabel: true, session: classifyEtSession(et.hhmm)
+          o, h, l, c, v, session: classifyEtSession(et.hhmm)
         });
       }
     }
@@ -572,8 +460,8 @@
       if (Array.isArray(arr) && arr.length) {
         const out = arr.map((x) => ({
           t: String(x.d || "").slice(0, 16),
-          o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: volumeOf(x.v)
-        })).filter(validOhlc);
+          o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +x.v || 0
+        })).filter((b) => Number.isFinite(b.c) && b.c > 0);
         if (isIdxProxy) out._proxyEtf = cleanSym.toUpperCase();
         return out;
       }
@@ -598,13 +486,13 @@
         if (parts.length < 2) continue;
         const hhmm = `${parts[0].slice(0, 2)}:${parts[0].slice(2, 4)}`;
         const c = parseFloat(parts[1]);
-        const cumVol = volumeOf(parts[2]);
+        const cumVol = parseFloat(parts[2]) || prevCumVol;
         if (!Number.isFinite(c) || c <= 0) continue;
-        const dVol = cumVol == null || prevCumVol == null || cumVol < prevCumVol ? null : cumVol - prevCumVol;
-        prevCumVol = cumVol;
+        const dVol = Math.max(0, cumVol - prevCumVol);
+        prevCumVol = Math.max(prevCumVol, cumVol);
         bars.push({
           t: `${ymd} ${hhmm}`, _tvTime: etStrToTvSec(ymd, hhmm), etDate: ymd, etHhmm: hhmm,
-          c, v: dVol, sampled: true, session: "reg"
+          o: c, h: c, l: c, c, v: dVol || 100, session: "reg"
         });
       }
       return { bars, prevClose, pandata: sub.pandata || null, resolvedQq: sym, ymd };
@@ -631,13 +519,13 @@
           if (p.length < 2) continue;
           const hhmm = `${p[0].slice(0, 2)}:${p[0].slice(2, 4)}`;
           const c = parseFloat(p[1]);
-          const cum = volumeOf(p[2]);
+          const cum = parseFloat(p[2]) || prevCum;
           if (!Number.isFinite(c) || c <= 0) continue;
-          const dv = cum == null || prevCum == null || cum < prevCum ? null : cum - prevCum;
-          prevCum = cum;
+          const dv = Math.max(0, cum - prevCum);
+          prevCum = Math.max(prevCum, cum);
           bars.push({
             t: `${ymd} ${hhmm}`, _tvTime: etStrToTvSec(ymd, hhmm), etDate: ymd, etHhmm: hhmm,
-            c, v: dv, sampled: true, session: "reg"
+            o: c, h: c, l: c, c, v: dv || 100, session: "reg"
           });
         }
       }
@@ -675,7 +563,7 @@
     const pd = qqMin?.pandata || qq5d?.pandata;
     if (pd?.last) {
       const lp = parseFloat(pd.last) || 0;
-      const lpct = parsePct(pd.pct);
+      const lpct = parseFloat(pd.pct) || 0;
       const tag = pd.tag || "before";
       const sCode = tag === "after" ? "post" : (tag === "night" ? "night" : "pre");
       const pt = String(pd.time || "");
@@ -687,7 +575,6 @@
         ST.quotes.set(item.ticker.toUpperCase(), {
           ...curQ,
           px: curQ.px || (qqMin?.bars?.at(-1)?.c || qq5d?.bars?.at(-1)?.c || 0),
-          regTime: curQ.regTime || qqMin?.bars?.at(-1)?.t || qq5d?.bars?.at(-1)?.t || "",
           extPx: lp, extPct: lpct, extChg: parseFloat(pd.netchange) || 0,
           extVol: parseFloat(pd.volume) || 0, extTime: pt, extTag: sCode,
           source: ST.gatewayUrl ? "实时含盘前/盘后/夜盘" : "免配置盘前/盘后直连"
@@ -700,7 +587,7 @@
     const isNewPreDay = !!(pd?.time && qqMin?.ymd && String(pd.time).slice(0, 10) > qqMin.ymd);
     const prevClose = (isNewPreDay && (mode === "ts_pre" || mode === "ts_night") && lastRegBarC > 0)
       ? lastRegBarC
-      : (qqMin?.prevClose || qq5d?.prevClose || latestQuote?.prev || 0);
+      : (qqMin?.prevClose || qq5d?.prevClose || yahooRes?.prevClose || latestQuote?.prev || latestQuote?.px || 0);
 
     const map = new Map();
     const putBar = (b) => { if (b && b._tvTime && b.c > 0) map.set(b._tvTime, b); };
@@ -727,21 +614,21 @@
 
     // 2. Merge local real-time tape ticks (delta volume only!) for 24h Overnight / Pre / Post
     const tapeMap = readTapeMap();
-    const fiveDayDates = mode === "ts_5d"
-      ? new Set([...new Set([...map.values()].map(b => b.etDate))].sort().slice(-5)) : null;
     const prefix = `${item.ticker.toUpperCase()}_`;
     Object.keys(tapeMap).filter((k) => k.startsWith(prefix)).sort().forEach((k) => {
       (tapeMap[k] || []).forEach((tp) => {
-        if (fiveDayDates && !fiveDayDates.has(tp.etDate)) return;
         const allow = (mode === "ts_all")
           || (mode === "ts_5d" && ST.extCandles)
           || (mode === "ts_pre" && tp.session === "pre")
           || (mode === "ts_post" && tp.session === "post")
           || (mode === "ts_night" && tp.session === "night");
         if (!allow) return;
-        // Full candles win over remembered sample quotes at the same minute.
+        // Do NOT overwrite an existing Yahoo bar that already has OHLC; only append newer/missing live ticks!
         const ex = map.get(tp._tvTime);
-        if (!ex) putBar({...tp, sampled:true});
+        if (!ex) putBar(tp);
+        else if (tp._tvTime >= (Array.from(map.keys()).pop() || 0)) {
+          ex.c = tp.c; ex.h = Math.max(ex.h, tp.c); ex.l = Math.min(ex.l, tp.c);
+        }
       });
     });
 
@@ -749,21 +636,28 @@
     let allBars = Array.from(map.values()).sort((a, b) => a._tvTime - b._tvTime);
     if (mode === "ts_pre") {
       const pre = allBars.filter((b) => b.session === "pre");
-      allBars = pre;
+      allBars = pre.length ? pre : allBars.slice(-1);
     } else if (mode === "ts_reg") {
       allBars = allBars.filter((b) => b.session === "reg");
     } else if (mode === "ts_post") {
       const post = allBars.filter((b) => b.session === "post");
-      allBars = post;
+      allBars = post.length ? post : allBars.slice(-1);
     } else if (mode === "ts_night") {
-      // A single overnight quote is one observation, never a synthetic
-      // midnight trade at the preceding regular close.
-      allBars = allBars.filter(b => b.session === "night");
-      if (!allBars.length && latestQuote?.nightPx > 0 && latestQuote.nightTs > 0) {
-        const time = getEtParts(new Date(latestQuote.nightTs * 1000));
-        allBars.push({t: time.ymd + " " + time.hhmm, _tvTime: etStrToTvSec(time.ymd,time.hhmm),
-          etDate:time.ymd, etHhmm:time.hhmm, c:latestQuote.nightPx,
-          v:null, sampled:true, session:"night"});
+      const nt = allBars.filter((b) => b.session === "night");
+      if (nt.length >= 2) {
+        allBars = nt;
+      } else {
+        const anchors = [];
+        const baseYmd = etNow.ymd;
+        const nPx = latestQuote?.nightPx || (latestQuote?.extTag === "night" ? latestQuote.extPx : 0);
+        const regClose = latestQuote?.px || prevClose;
+        if (regClose > 0 && nPx > 0) {
+          const t0 = etStrToTvSec(baseYmd, "00:00");
+          const t1 = latestQuote?.nightTs ? etStrToTvSec(getEtParts(new Date(latestQuote.nightTs * 1000)).ymd, getEtParts(new Date(latestQuote.nightTs * 1000)).hhmm) : etStrToTvSec(baseYmd, etNow.hhmm);
+          anchors.push({ t: `${baseYmd} 夜盘基准`, _tvTime: Math.min(t0, t1 - 60), etDate: baseYmd, etHhmm: "00:00", o: regClose, h: regClose, l: regClose, c: regClose, v: 0, session: "night" });
+          anchors.push({ t: `${baseYmd} 夜盘最新`, _tvTime: t1, etDate: baseYmd, etHhmm: etNow.hhmm, o: nPx, h: latestQuote.nightHigh || nPx, l: latestQuote.nightLow || nPx, c: nPx, v: 0, session: "night" });
+        }
+        allBars = nt.length ? nt : (anchors.length ? anchors : (qqMin?.bars || []));
       }
     }
 
@@ -784,33 +678,23 @@
     }
 
     // Accurate Prev Close: if latest bar is Pre/Night on a trading day AFTER the latest Regular bar, use latest Regular close!
-    // The Yahoo chartPreviousClose refers to the start of the requested
-    // range, not the session currently under the pointer.
-    const closes = new Map();
-    for (const b of yahooRes?.bars || []) if (b.session === "reg") closes.set(b.etDate,b.c);
-    for (const b of allBars) if (b.session === "reg") closes.set(b.etDate,b.c);
-    const sessionDates = [...closes.keys()].sort();
-    const previous = day => closes.get(sessionDates.findLast(d => d < day));
-    let finalPrevClose = prevClose || previous(lastD);
+    let finalPrevClose = prevClose;
     const lastBar = allBars[allBars.length - 1];
-    if (lastBar?.session === "night" && lastBar.etHhmm >= "20:00") {
-      finalPrevClose = closes.get(lastD) || lastRegBarC || latestQuote?.px || finalPrevClose;
-    } else if (lastBar && (lastBar.session === "pre" || lastBar.session === "night")) {
-      // During a regular session a current quote cannot replace the prior close.
-      finalPrevClose = previous(lastD) || (lastD > qqMin?.ymd ? lastRegBarC : 0) || finalPrevClose;
+    const lastRegBar = [...allBars].reverse().find((b) => b.session === "reg");
+    const newPreOrNight = lastBar && (lastBar.session === "pre" || lastBar.session === "night")
+      && (!lastRegBar || lastBar.etDate > lastRegBar.etDate);
+    if (newPreOrNight) {
+      finalPrevClose = latestQuote?.px || lastRegBar?.c || lastRegBarC || prevClose;
+    } else if (lastRegBar && latestQuote?.prev > 0 && mode !== "ts_5d") {
+      finalPrevClose = latestQuote.prev;
     }
-    // The source cache is shared with other session views. Store each
-    // point's baseline on a copy, never on a cached OHLC bar.
-    allBars = allBars.map(b => ({...b, prevClose: b.session === "night" && b.etHhmm >= "20:00"
-      ? closes.get(b.etDate) || (b.etDate === lastD ? finalPrevClose : null)
-      : previous(b.etDate) || (b.etDate === lastD ? prevClose || finalPrevClose : null)}));
 
     const vwapArr = computeIntradayVwap(allBars, true);
     const rawNv = latestQuote?.nightVwap || 0;
     const validNv = (rawNv > 0 && latestQuote?.nightLow > 0 && latestQuote?.nightHigh > 0 && rawNv >= latestQuote.nightLow * 0.92 && rawNv <= latestQuote.nightHigh * 1.08) ? rawNv : 0;
     const nightSummary = (latestQuote && (latestQuote.nightPx > 0 || latestQuote.nightHigh > 0)) ? {
       px: latestQuote.nightPx || latestQuote.extPx,
-      pct: latestQuote.nightPct ?? latestQuote.extPct,
+      pct: latestQuote.nightPct ?? latestQuote.extPct ?? 0,
       high: latestQuote.nightHigh || 0,
       low: latestQuote.nightLow || 0,
       vol: latestQuote.nightVol || 0,
@@ -823,8 +707,7 @@
       bars: allBars,
       meta: {
         mode,
-        sampled: allBars.some(b => b.sampled),
-        prevClose: finalPrevClose || 0,
+        prevClose: finalPrevClose || allBars[0]?.c || 0,
         vwapArr,
         focusStart,
         daysCount: dates.length || 1,
@@ -837,26 +720,29 @@
     };
   }
 
-  // Never invent volume. A quote-only session without volume has no VWAP.
+  // Session-aware VWAP / TWAP: resets daily & at Regular open; uses smooth TWAP when Yahoo pre/post bars have 0 volume (prevents cliff-drop!)
   function computeIntradayVwap(bars, resetDaily = true) {
     const out = new Array(bars.length).fill(null);
     if (!bars.length) return out;
 
-    // Reset at session boundaries. With samples weight only observed prices.
+    // Group contiguous (etDate + reg/ext) segments so each segment picks true VWAP if it has real volume, or smooth TWAP if volume=0
     let segStart = 0;
     const flushSeg = (s, e) => {
+      let nonzero = 0;
+      for (let i = s; i <= e; i++) if ((bars[i].v || 0) > 0) nonzero++;
+      const useVol = nonzero >= Math.max(2, Math.floor((e - s + 1) * 0.2));
       let pv = 0, vv = 0;
       for (let i = s; i <= e; i++) {
-        const tp = bars[i].sampled ? bars[i].c : (bars[i].h + bars[i].l + bars[i].c) / 3;
-        const w = bars[i].v || 0;
+        const tp = (bars[i].h + bars[i].l + bars[i].c) / 3;
+        const w = useVol ? Math.max(1, bars[i].v || 0) : 1;
         pv += tp * w; vv += w;
-        out[i] = vv > 0 ? pv / vv : null;
+        out[i] = pv / vv;
       }
     };
     for (let i = 1; i < bars.length; i++) {
       const prev = bars[i - 1], cur = bars[i];
       const dateChanged = resetDaily && cur.etDate && prev.etDate && cur.etDate !== prev.etDate;
-      const sessChanged = cur.session !== prev.session;
+      const sessChanged = (cur.session === "reg") !== (prev.session === "reg");
       if (dateChanged || sessChanged) {
         flushSeg(segStart, i - 1);
         segStart = i;
@@ -907,7 +793,6 @@
 
   // --- Batch Real-Time Quote Poller (Gateway Full 24h Overnight OR Zero-Config Tencent Regular + Live Pre/Post pandata!) ---
   async function pollUsQuotes() {
-    if (replayCutoff()) return;
     const items = [...ALL_CURATED];
     if (!CURATED_MAP.has(ST.ticker.toUpperCase())) {
       items.push({ ticker: ST.ticker, qq: ST.qq, sina: ST.sina, name: ST.name });
@@ -926,15 +811,15 @@
           const tk = it.ticker.toUpperCase();
           const nightPx = q.nightPx || 0;
           const extPx = q.extPx || nightPx;
-          const extPct = parsePct(q.extPx ? q.extPct : q.nightPct);
+          const extPct = q.extPx ? q.extPct : (q.nightPct || 0);
           const extTag = si.code === "night" ? "night" : (si.code === "post" ? "post" : (si.code === "pre" ? "pre" : (nightPx > 0 ? "night" : "pre")));
           const rawNv = q.nightVwap || 0;
           const validNv = (rawNv > 0 && q.nightLow > 0 && q.nightHigh > 0 && rawNv >= q.nightLow * 0.92 && rawNv <= q.nightHigh * 1.08) ? rawNv : 0;
           ST.quotes.set(tk, {
-            px: q.px, pct: parsePct(q.pct), chg: q.chg, vol: q.vol, prev: q.prev || 0,
+            px: q.px, pct: q.pct, chg: q.chg, vol: q.vol, prev: q.prev || 0,
             extPx, extPct, extChg: q.extChg || 0, extTime: q.extTime || "", extVol: q.extVol || 0,
             extTag, regTime: q.regTime || "",
-            nightPx, nightPct: parsePct(q.nightPct), nightHigh: q.nightHigh || 0, nightLow: q.nightLow || 0,
+            nightPx, nightPct: q.nightPct || 0, nightHigh: q.nightHigh || 0, nightLow: q.nightLow || 0,
             nightVol: q.nightVol || 0, nightAmt: q.nightAmt || 0, nightVwap: validNv, nightTs: q.nightTs || 0,
             source: "实时含盘前/盘后/夜盘"
           });
@@ -964,7 +849,7 @@
           const tk = rawKey.startsWith(".") ? rawKey : rawKey.split(".")[0];
           const px = parseFloat(f[3]) || 0;
           const prev = parseFloat(f[4]) || 0;
-          const pct = parsePct(f[32]);
+          const pct = parseFloat(f[32]) || 0;
           if (px > 0) {
             const old = ST.quotes.get(tk) || {};
             ST.quotes.set(tk, {
@@ -978,16 +863,14 @@
 
     //    2b) Zero-Config Live Pre-Market / After-Hours pandata via Tencent UsMinute/query (ACAO: *) for active ticker + core mega-caps!
     const extBatch = new Set([ST.ticker.toUpperCase(), ...EXT_DIRECT_TOP]);
-    const active = ST.ticker.toUpperCase();
-    const extTargets = items.filter(x => !x.isIdx && extBatch.has(x.ticker.toUpperCase()))
-      .sort((a,b) => Number(b.ticker === active) - Number(a.ticker === active)).slice(0,10);
+    const extTargets = items.filter((x) => !x.isIdx && extBatch.has(x.ticker.toUpperCase())).slice(0, 10);
     await Promise.allSettled(extTargets.map(async (it) => {
       const j = await fetchJsonSafe(`https://web.ifzq.gtimg.cn/appstock/app/UsMinute/query?code=${encodeURIComponent(it.qq)}`, 5000);
       const pd = j?.data?.[it.qq]?.pandata;
       if (!pd || !pd.last) return;
       const tk = it.ticker.toUpperCase();
       const lp = parseFloat(pd.last) || 0;
-      const lpct = parsePct(pd.pct);
+      const lpct = parseFloat(pd.pct) || 0;
       if (lp <= 0) return;
       const sCode = pd.tag === "after" ? "post" : (pd.tag === "night" ? "night" : "pre");
       const old = ST.quotes.get(tk) || {};
@@ -1011,18 +894,12 @@
 
   // --- Real-Time Tick Extension (Futu-style live breathing curve every 3.5s with ZERO flicker!) ---
   function pushLiveTickToChart() {
-    if (TV.study?.active() || !TV.mainChart || !ST.tvBars.length || ST.loading) return;
-    const q = marketQuote(ST.ticker.toUpperCase());
+    if (!TV.mainChart || !ST.tvBars.length || ST.loading) return;
+    const q = ST.quotes.get(ST.ticker.toUpperCase());
     if (!q) return;
     const si = getUsSessionInfo();
     if (si.code === "off") return;
-    // Never stamp an old pre-/post-market quote as a fresh trade.
-    const livePx = si.code === "reg" ? q.px : q.extTag === si.code ? q.extPx : 0;
-    const asOf = si.code === "reg" ? q.regTime : q.extTime;
-    const rawTime = String(asOf || "").replace(/\D/g, "");
-    if (rawTime.length >= 12 &&
-        rawTime.slice(0,12) !== (si.et.ymd + si.et.hhmm).replace(/\D/g, "")) return;
-    if (!asOf) return;
+    const livePx = si.code === "reg" ? q.px : (q.extPx || q.nightPx || 0);
     if (!livePx || livePx <= 0) return;
 
     // Only extend when current live session matches viewed mode
@@ -1043,19 +920,22 @@
 
       let bar;
       if (tvSec === last._tvTime) {
-        if (!last.sampled) return;
-        last.c = livePx;
+        last.c = livePx; last.h = Math.max(last.h, livePx); last.l = Math.min(last.l, livePx);
         bar = last;
       } else {
-        // Keep complete gateway bars intact until the next source refresh.
-        if (!sampled()) return;
-        bar = { t: `${ymd} ${hhmm}`, _tvTime: tvSec, etDate: ymd, etHhmm: hhmm, c: livePx, v: null, sampled:true, session: si.code };
+        bar = { t: `${ymd} ${hhmm}`, _tvTime: tvSec, etDate: ymd, etHhmm: hhmm, o: livePx, h: livePx, l: livePx, c: livePx, v: 0, session: si.code };
         ST.tvBars.push(bar);
-        const sameSession = last.session === si.code && last.etDate === ymd;
-        ST.tsMeta.vwapArr.push(sameSession ? ST.tsMeta.vwapArr.at(-1) ?? null : null);
+        if (ST.tsMeta?.vwapArr) {
+          const prevV = ST.tsMeta.vwapArr[ST.tsMeta.vwapArr.length - 1] || livePx;
+          ST.tsMeta.vwapArr.push((prevV * 20 + livePx) / 21);
+        }
       }
       try {
-        TV.tsArea?.update({ time: bar._tvTime, value: bar.c });
+        if (ST.intradayStyle === "candle") {
+          TV.candle?.update({ time: bar._tvTime, open: bar.o, high: bar.h, low: bar.l, close: bar.c });
+        } else {
+          TV.tsArea?.update({ time: bar._tvTime, value: bar.c });
+        }
         const lv = ST.tsMeta?.vwapArr?.[ST.tsMeta.vwapArr.length - 1];
         if (lv != null && Number.isFinite(lv)) TV.tsVwap?.update({ time: bar._tvTime, value: lv });
         TV.subMgr?.updateLiveTick(bar);
@@ -1101,7 +981,7 @@
     const H1 = Math.max(240, mMount.clientHeight || 360);
 
     const common = {
-      layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 11.5 },
+      layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 10.2 },
       grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
       crosshair: {
         mode: lwc.CrosshairMode.Normal,
@@ -1182,7 +1062,7 @@
         mountEl: mMount,
         getChart: () => TV.mainChart,
         getContext: () => ({
-          market: "us", cutoff: replayCutoff(),
+          market: "us",
           isDaily: ST.tf === "day",
           sym: ST.ticker,
           code: ST.ticker,
@@ -1197,7 +1077,6 @@
       { id: "ma", name: "MA 均线系统", desc: "短线 5/10/20/60 或机构 EMA20/SMA50/SMA200" },
       { id: "chipBar", name: "🎯 日K筹码信息条", tag: "推荐", desc: "无遮挡展示获利盘%/均本/主峰/90%集中度/套牢盘（随光标动态更新）" },
       { id: "avwap", name: "锚定 AVWAP 机构成本线", desc: "从最近大低点/中枢锚定的成交量加权成本" },
-      { id: "fractals", name: "缠论 · 顶底分型", desc: "区分极值 K 线和右侧确认 K 线" },
       { id: "strokes", name: "缠论 · 笔", desc: "顶底分型连线，刻画最小波段结构" },
       { id: "segments", name: "缠论 · 线段", desc: "高一级趋势特征序列线段" },
       { id: "hubs", name: "缠论 · 笔中枢 [ZD/ZG]", desc: "三笔重叠震荡区间与压力支撑线" },
@@ -1231,18 +1110,18 @@
           ST.layers[id] = !ST.layers[id];
           savePrefs();
           if (id === "ma" || id === "boll" || id === "avwap") syncMaLines();
-          if (id === "hubs") applyMainPriceLines();
-          if (id === "chipBar" || id === "ma" || id === "avwap") updateHuds(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, ST.tvBars.length - 1));
+          if (id === "hubs") clearMainPriceLines();
+          if (id === "chipBar") updateHuds(ST.hoverIdx >= 0 ? ST.hoverIdx : Math.max(0, ST.tvBars.length - 1));
           syncHeaderUI();
           scheduleOverlay();
         },
         onMainPreset: (preset) => {
           if (preset === "clean") {
-            Object.assign(ST.layers, { ma: true, chipBar: true, avwap: false, fractals: false, strokes: false, segments: false, hubs: false, quasiHubs: false, segHubs: false, signals: false, trends: false, futurePaths: false, gaps: false, timingSigs: false, boll: false, supertrend: false, chip: false });
+            Object.assign(ST.layers, { ma: true, chipBar: true, avwap: false, strokes: false, segments: false, hubs: false, quasiHubs: false, segHubs: false, signals: false, trends: false, futurePaths: false, gaps: false, timingSigs: false, boll: false, supertrend: false, chip: false });
           } else if (preset === "chan") {
-            Object.assign(ST.layers, { ma: true, chipBar: true, avwap: true, fractals: true, strokes: true, segments: false, hubs: true, quasiHubs: false, segHubs: false, signals: true, trends: false, futurePaths: false, gaps: false, timingSigs: false, boll: false, supertrend: false, chip: false });
+            Object.assign(ST.layers, { ma: true, chipBar: true, avwap: true, strokes: true, segments: false, hubs: true, quasiHubs: false, segHubs: false, signals: true, trends: false, futurePaths: false, gaps: false, timingSigs: false, boll: false, supertrend: false, chip: false });
           } else if (preset === "full") {
-            Object.assign(ST.layers, { ma: true, chipBar: true, avwap: true, fractals: true, strokes: true, segments: true, hubs: true, quasiHubs: true, segHubs: false, signals: true, trends: true, futurePaths: true, gaps: true, timingSigs: true, boll: false, supertrend: false, chip: false });
+            Object.assign(ST.layers, { ma: true, chipBar: true, avwap: true, strokes: true, segments: true, hubs: true, quasiHubs: true, segHubs: false, signals: true, trends: true, futurePaths: true, gaps: true, timingSigs: true, boll: false, supertrend: false, chip: false });
           }
           savePrefs();
           syncMaLines();
@@ -1294,20 +1173,14 @@
     TV.priceLines = [];
   }
 
-  function priceForSession(q, fallback = 0) {
-    if (q?.extPx > 0) {
-      const now = getUsSessionInfo();
-      if (q.extTag === now.code && String(q.extTime || "").startsWith(now.et.ymd)) return q.extPx;
-    }
-    return q?.px || fallback;
-  }
-
   function getCostRefPx() {
-    return priceForSession(marketQuote(ST.ticker.toUpperCase()), ST.tvBars.at(-1)?.c);
+    const q = ST.quotes.get(ST.ticker.toUpperCase());
+    const lastC = ST.tvBars[ST.tvBars.length - 1]?.c || 0;
+    return q?.extPx || q?.px || lastC || 0;
   }
 
   function getActivePriceSeries() {
-    return (isIntraday() && !useTsCandles()) ? TV.tsArea : TV.candle;
+    return (isIntraday() && ST.intradayStyle !== "candle") ? TV.tsArea : TV.candle;
   }
 
   function applyMainPriceLines() {
@@ -1323,30 +1196,26 @@
       if (pc > 0) {
         TV.priceLines.push(activeSeries.createPriceLine({
           price: pc, color: "#94A3B8", lineWidth: 1, lineStyle: lwc.LineStyle.Dotted,
-          axisLabelVisible: true, title: "昨收"
+          axisLabelVisible: true, title: `昨收 ${fmtPx(pc)}`
         }));
       }
       if (ST.tf === "ts_night" && ST.tsMeta?.nightSummary) {
         const ns = ST.tsMeta.nightSummary;
-        if (ns.high > 0) TV.priceLines.push(activeSeries.createPriceLine({ price: ns.high, color: "#F59E0B", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "夜盘高" }));
-        if (ns.low > 0) TV.priceLines.push(activeSeries.createPriceLine({ price: ns.low, color: "#38BDF8", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "夜盘低" }));
-        if (ns.vwap > 0) TV.priceLines.push(activeSeries.createPriceLine({ price: ns.vwap, color: "#A855F7", lineWidth: 1.2, lineStyle: lwc.LineStyle.Solid, axisLabelVisible: true, title: "夜盘均价" }));
+        if (ns.high > 0) TV.priceLines.push(activeSeries.createPriceLine({ price: ns.high, color: "#F59E0B", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: `夜盘高 ${fmtPx(ns.high)}` }));
+        if (ns.low > 0) TV.priceLines.push(activeSeries.createPriceLine({ price: ns.low, color: "#38BDF8", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: `夜盘低 ${fmtPx(ns.low)}` }));
+        if (ns.vwap > 0) TV.priceLines.push(activeSeries.createPriceLine({ price: ns.vwap, color: "#A855F7", lineWidth: 1.2, lineStyle: lwc.LineStyle.Solid, axisLabelVisible: true, title: `夜盘均价 ${fmtPx(ns.vwap)}` }));
       }
     }
 
     const showChan = !isIntraday() || !ST.intradayClean;
     const hub = ST.chanRes?.diag?.lastHub;
     if (showChan && hub && ST.layers.hubs) {
-      const zone = ST.lightCanvas ? "#95672d" : "#dfbd83";
-      for (const [price, title] of [[hub.zg,"ZG 上沿"],[hub.zd,"ZD 下沿"]]) {
-        TV.priceLines.push(activeSeries.createPriceLine({
-          price:+price.toFixed(2), color:zone, lineWidth:1, lineStyle:lwc.LineStyle.Dashed, axisLabelVisible:true, title
-        }));
-      }
+      TV.priceLines.push(activeSeries.createPriceLine({ price: hub.zg, color: "#F59E0B", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZG压力" }));
+      TV.priceLines.push(activeSeries.createPriceLine({ price: hub.zd, color: "#38BDF8", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZD支撑" }));
     }
 
     // Universal Position Cost-Basis Line (works in BOTH Intraday 分时 & K-line!)
-    const costObj = !ST.isIdx && !replayCutoff() ? TVC()?.CostStore?.get?.("US", ST.ticker) : null;
+    const costObj = !ST.isIdx ? TVC()?.CostStore?.get?.("US", ST.ticker) : null;
     if (costObj) {
       const cl = TVC().CostStore.applyPriceLine(activeSeries, lwc, curPx, costObj, "$", ST.greenUp);
       if (cl) TV.priceLines.push(cl);
@@ -1376,19 +1245,11 @@
     scheduleOverlay();
   }
 
-  function syncMaLines() {
-    applyMaSeries();
-    const on = !isIntraday() || !ST.intradayClean;
-    [TV.bollU,TV.bollM,TV.bollL].forEach(s => s?.applyOptions({visible:on && !!ST.layers.boll}));
-    TV.avwapLine?.applyOptions({visible:on && !!ST.layers.avwap});
-    applyMainPriceLines();
-  }
-
   function applyMaSeries() {
     const bars = ST.tvBars, R = ST.chanRes;
     if (!TV.maLines.ma1) return;
     const clearAllMa = () => Object.values(TV.maLines).forEach((s) => { s.setData([]); s.applyOptions({ visible: false }); });
-    if (!bars.length || bars.length < 5) { clearAllMa(); return; }
+    if (!bars.length || bars.length < 20) { clearAllMa(); return; }
     const show = (!isIntraday() || !ST.intradayClean) && !!ST.layers.ma;
     if (ST.maPreset === "inst" && ST.instMa) {
       TV.maLines.ma1.applyOptions({ color: "#38BDF8", visible: show }); // EMA20
@@ -1399,13 +1260,6 @@
       pushLine(TV.maLines.ma1, bars, ST.instMa.ema20);
       pushLine(TV.maLines.ma2, bars, ST.instMa.sma50);
       pushLine(TV.maLines.ma3, bars, ST.instMa.sma200);
-    } else if (sampled()) {
-      const closes = bars.map(b => b.c);
-      [5,10,20,60].forEach((period,i) => {
-        const ser = TV.maLines["ma" + (i+1)];
-        ser.applyOptions({visible:show, color:["#F59E0B","#38BDF8","#A855F7","#EC4899"][i]});
-        pushLine(ser, bars, calcSma(closes,period));
-      });
     } else if (R?.ind) {
       TV.maLines.ma1.applyOptions({ color: "#F59E0B", visible: show });
       TV.maLines.ma2.applyOptions({ color: "#38BDF8", visible: show });
@@ -1441,29 +1295,14 @@
   }
 
   // --- Main Render Dispatcher (Intraday 分时 / 5日 Mode with Full 108-Lesson Chan + Technical Indicators!) ---
-  function clearPlot() {
-    clearMainPriceLines();
-    [TV.candle, TV.volBg, TV.tsArea, TV.tsVwap, TV.avwapLine, TV.bollU, TV.bollL, TV.bollM,
-      ...Object.values(TV.maLines), DUAL.candle, DUAL.ma5, DUAL.ma10].forEach(s => s?.setData([]));
-    TV.subMgr?.setData({bars:[],chanRes:null,tmRes:null,rsData:null});
-    const hud = document.getElementById("usMainHud");
-    if (hud) hud.textContent = "";
-    const chips = document.getElementById("usChipBar");
-    if (chips) chips.hidden = true;
-    const cv = document.getElementById("usMainOverlay");
-    if (cv) cv.getContext("2d").clearRect(0,0,cv.width,cv.height);
-    TV.replayHook?.updateHoveredDate(null, false);
-  }
-
   function renderIntradayView(bars, meta, keepView = false) {
-    if (!bars.length) clearPlot();
     ST.tvBars = bars;
     ST.tsMeta = meta;
     ST.rsData = null;
-    ST.chanRes = (!meta.sampled && bars.length >= 20 && CE())
+    ST.chanRes = (bars.length >= 20 && CE())
       ? CE().analyze(bars, { biMode: ST.biMode, allowGapBi: true, code: ST.ticker, isIdx: ST.isIdx, tf: ST.tf })
       : null;
-    ST.tmRes = !meta.sampled && bars.length >= 25 ? (TE()?.analyze(bars, { isMin: true, isUS: true }) || null) : null;
+    ST.tmRes = bars.length >= 25 ? (TE()?.analyze(bars, { isMin: true, isUS: true }) || null) : null;
 
     const closes = bars.map((b) => b.c);
     ST.instMa = bars.length >= 20 ? { ema20: calcEma(closes, 20), sma50: calcSma(closes, 50), sma200: calcSma(closes, 200) } : null;
@@ -1472,7 +1311,7 @@
     initCharts();
     if (TV.mainChart && TV.tsArea && TV.candle && bars.length) {
       clearMainPriceLines();
-      const useCandle = useTsCandles();
+      const useCandle = ST.intradayStyle === "candle";
       const showInd = !ST.intradayClean;
       const lastC = bars[bars.length - 1].c;
       const pc = meta?.prevClose || bars[0].c;
@@ -1523,7 +1362,7 @@
       // Feed ALL active dynamic sub-panes cleanly (100% isolated per indicator, ZERO stale series!)
       TV.subMgr?.setData({
         bars, chanRes: ST.chanRes, tmRes: ST.tmRes, rsData: null,
-        isMin: true, isIntraday: true, sampled: meta.sampled, prevClose: pc
+        isMin: true, isIntraday: true, prevClose: pc
       }, keepView);
 
       if (!keepView) {
@@ -1547,18 +1386,14 @@
   }
 
   async function runAnalysis(rawBars, keepView = false) {
-    if (!rawBars?.length || !CE()) {
-      ST.tvBars = []; ST.chanRes = null; ST.tmRes = null; ST.minProxyLabel = ""; ST.tsMeta = null;
-      clearPlot(); syncHeaderUI(); renderDock(); return;
-    }
+    if (!rawBars?.length || !CE()) { ST.tvBars = []; ST.chanRes = null; ST.tmRes = null; ST.minProxyLabel = ""; syncHeaderUI(); renderDock(); return; }
     const isMin = ST.tf.startsWith("m");
     ST.minProxyLabel = (isMin && rawBars._proxyEtf) ? rawBars._proxyEtf : "";
-    const tvBars = normalized(rawBars,ST.tf);
+    const tvBars = TVC()?.normalizeBars ? TVC().normalizeBars(rawBars, isMin) : rawBars;
     ST.tvBars = tvBars;
     ST.tsMeta = null;
     ST.rsData = null;
     ST.chanRes = CE().analyze(tvBars, { biMode: ST.biMode, allowGapBi: true, code: ST.ticker, isIdx: ST.isIdx, tf: ST.tf });
-    TV.study?.status(ST.chanRes);
     ST.tmRes = TE()?.analyze(tvBars, { isMin, isUS: true }) || null;
 
     const closes = tvBars.map((b) => b.c);
@@ -1626,7 +1461,7 @@
     // Hydrate RS vs QQQ asynchronously if needed
     const curTk = ST.ticker, curTf = ST.tf;
     computeRsVsQqq(tvBars, curTf).then((rsObj) => {
-      if (ST.tvBars === tvBars && ST.ticker === curTk && ST.tf === curTf && !isIntraday()) {
+      if (ST.ticker === curTk && ST.tf === curTf && !isIntraday()) {
         ST.rsData = rsObj;
         TV.subMgr?.updateRsData(rsObj);
       }
@@ -1649,11 +1484,11 @@
     for (let i = start; i <= end; i++) {
       const s = bars[i].session || "reg";
       const prev = segs[segs.length - 1];
-      if (prev && prev.s === s && bars[prev.from].etDate === bars[i].etDate) prev.to = i;
+      if (prev && prev.s === s) prev.to = i;
       else segs.push({ s, from: i, to: i });
     }
-    const labels = { night: "夜盘", pre: "盘前", reg: "盘中", post: "盘后" };
-    let lastSessLblRight = 46, lastDateRight = 30;
+    const labels = { night: "🌙 夜盘", pre: "🌅 盘前", reg: "🔔 盘中", post: "🌆 盘后" };
+    let lastSessLblRight = 46;
     for (const seg of segs) {
       const x1 = xOf(seg.from), x2 = xOf(seg.to);
       if (x1 == null || x2 == null) continue;
@@ -1674,13 +1509,11 @@
         ctx.setLineDash(dayChanged ? [4, 3] : [3, 3]);
         ctx.beginPath(); ctx.moveTo(rx, 0); ctx.lineTo(rx, H); ctx.stroke();
         ctx.setLineDash([]);
-        if (dayChanged && rx > lastDateRight + 6 && rx < plotW - 44) {
+        if (dayChanged && rx > 36 && rx < plotW - 44) {
           ctx.font = "800 9.2px 'JetBrains Mono', Inter, sans-serif";
           ctx.fillStyle = ST.lightCanvas ? "rgba(79,70,229,0.78)" : "rgba(165,180,252,0.82)";
           ctx.textAlign = "left";
-          const date = bars[seg.from].etDate.slice(5);
-          ctx.fillText(date, rx + 4, 46);
-          lastDateRight = rx + 4 + ctx.measureText(date).width;
+          ctx.fillText(bars[seg.from].etDate.slice(5), rx + 4, 46);
         }
       }
       if (rw >= 46) {
@@ -1701,10 +1534,9 @@
     if (ST.tf === "ts_night" && ST.tsMeta?.nightSummary) {
       const ns = ST.tsMeta.nightSummary;
       const vwapPart = ns.vwap > 0 ? ` · 均价$${fmtPx(ns.vwap)}` : "";
-      const txt = `夜盘 $${fmtPx(ns.px)} (${pctText(ns.pct)}) · 高$${fmtPx(ns.high)} 低$${fmtPx(ns.low)}${vwapPart} · 量${fmtVol(ns.vol)}`;
+      const txt = `🌙 24h夜盘 $${fmtPx(ns.px)} (${ns.pct >= 0 ? "+" : ""}${ns.pct.toFixed(2)}%) · 高$${fmtPx(ns.high)} 低$${fmtPx(ns.low)}${vwapPart} · 量${fmtVol(ns.vol)}`;
       ctx.font = "800 10.2px 'JetBrains Mono', Inter, sans-serif";
       const tw = ctx.measureText(txt).width + 18;
-      if (tw > plotW - 18) return;
       const bx = Math.max(8, plotW - tw - 10), by = 8;
       const roundRect = TVC()?.roundRect || ((c, x, y, w, h) => c.rect(x, y, w, h));
       ctx.fillStyle = ST.lightCanvas ? "rgba(109,40,217,0.12)" : "rgba(124,58,237,0.24)";
@@ -1734,7 +1566,7 @@
     const ts = TV.mainChart.timeScale();
     const vr = ts.getVisibleLogicalRange();
     if (!vr) return;
-    const plotW = Math.max(100, W - (TV.mainChart.priceScale("right").width() || 68));
+    const plotW = Math.max(100, W - 68);
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, plotW, H); ctx.clip();
 
@@ -1751,10 +1583,6 @@
     const bars = ST.tvBars, R = ST.chanRes, TR = ST.tmRes;
     const simple = document.getElementById("usShell")?.classList.contains("simple-mode");
     const L = simple ? { signals: ST.layers.signals } : ST.layers;
-    const compact = window.LongMaiChartLayout.compact("usShell");
-    const penColor = ST.lightCanvas ? "#426b97" : "#7da7cf";
-    const segmentColor = ST.lightCanvas ? "#725e96" : "#bbb0da";
-    const zoneColor = ST.lightCanvas ? "#95672d" : "#dfbd83";
     const start = Math.max(0, Math.floor(vr.from) - 2);
     const end = Math.min(bars.length - 1, Math.ceil(vr.to) + 2);
     const wideView = (end - start) > 320;
@@ -1764,6 +1592,7 @@
 
     // 1. Unfilled Gaps
     if (L.gaps && R.ind?.gaps?.length && !wideView) {
+      const compact = window.LongMaiChartLayout.compact("usShell");
       const gaps = R.ind.gaps.filter(g => g.idx <= end);
       for (const g of compact ? gaps.slice(-1) : gaps) {
         const x1 = xOf(g.idx), y1 = yOf(g.top), y2 = yOf(g.bot);
@@ -1771,12 +1600,10 @@
         const rx = Math.max(4, x1 - 4), ry = Math.min(y1, y2), rh = Math.max(3, Math.abs(y2 - y1));
         ctx.fillStyle = g.dir === 1 ? "rgba(242,54,69,0.10)" : "rgba(16,185,129,0.10)";
         ctx.fillRect(rx, ry, plotW - rx, rh);
-        if (rh >= 15 && !compact && plotW-rx > 120) {
-          ctx.font = "600 10px Inter, sans-serif";
-          ctx.fillStyle = g.dir === 1 ? upCol() : dnCol();
-          ctx.textAlign = "left";
-          ctx.fillText("缺口 " + fmtPx(g.bot) + "–" + fmtPx(g.top), rx + 4, ry+11);
-        }
+        ctx.font = "800 8.8px Inter, sans-serif";
+        ctx.fillStyle = g.dir === 1 ? "#FB7185" : "#34D399";
+        ctx.textAlign = "left";
+        ctx.fillText(`未补缺口 ${fmtPx(g.bot)}–${fmtPx(g.top)}`, ry > H - 46 ? Math.max(46, rx + 4) : (rx + 4), ry + Math.min(10, rh - 1));
       }
     }
 
@@ -1812,19 +1639,15 @@
         const x1 = xOf(h.startRaw), x2 = xOf(h.endRaw), y1 = yOf(h.zg), y2 = yOf(h.zd);
         if ([x1, x2, y1, y2].some((v) => v == null)) continue;
         const rx = Math.min(x1, x2), ry = Math.min(y1, y2), rw = Math.max(6, Math.abs(x2 - x1)), rh = Math.max(4, Math.abs(y2 - y1));
-        ctx.fillStyle = zoneColor + (ST.lightCanvas ? "16" : "1a");
-        ctx.strokeStyle = zoneColor;
-        ctx.lineWidth = h.upgraded ? 1.6 : 1;
+        ctx.fillStyle = h.upgraded ? "rgba(245,158,11,0.13)" : "rgba(41,98,255,0.13)";
+        ctx.strokeStyle = h.upgraded ? "rgba(245,158,11,0.8)" : "rgba(96,165,250,0.78)";
+        ctx.lineWidth = 1.3;
         ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh);
-        if (!compact && !wideView && ry > 18) {
-          const label = "中枢 " + h.id + " · " + h.strokeCount + " 笔";
-          ctx.font = "600 11px Inter, sans-serif";
-          ctx.fillStyle = zoneColor;
+        if (rw >= 28) {
+          ctx.font = "800 9.4px Inter, sans-serif";
+          ctx.fillStyle = h.upgraded ? "#FBBF24" : "#60A5FA";
           ctx.textAlign = "left";
-          const left = Math.max(4, rx + 4);
-          if (left + ctx.measureText(label).width < Math.min(rx+rw, plotW)-3) {
-            ctx.fillText(label, left, ry - 5);
-          }
+          ctx.fillText(`中枢#${h.id}·${h.strokeCount}笔 [${fmtPx(h.zd)}–${fmtPx(h.zg)}]`, rx + 4, Math.max(50, ry - 4));
         }
         ST.hitTargets.push({ x: rx, y: ry, w: rw, h: rh, title: `笔中枢 #${h.id} (${h.evolution})`, lesson: h.lesson, body: `ZG=${fmtPx(h.zg)} · ZD=${fmtPx(h.zd)} · 振幅 ${h.ampPct}%` });
       }
@@ -1837,27 +1660,10 @@
         const rx = Math.min(x1, x2), ry = Math.min(y1, y2), rw = Math.max(6, Math.abs(x2 - x1)), rh = Math.max(4, Math.abs(y2 - y1));
         ctx.fillStyle = "rgba(20,184,166,0.12)"; ctx.strokeStyle = "rgba(45,212,191,0.72)"; ctx.lineWidth = 1.1; ctx.setLineDash([4, 3]);
         ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh); ctx.setLineDash([]);
-        ST.hitTargets.push({x:rx, y:ry, w:rw, h:rh, title:"类中枢 " + q.span + "K",
-          lesson:"区间", body:fmtPx(q.zd) + " – " + fmtPx(q.zg)});
-      }
-    }
-
-    // The triangle marks the pivot; the tooltip distinguishes its proof bar.
-    if (L.fractals && !wideView) {
-      for (const fx of R.fractals) {
-        if (fx.rawIdx < start || fx.rawIdx > end) continue;
-        if (TV.study?.active() && fx === R.fractals.at(-1)) continue;
-        const x = xOf(fx.rawIdx), cy = yOf(fx.price);
-        if (!Number.isFinite(x) || !Number.isFinite(cy)) continue;
-        const side = fx.type === "top" ? -1 : 1, y = cy + side * 5;
-        ctx.fillStyle = side < 0 ? dnCol() : upCol();
-        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-3.5,y+side*5);ctx.lineTo(x+3.5,y+side*5);ctx.fill();
-        const at = R.merged[fx.mIdx+1]?.rawStart ?? fx.confirmRaw;
-        const bar = bars[at];
-        if (bar) ST.hitTargets.push({x:x-6,y:y-6,w:12,h:12,
-          title:(side < 0 ? "顶分型 " : "底分型 ") + fmtPx(fx.price),
-          lesson:"第 62 课 · 含包含关系处理",
-          body:"右侧 K 线 " + bar.t + " · 收 " + fmtPx(bar.c)});
+        if (rw >= 30) {
+          ctx.font = "800 8.8px Inter, sans-serif"; ctx.fillStyle = "#2DD4BF"; ctx.textAlign = "left";
+          ctx.fillText(`类中枢(${q.span}K) [${fmtPx(q.zd)}–${fmtPx(q.zg)}]`, rx + 3, Math.max(50, ry - 3));
+        }
       }
     }
 
@@ -1868,14 +1674,14 @@
         if (s.endRaw < start - 1 || s.startRaw > end + 1) continue;
         const x1 = xOf(s.startRaw), y1 = yOf(s.startPrice), x2 = xOf(s.endRaw), y2 = yOf(s.endPrice);
         if ([x1, y1, x2, y2].some((v) => v == null)) continue;
-        ctx.strokeStyle = penColor;
+        ctx.strokeStyle = s.dir === 1 ? "#F59E0B" : "#38BDF8";
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       }
       if (R.pendingStroke) {
         const ps = R.pendingStroke;
         const x1 = xOf(ps.startRaw), y1 = yOf(ps.startPrice), x2 = xOf(ps.endRaw), y2 = yOf(ps.endPrice);
         if ([x1, y1, x2, y2].every((v) => v != null)) {
-          ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = penColor;
+          ctx.save(); ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = ps.dir === 1 ? "#F59E0B" : "#38BDF8";
           ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
         }
       }
@@ -1885,7 +1691,7 @@
         if (seg.endRaw < start - 1 || seg.startRaw > end + 1) continue;
         const x1 = xOf(seg.startRaw), y1 = yOf(seg.startPrice), x2 = xOf(seg.endRaw), y2 = yOf(seg.endPrice);
         if ([x1, y1, x2, y2].some((v) => v == null)) continue;
-        ctx.save(); ctx.lineWidth = 2.7; ctx.strokeStyle = segmentColor;
+        ctx.save(); ctx.lineWidth = 2.7; ctx.strokeStyle = seg.dir === 1 ? "#C084FC" : "#EC4899";
         if (!seg.confirmed) ctx.setLineDash([7, 4]);
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.restore();
       }
@@ -1905,74 +1711,59 @@
 
     // 5. Anti-Overlap Chan + US Timing Signals
     const placed = [];
-    if (TV.study?.active() && R.fractals?.length) {
-      const f = R.fractals.at(-1);
-      const known = R.merged[f.mIdx + 1]?.rawStart ?? f.confirmRaw;
-      for (const [i,price] of [[f.rawIdx,f.price],[known,bars[known]?.c]]) {
-        const x = xOf(i), y = yOf(price);
-        if (Number.isFinite(x) && Number.isFinite(y)) placed.push({x:x-17,y:y-32,w:34,h:64});
-      }
-    }
     const overlaps = (x, y, w, h) => placed.some((b) => x < b.x + b.w + 4 && x + w + 4 > b.x && y < b.y + b.h + 3 && y + h + 3 > b.y);
     const drawBadge = (x, y, text, col, isBuy, title, lesson, body) => {
-      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > plotW || y < 0 || y > H) return;
-      ctx.font = "650 10.5px Inter, sans-serif"; ctx.textAlign = "center";
+      ctx.font = "800 9.6px Inter, sans-serif"; ctx.textAlign = "center";
       const pw = Math.max(30, ctx.measureText(text).width + 11), ph = 17;
       const bx = Math.max(4, Math.min(plotW - pw - 4, x - pw / 2));
-      let by = isBuy ? y + 12 : y - ph - 12;
-      if (by < 3 || by + ph > H - 3) return;
+      let by = isBuy ? Math.min(H - ph - 32, Math.max(50, y + 12)) : Math.max(50, y - ph - 12);
       const step = isBuy ? (ph + 3) : -(ph + 3);
       for (let t = 0; t < 3; t++) {
         if (!overlaps(bx, by, pw, ph)) break;
         const ny = by + step;
-        if (ny >= 3 && ny <= H - ph - 3) by = ny; else return;
+        if (ny >= 50 && ny <= H - ph - 32) by = ny; else return;
       }
       if (overlaps(bx, by, pw, ph)) return;
       placed.push({ x: bx, y: by, w: pw, h: ph });
       ctx.strokeStyle = col; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(x, isBuy ? y + 3 : y - 3); ctx.lineTo(bx + pw / 2, isBuy ? by : by + ph); ctx.stroke();
-      ctx.fillStyle = ST.lightCanvas ? "#ffffff" : "#151b24";
-      roundRect(ctx, bx, by, pw, ph, 4); ctx.fill();
-      ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = col; ctx.fillText(text, bx + pw / 2, by + 12);
-
+      ctx.fillStyle = col; roundRect(ctx, bx, by, pw, ph, 5); ctx.fill();
+      ctx.fillStyle = "#FFF"; ctx.fillText(text, bx + pw / 2, by + 11.8);
       ST.hitTargets.push({ x: bx, y: by, w: pw, h: ph, title, lesson, body });
     };
 
     if (L.signals) {
-      const sCol = side => side === "buy" ? (ST.lightCanvas ? "#087964" : "#60d8b7")
-        : (ST.lightCanvas ? "#b72743" : "#ff8995");
+      const sCol = (c) => ({ "1B": "#10B981", "2B": "#06B6D4", "L2B": "#0D9488", "3B": "#F59E0B", "1S": "#EF4444", "2S": "#F43F5E", "3S": "#EA580C" })[c] || "#2962FF";
       const visSpan = end - start;
       const ultraWide = visSpan > 1100;
-      const minXGap = ultraWide ? 62 : (wideView ? 45 : 28);
+      const minXGap = ultraWide ? 62 : (wideView ? 40 : 0);
       const visSigs = (R.signals || []).filter((sig) => {
         if (sig.rawIdx < start || sig.rawIdx > end) return false;
         if (wideView && sig.code !== "1B" && sig.code !== "1S" && sig.code !== "3B" && sig.code !== "3S") return false;
         return true;
       });
       // Render from newest to oldest when zoomed wide so the most actionable recent signals always win!
-      const ordered = visSigs.reverse();
+      const visibleSignals = window.LongMaiChartLayout.compact("usShell") ? visSigs.slice(-2) : visSigs;
+      const ordered = minXGap > 0 ? [...visibleSignals].reverse() : visibleSignals;
       const usedX = { buy: [], sell: [] };
       let drawn = 0;
-      const maxBadges = compact ? 2 : Math.max(3, Math.floor(plotW / 84));
+      const maxBadges = ultraWide ? 14 : (wideView ? 22 : 999);
       for (const sig of ordered) {
         if (drawn >= maxBadges) break;
         const x = xOf(sig.rawIdx), y = yOf(sig.price);
-        if (x == null || y == null || x < 0 || x > plotW) continue;
+        if (x == null || y == null) continue;
         if (minXGap > 0) {
           const lane = sig.side === "buy" ? usedX.buy : usedX.sell;
           if (lane.some((ux) => Math.abs(ux - x) < minXGap)) continue;
           lane.push(x);
         }
-        const count = placed.length;
-        drawBadge(x, y, sig.label, sCol(sig.side), sig.side === "buy", `${sig.label} · ${fmtPx(sig.price)}`, sig.lesson || "缠论买卖点", sig.detail);
-        if (placed.length > count) drawn++;
+        drawBadge(x, y, sig.label, sCol(sig.code), sig.side === "buy", `${sig.label} · ${fmtPx(sig.price)}`, sig.lesson || "缠论买卖点", sig.detail);
+        drawn++;
       }
     }
 
     if (L.timingSigs && TR?.signals?.length && !wideView) {
-      for (const ts2 of [...TR.signals].reverse()) {
-        if (placed.length >= (compact ? 3 : Math.max(4, Math.floor(plotW/72)))) break;
+      for (const ts2 of TR.signals) {
         if (ts2.idx < start || ts2.idx > end) continue;
         if (ts2.code !== "BRK_20H" && ts2.code !== "MIN_RSI_MACD" && ts2.code !== "MACD_TOPDIV") continue;
         const x = xOf(ts2.idx), y = yOf(ts2.price);
@@ -2023,7 +1814,6 @@
       }
     }
 
-    TV.study?.mark(ctx, xOf, yOf, plotW, H);
     ctx.restore();
   }
 
@@ -2051,12 +1841,12 @@
     const b = bars[i], prev = i > 0 ? bars[i - 1] : b;
 
     if (isIntraday()) {
-      const pc = "prevClose" in b ? b.prevClose : ST.tsMeta?.prevClose;
-      const pct = pc > 0 ? ((b.c - pc) / pc) * 100 : null;
+      const pc = ST.tsMeta?.prevClose || bars[0].c;
+      const pct = pc > 0 ? ((b.c - pc) / pc) * 100 : 0;
       const col = pct >= 0 ? upCol() : dnCol();
       const tsLbl = ST.tf === "ts_5d" ? "5日分时" : ((TS_SESSIONS.find((x) => x.id === ST.tf) || {}).label + "分时");
       const vwap = ST.tsMeta?.vwapArr?.[i];
-      const sessTag = b.session === "night" ? "夜盘" : b.session === "pre" ? "盘前" : b.session === "post" ? "盘后" : "盘中";
+      const sessTag = b.session === "night" ? "🌙夜盘" : b.session === "pre" ? "🌅盘前" : b.session === "post" ? "🌆盘后" : "🔔盘中";
       const showChanHud = !ST.intradayClean && R?.diag?.counts;
       const c = showChanHud ? R.diag.counts : null;
       const maHud = (showChanHud && ST.layers.ma)
@@ -2068,14 +1858,14 @@
         hud.innerHTML = `
           <div class="tv-hud-r1">
             <span class="tv-hud-name">${esc(ST.name)}</span>
-            <span class="tv-hud-code">${esc(ST.ticker)} · ${tsLbl} · ${sessTag}${sampled() ? " · 采样价" : useTsCandles() ? " · 1分K" : ""}</span>
-            <span class="tv-hud-kv">价 <b style="color:${col};">$${fmtPx(b.c)} (${pctText(pct)})</b></span>
-            <span class="tv-hud-kv" style="color:#F59E0B;">${sampled() ? "采样均价" : "VWAP"} <b>${vwap != null ? "$" + fmtPx(vwap) : "—"}</b></span>
+            <span class="tv-hud-code">${esc(ST.ticker)} · ${tsLbl} · ${sessTag}${ST.intradayStyle === "candle" ? " · 1分K" : ""}</span>
+            <span class="tv-hud-kv">价 <b style="color:${col};">$${fmtPx(b.c)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)</b></span>
+            <span class="tv-hud-kv" style="color:#F59E0B;">均价(VWAP) <b>$${fmtPx(vwap)}</b></span>
             <span class="tv-hud-code">${esc(b.t)}</span>
           </div>
           <div class="tv-hud-r2">
             <span style="color:#94A3B8;">${esc(ST.tsMeta?.source || "")}</span>
-            ${ST.tsMeta?.nightSummary ? `<span style="color:#C4B5FD;">| 夜盘 $${fmtPx(ST.tsMeta.nightSummary.px)} (${pctText(ST.tsMeta.nightSummary.pct)})</span>` : ""}
+            ${ST.tsMeta?.nightSummary ? `<span style="color:#C4B5FD;">| 夜盘 $${fmtPx(ST.tsMeta.nightSummary.px)} (${ST.tsMeta.nightSummary.pct >= 0 ? "+" : ""}${ST.tsMeta.nightSummary.pct.toFixed(2)}%)</span>` : ""}
             ${c ? `<span style="color:#94A3B8;">| 笔 ${c.strokes} · 段 ${c.segments} · 中枢 ${c.hubs} · 买卖点 ${c.signals}</span>` : ""}
             ${maHud ? `<span>|</span> ${maHud}` : ""}
           </div>
@@ -2100,11 +1890,11 @@
             <span class="tv-hud-kv">开 <b>${fmtPx(b.o)}</b></span>
             <span class="tv-hud-kv">高 <b>${fmtPx(b.h)}</b></span>
             <span class="tv-hud-kv">低 <b>${fmtPx(b.l)}</b></span>
-            <span class="tv-hud-kv">收 <b style="color:${col};">${fmtPx(b.c)} (${pctText(pct)})</b></span>
+            <span class="tv-hud-kv">收 <b style="color:${col};">${fmtPx(b.c)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)</b></span>
             <span class="tv-hud-code">${esc(b.t)}</span>
           </div>
           <div class="tv-hud-r2">
-            ${ST.layers.ma ? maTxt : ""} ${avVal}
+            ${maTxt} ${avVal}
             <span style="color:#94A3B8;">| 笔 ${c.strokes} · 段 ${c.segments} · 笔中枢 ${c.hubs}${c.quasiHubs ? `/类${c.quasiHubs}` : ""} · 买卖点 ${c.signals}</span>
           </div>
         `;
@@ -2158,7 +1948,7 @@
 
     const tagLbl = (t) => t === "night" ? "夜" : t === "post" ? "后" : "前";
     const pill = (it) => {
-      const q = marketQuote(it.ticker.toUpperCase());
+      const q = ST.quotes.get(it.ticker.toUpperCase());
       const active = ST.ticker.toUpperCase() === it.ticker.toUpperCase();
       const pct = q ? q.pct : null;
       const cls = pct == null ? "" : (pct >= 0 ? (ST.greenUp ? "us-g" : "us-r") : (ST.greenUp ? "us-r" : "us-g"));
@@ -2167,8 +1957,8 @@
       return `
         <button type="button" class="us-tick-pill ${active ? "active" : ""}" data-us-pick="${it.ticker}">
           <span class="us-tp-top"><b>${esc(it.short || it.ticker)}</b><small>${esc(it.name)}</small></span>
-          <span class="us-tp-px ${cls}">${q?.px > 0 ? `${it.isIdx ? "" : "$"}${fmtPx(q.px)} ${pctText(pct)}` : "--"}</span>
-          ${hasExt ? `<span class="us-tp-ext ${extCls}">${tagLbl(q.extTag)} $${fmtPx(q.extPx)} ${pctText(q.extPct)}</span>` : ""}
+          <span class="us-tp-px ${cls}">${q ? `${it.isIdx ? "" : "$"}${fmtPx(q.px)} ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "--"}</span>
+          ${hasExt ? `<span class="us-tp-ext ${extCls}">${tagLbl(q.extTag)} $${fmtPx(q.extPx)} ${q.extPct >= 0 ? "+" : ""}${q.extPct.toFixed(2)}%</span>` : ""}
         </button>
       `;
     };
@@ -2179,16 +1969,16 @@
   // --- 4-Timeframe US Interval-Nesting Resonance Scanner ---
   async function scanUsMtf() {
     const tk = ST.ticker.toUpperCase();
-    const key = scanKey();
-    ST.mtfCache.set(key, { scanning: true, items: [] });
+    ST.mtfCache.set(tk, { scanning: true, items: [] });
     renderDock();
     const item = CURATED_MAP.get(tk) || { ticker: ST.ticker, qq: ST.qq, sina: ST.sina, yahoo: ST.yahoo, name: ST.name, isIdx: ST.isIdx };
     const tfs = [{ id: "day", label: "日线" }, { id: "m60", label: "60分" }, { id: "m30", label: "30分" }, { id: "m15", label: "15分" }];
     const items = await Promise.all(tfs.map(async (t) => {
       try {
-        const bars = await getKlines(item, t.id);
+        const bars = await fetchUsKlines(item, t.id, false);
         if (bars.length < 30) return { ...t, tone: "neutral", short: "数据不足", sig: "--" };
-        const r = CE().analyze(bars, { biMode: ST.biMode, allowGapBi: true, code: ST.ticker, isIdx: ST.isIdx, tf: t.id });
+        const tvB = TVC()?.normalizeBars ? TVC().normalizeBars(bars, t.id.startsWith("m")) : bars;
+        const r = CE().analyze(tvB, { biMode: ST.biMode, allowGapBi: true, code: ST.ticker, isIdx: ST.isIdx, tf: t.id });
         const ls = r?.signals?.[r.signals.length - 1];
         return {
           ...t,
@@ -2200,32 +1990,8 @@
         return { ...t, tone: "neutral", short: "拉取失败", sig: "--" };
       }
     }));
-    if (key !== scanKey()) return;
-    ST.mtfCache.set(key, { scanning: false, items });
+    ST.mtfCache.set(tk, { scanning: false, items });
     renderDock();
-  }
-
-  function lastFractalCard(R) {
-    const fx = R?.fractals?.at(-1);
-    if (!fx) return "";
-    const index = R.merged?.[fx.mIdx+1]?.rawStart ?? fx.confirmRaw;
-    const pivot = R.bars[fx.rawIdx], proof = R.bars[index];
-    if (!pivot || !proof || index <= fx.rawIdx) return "";
-    const now = getEtParts();
-    const ready = closeAt(proof) <= now.ymd + " " + now.hhmm;
-    const title = fx.type === "top" ? "顶分型" : "底分型";
-    const edge = fx.type === "top" ? "高点" : "低点";
-    const change = (proof.c / fx.price - 1) * 100;
-    return `<div class="tv-card tv-proof-card">
-      <div class="tv-card-t"><span>${title} · ${ready ? "收盘确认" : "等待收盘"}</span>
-        ${ready && TV.study && index >= 3 ? `<button class="tv-nest-btn" type="button" style="flex:none" data-us-study-from="${index-1}">回到确认前</button>` : ""}
-      </div>
-      <div class="tv-auto-bullets">
-        <div><b>${edge} ${fmtPx(fx.price)}</b>　${esc(replayClock(pivot,false))} ET</div>
-        <div><b>${ready ? "确认" : "待收"} ${fmtPx(proof.c)}</b>　${esc(closeAt(proof).slice(5))} ET</div>
-        ${ready ? `<div>确认收盘价较${edge} ${change >= 0 ? "+" : ""}${change.toFixed(2)}%</div>` : ""}
-      </div>
-    </div>`;
   }
 
   // --- Right Dock (3 Tabs: diag | watch | backtest) ---
@@ -2233,23 +1999,23 @@
     const body = document.getElementById("usDockBody");
     if (!body) return;
     const R = ST.chanRes, TR = ST.tmRes;
-    const q = marketQuote(ST.ticker.toUpperCase());
-    const curPx = getCostRefPx();
-    const costObj = !ST.isIdx && !replayCutoff() ? TVC()?.CostStore?.get?.("US", ST.ticker) : null;
+    const q = ST.quotes.get(ST.ticker.toUpperCase());
+    const curPx = q?.extPx || q?.px || ST.tvBars[ST.tvBars.length - 1]?.c || 0;
+    const costObj = !ST.isIdx ? TVC()?.CostStore?.get?.("US", ST.ticker) : null;
     const costPnl = costObj ? TVC().CostStore.calcPnl(costObj, curPx) : null;
 
     if (ST.dockTab === "diag") {
-      const mtf = ST.mtfCache.get(scanKey());
-      const extSessionName = q?.extTag === "night" ? "夜盘" : q?.extTag === "post" ? "盘后" : "盘前";
+      const mtf = ST.mtfCache.get(ST.ticker.toUpperCase());
+      const extSessionName = q?.extTag === "night" ? "🌙 24h 夜盘实时" : q?.extTag === "post" ? "🌆 盘后实时" : "🌅 盘前实时";
       const extCardHtml = q?.extPx > 0 ? `
         <div class="us-ext-box">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span>${extSessionName}</span>
             <small style="opacity:0.8;">${esc(q.source || "")}</small>
           </div>
-          <b>$${fmtPx(q.extPx)} (${pctText(q.extPct)})</b>
+          <b>$${fmtPx(q.extPx)} (${q.extPct >= 0 ? "+" : ""}${q.extPct.toFixed(2)}%)</b>
           <small>${esc(q.extTime)}${q.extVol ? ` · 量 ${fmtVol(q.extVol)}` : ""}</small>
-          ${q.nightPx > 0 ? `<div class="us-night-mini">夜盘 $${fmtPx(q.nightPx)} (${pctText(q.nightPct)}) · 高$${fmtPx(q.nightHigh)} 低$${fmtPx(q.nightLow)}${q.nightVwap > 0 ? ` · 均价$${fmtPx(q.nightVwap)}` : ""}</div>` : ""}
+          ${q.nightPx > 0 ? `<div class="us-night-mini">🌙 24h夜盘：$${fmtPx(q.nightPx)} (${q.nightPct >= 0 ? "+" : ""}${q.nightPct.toFixed(2)}%) · 高$${fmtPx(q.nightHigh)} 低$${fmtPx(q.nightLow)}${q.nightVwap > 0 ? ` · 均价$${fmtPx(q.nightVwap)}` : ""}</div>` : ""}
         </div>
       ` : "";
 
@@ -2267,20 +2033,19 @@
         const d = R?.diag;
         body.innerHTML = `
           <div class="tv-card">
-            <div class="tv-card-t"><span>${sampled() ? "分时采样" : "分时行情"}</span><span>${tsName} · ${ST.tvBars.length}点</span></div>
+            <div class="tv-card-t"><span>富途风分时实盘监控</span><span>${tsName} · ${ST.tvBars.length}点</span></div>
             <div class="tv-diag-txt">
-              ${sampled() ? '<div>部分时段仅有采样价，已暂停缠论与择时判断。<button class="tv-drill-btn" type="button" data-us-tf="m1">切到 1 分钟 K 线</button></div>' : ""}
-              当前价 <b>$${fmtPx(lastB?.c)}</b> · ${sampled() ? "采样均价" : "VWAP"} <b style="color:#F59E0B;">${vwap != null ? "$" + fmtPx(vwap) : "—"}</b>
+              当前价 <b>$${fmtPx(lastB?.c)}</b> · 自动均价线(VWAP) <b style="color:#F59E0B;">$${fmtPx(vwap)}</b>
               ${(lastB?.c && vwap) ? `（${lastB.c >= vwap ? "站上均价线偏强" : "位于均价线下偏弱"}）` : ""}
-              ${lastB ? `<div>美东 ${esc(lastB.t)}</div>` : ""}
+              ${ST.tsMeta?.daysCount > 1 ? `<div style="margin-top:3px;font-size:10.4px;color:var(--tv-ink-3);">提示：滚轮缩小或点「全史」可无缝回看近 ${ST.tsMeta.daysCount} 个交易日连续曲线</div>` : ""}
             </div>
             ${extCardHtml}
             ${costCardHtml}
             <div class="tv-drill-row" style="margin-top:6px;">
-              <button type="button" class="tv-drill-btn" data-us-tf="ts_all">全天</button>
-              <button type="button" class="tv-drill-btn" data-us-tf="ts_5d">5日</button>
-              <button type="button" class="tv-drill-btn" data-us-tf="ts_night">夜盘</button>
-              <button type="button" class="tv-drill-btn" data-us-tf="day">日K</button>
+              <button type="button" class="tv-drill-btn" data-us-tf="ts_all">🌐 全天</button>
+              <button type="button" class="tv-drill-btn" data-us-tf="ts_5d">📅 5日</button>
+              <button type="button" class="tv-drill-btn" data-us-tf="ts_night">🌙 夜盘</button>
+              <button type="button" class="tv-drill-btn" data-us-tf="day">📐 日K</button>
             </div>
           </div>
           ${d ? `
@@ -2296,18 +2061,23 @@
                 ${R.futurePaths.map((fp) => `
                   <div class="tv-branch-row ${fp.tone}">
                     <b>${esc(fp.short)}：</b>${esc(fp.cond)}
-                    <div style="font-family:var(--font-mono);font-size:10px;opacity:0.85;margin-top:2px;">${esc(fp.stop)}</div>
+                    <div style="font-family:var(--font-mono);font-size:10px;opacity:0.85;margin-top:2px;">🛡 ${esc(fp.stop)}</div>
                   </div>
                 `).join("")}
               </div>
             ` : ""}
           ` : ""}
-          ${!ST.gatewayUrl ? '<button type="button" class="tv-drill-btn" data-us-act="gateway">设置盘外行情源</button>' : "" }
+          ${!ST.gatewayUrl ? `
+            <div class="tv-card" style="border-style:dashed;">
+              <div class="tv-card-t"><span>进阶 · 24h夜盘全字段 & 7日盘外1m全曲线</span></div>
+              <div class="tv-diag-txt">免配置已支持盘前/盘后实时价与当日/5日分时；如需完整回溯 <b>7日连续盘前/盘后1m全曲线 + 24h夜盘高/低/均价</b>，点右上角「⚡ 夜盘网关」1分钟接入。</div>
+            </div>
+          ` : ""}
         `;
         return;
       }
 
-      if (!R?.diag) { body.innerHTML = `<div class="tv-card"><div class="tv-diag-txt">${ST.loading ? "正在读取美股历史行情…" : "当前周期暂无完整 K 线，请切换周期或重试。"}</div></div>`; return; }
+      if (!R?.diag) { body.innerHTML = `<div class="tv-card"><div class="tv-diag-txt">正在拉取美股历史 K 线并推演缠论 108 课结构...</div></div>`; return; }
       const d = R.diag;
       body.innerHTML = `
         <div class="tv-card">
@@ -2319,7 +2089,6 @@
           ${costCardHtml}
         </div>
 
-        ${lastFractalCard(R)}
         <div class="tv-card">
           <div class="tv-card-t">
             <span>四周期区间套共振</span>
@@ -2343,7 +2112,7 @@
           ${(R.futurePaths || []).map((fp) => `
             <div class="tv-branch-row ${fp.tone}">
               <b>${esc(fp.short)}：</b>${esc(fp.cond)}
-              <div style="font-family:var(--font-mono);font-size:10px;opacity:0.85;margin-top:2px;">${esc(fp.stop)}</div>
+              <div style="font-family:var(--font-mono);font-size:10px;opacity:0.85;margin-top:2px;">🛡 ${esc(fp.stop)}</div>
             </div>
           `).join("")}
         </div>
@@ -2351,22 +2120,22 @@
     } else if (ST.dockTab === "watch") {
       body.innerHTML = `
         <div class="tv-card">
-          <div class="tv-card-t"><span>${TV.study?.active() ? "回放中 · 已隐藏实时行情" : "美股自选盯盘"}</span><span>${ST.watchlist.length} 只</span></div>
+          <div class="tv-card-t"><span>美股自选盯盘（含实时盘外 & 成本）</span><span>${ST.watchlist.length} 只</span></div>
           <div class="tm-radar-list">
             ${ST.watchlist.map((tk) => {
               const it = CURATED_MAP.get(tk) || { ticker: tk, name: tk };
-              const wq = marketQuote(tk);
+              const wq = ST.quotes.get(tk);
               const wc = TVC()?.CostStore?.get?.("US", tk);
-              const wp = wc && wq?.px ? TVC().CostStore.calcPnl(wc, priceForSession(wq)) : null;
+              const wp = wc && wq?.px ? TVC().CostStore.calcPnl(wc, wq.extPx || wq.px) : null;
               return `
                 <div class="us-w-row">
                   <button type="button" class="us-w-btn" data-us-pick="${tk}">
                     <div style="display:flex;flex-direction:column;gap:1px;text-align:left;">
                       <b>${esc(tk)} <small>${esc(it.name)}</small></b>
-                      ${wq?.extPx > 0 ? `<small style="color:#A78BFA;margin:0;">盘外 $${fmtPx(wq.extPx)} (${pctText(wq.extPct)})</small>` : ""}
+                      ${wq?.extPx > 0 ? `<small style="color:#A78BFA;margin:0;">盘外 $${fmtPx(wq.extPx)} (${wq.extPct >= 0 ? "+" : ""}${wq.extPct.toFixed(2)}%)</small>` : ""}
                       ${wp ? `<small style="color:${wp.pct >= 0 ? upCol() : dnCol()};margin:0;">成本 $${fmtPx(wc.price)} · ${wp.pct >= 0 ? "+" : ""}${wp.pct.toFixed(2)}%</small>` : ""}
                     </div>
-                    <span>${wq?.px > 0 ? `$${fmtPx(wq.px)} (${pctText(wq.pct)})` : "--"}</span>
+                    <span>${wq ? `$${fmtPx(wq.px)} (${wq.pct >= 0 ? "+" : ""}${wq.pct.toFixed(2)}%)` : "--"}</span>
                   </button>
                   <button type="button" class="us-w-del" data-us-unwatch="${tk}" title="移出自选">✕</button>
                 </div>
@@ -2380,7 +2149,7 @@
       body.innerHTML = bt ? `
         <div class="tv-card">
           <div class="tv-card-t"><span>${esc(ST.ticker)} 美股择时历史回测</span><span>${bt.totalBars}K</span></div>
-          <div class="tv-diag-txt">历史样本内统计，覆盖放量创新高、超跌后 MACD 翻红及放量站上均线。</div>
+          <div class="tv-diag-txt">含美股专属「放量破20周期新高」「60分超跌+MACD翻红」「放量站10日」等无未来函数实测统计：</div>
         </div>
         ${bt.rows.map((row) => `
           <div class="tv-card tm-bt-card">
@@ -2414,7 +2183,7 @@
       const lwc = LWC(), pal = getPalette();
       DUAL.chart = lwc.createChart(mount, {
         width: Math.max(240, mount.clientWidth || 360), height: Math.max(220, mount.clientHeight || 480),
-        layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 11.5 },
+        layout: { background: { color: pal.bg }, textColor: pal.text, fontFamily: "'JetBrains Mono', Inter, sans-serif", fontSize: 10 },
         grid: { vertLines: { color: pal.grid }, horzLines: { color: pal.grid } },
         rightPriceScale: { borderColor: pal.border, minimumWidth: 58 },
         timeScale: { borderColor: pal.border, rightOffset: 10, barSpacing: 7, minBarSpacing: 0.5, timeVisible: true }
@@ -2429,69 +2198,27 @@
       DUAL.ro.observe(mount);
     }
     const item = { ticker: ST.ticker, qq: ST.qq, sina: ST.sina, yahoo: ST.yahoo, name: ST.name, isIdx: ST.isIdx };
-    const key = scanKey();
-    [DUAL.candle, DUAL.ma5, DUAL.ma10].forEach(ser=>ser.setData([]));
-    const tvBars = await getKlines(item, tf);
-    if (tf !== ST.dualTf || key !== scanKey() || !ST.dualScreen) return;
-    if (!tvBars.length) {
-      if (title) title.textContent = TV.study?.active() ? "回放时点无次级数据" : "暂无次级数据";
-      return;
-    }
+    const bars = await fetchUsKlines(item, tf, false);
+    if (!bars.length) return;
+    const tvBars = TVC()?.normalizeBars ? TVC().normalizeBars(bars, tf.startsWith("m")) : bars;
     const res = CE()?.analyze(tvBars, { biMode: ST.biMode, allowGapBi: true, code: ST.ticker, isIdx: ST.isIdx, tf });
     DUAL.candle.setData(tvBars.map((b) => ({ time: b._tvTime, open: b.o, high: b.h, low: b.l, close: b.c })));
     if (res?.ind) { pushLine(DUAL.ma5, tvBars, res.ind.ma5); pushLine(DUAL.ma10, tvBars, res.ind.ma10); }
     const total = tvBars.length;
     DUAL.chart.timeScale().setVisibleLogicalRange({ from: Math.max(-0.5, total - Math.min(total, 110)), to: total + 10 });
     TVC()?.resetPriceScale?.(DUAL.chart);
-    if (title && res?.diag) {
-      const at = closeAt(tvBars.at(-1),tf).slice(5);
-      title.textContent = [ST.ticker, TF_LIST.find(i=>i.id===tf)?.label || tf, at + " ET"].join(" · ");
-      title.title = res.diag.regime;
-    }
+    if (title && res?.diag) title.textContent = `${ST.ticker} · ${tf} (${res.diag.regime.split("·")[0].trim()})`;
   }
 
   // --- Load Symbol & Timeframe (Unified for Intraday 分时 + K-Line!) ---
-  async function loadTicker(tickerOrObj, tf = null, force = false, reviewYmd) {
-    const item = resolveItem(tickerOrObj);
-    let requested = tf || ST.tf;
-    // Explicit dates cap every dataset, including the forward end of the slider.
-    // Only the explicit exit action may release a journal's historical boundary.
-    if (reviewYmd !== undefined) {
-      const ymd = String(reviewYmd || "").replaceAll("-","");
-      const iso = ymd.slice(0,4) + "-" + ymd.slice(4,6) + "-" + ymd.slice(6,8);
-      if (ymd && (!/^\d{8}$/.test(ymd) || !Number.isFinite(Date.parse(iso)) || new Date(iso).toISOString().slice(0,10) !== iso)) {
-        showToast("复盘日期无效");
-        return false;
-      }
-      TV.study?.reset();
-      ST.studyAt = ST.resumeAt = "";
-      ST.reviewUntil = ymd ? iso + " 16:00" : "";
-      if (ST.reviewUntil && isIntraday(requested)) requested = "day";
-    }
-    const until = replayCutoff();
-    if (until && isIntraday(requested)) {
-      showToast("分时仅展示实时数据，请先退出回放");
-      return;
-    }
+  async function loadTicker(tickerOrObj, tf = null, force = false) {
     const reqId = ++_usLoadSeq;
-    if (until && TV.study?.active()) {
-      const raw = await fetchUsKlines(item,requested,force);
-      const next = normalized(raw,requested);
-      if (reqId !== _usLoadSeq || replayCutoff() !== until) return;
-      const data = closedBars(next, requested);
-      const idx = data.findLastIndex(b => closeAt(b,requested) <= until);
-      if (idx < 2) {
-        showToast("该时点没有足够的历史 K 线，已保留原回放");
-        return;
-      }
-      Object.assign(ST,{
-        ticker:item.ticker.toUpperCase(),name:item.name||item.ticker,tf:requested,qq:item.qq,
-        sina:item.sina,yahoo:item.yahoo||item.ticker,isIdx:!!item.isIdx,
-        minProxyLabel: raw._proxyEtf || ""
-      });
-      window.LongMaiWorkspace?.recordInstrument("p08", ST.ticker, ST.tf, ST.isIdx);
-      ST.resumeAt = until;
-      return TV.study.seek(idx,data);
+    let item;
+    if (typeof tickerOrObj === "string") {
+      const tk = tickerOrObj.trim().toUpperCase();
+      item = CURATED_MAP.get(tk) || { ticker: tk, qq: `us${tk}.OQ`, sina: `gb_${tk.toLowerCase()}`, yahoo: tk, name: tk, isIdx: tk.startsWith(".") };
+    } else {
+      item = { ...tickerOrObj };
     }
     ST.ticker = item.ticker.toUpperCase();
     ST.qq = item.qq;
@@ -2499,45 +2226,28 @@
     ST.yahoo = item.yahoo || ST.ticker;
     ST.name = item.name || ST.ticker;
     ST.isIdx = !!item.isIdx;
-    ST.tf = requested;
-    if (isIntraday() && ST.tf !== "ts_5d") { ST.lastTsMode = ST.tf; savePrefs(); }
+    if (tf) {
+      ST.tf = tf;
+      if (tf.startsWith("ts_") && tf !== "ts_5d") { ST.lastTsMode = tf; savePrefs(); }
+    }
     window.LongMaiWorkspace?.recordInstrument("p08", ST.ticker, ST.tf, ST.isIdx);
     ST.loading = true;
-    ST.mtfCache.clear();
-    ST.tsMeta = null; ST.chanRes = null; ST.tmRes = null; ST.tvBars = [];
-    clearPlot();
-    renderDock(); renderTickerStrip();
-    ST.hoverIdx = -1;
-    hideHoverCard();
     syncHeaderUI();
 
     if (isIntraday(ST.tf)) {
-      const res = await fetchUsIntraday(item, ST.tf, force);
+      const res = await fetchUsIntraday(item, ST.tf);
       if (reqId !== _usLoadSeq) return;
       ST.qq = item.qq;
       ST.loading = false;
       renderIntradayView(res.bars, res.meta, false);
-      if (ST.dualScreen) refreshDualPane();
     } else {
       const bars = await fetchUsKlines(item, ST.tf, force);
       if (reqId !== _usLoadSeq) return;
       ST.qq = item.qq;
       ST.loading = false;
-      if (ST.reviewUntil) {
-        const historical = closedBars(normalized(bars,ST.tf), ST.tf);
-        ST.minProxyLabel = bars._proxyEtf || "";
-        if (historical.length < 3 || !TV.study) {
-          syncHeaderUI();
-          renderDock();
-          showToast("该复盘日期前的历史 K 线不足");
-          return false;
-        }
-        return TV.study.seek(historical.length - 1, historical);
-      }
       await runAnalysis(bars, false);
     }
     pollUsQuotes();
-    return ST.tvBars.length > 0;
   }
 
   function closeSearchPop() { clearTimeout(_searchTimer); document.getElementById("usSearchPop")?.classList.remove("open"); }
@@ -2663,12 +2373,7 @@
         <div class="tv-shell us-shell" id="usShell">
           <div class="tv-header-stack">
             <div class="tv-cur-badge" id="usCurBadge"></div>
-            <div class="chart-view-action">
-              <div class="us-quick-picks" role="group" aria-label="半导体快捷切换">
-                ${["MU","SNDK","NVDA","AVGO"].map(t=>`<button type="button" data-us-pick="${t}" title="${esc(CURATED_MAP.get(t).name)}" aria-pressed="false">${t}</button>`).join("")}
-              </div>
-              <button class="tv-ico-btn lm-replay-trigger" type="button" id="usStudyReplay">回放</button>
-              <button class="chart-mode" type="button" aria-label="切换简洁图或分析图" aria-pressed="false">简洁图</button></div>
+            <div class="chart-view-action"><button class="chart-mode" type="button" aria-label="切换简洁图或分析图" aria-pressed="false">简洁图</button></div>
             <div class="tv-topbar">
               <div class="tv-tb-grp">
                 <div class="tv-sym-wrap">
@@ -2712,7 +2417,7 @@
               <span class="us-clock-txt" id="usClockTxt">--</span>
             </div>
             <div class="us-mt-right">
-              <button type="button" class="tv-ico-btn" id="usGwBtn" data-us-act="gateway" style="height:25px;font-size:10.6px;color:#A78BFA;border-color:rgba(167,139,250,0.4);">盘外行情设置</button>
+              <button type="button" class="tv-ico-btn" id="usGwBtn" data-us-act="gateway" style="height:25px;font-size:10.6px;color:#A78BFA;border-color:rgba(167,139,250,0.4);">⚡ 夜盘/盘外网关</button>
               <button type="button" class="tv-ico-btn" id="usColorBtn" data-us-act="color" style="height:25px;font-size:10.6px;">红涨绿跌</button>
             </div>
           </div>
@@ -2727,7 +2432,6 @@
                 <button class="tm-layer-chip" id="usCleanTsBtn" data-us-act="clean-ts" type="button" style="display:none;" title="一键切换纯净富途分时（仅保留曲线/均价/时段背景）↔ 叠加全套缠论与技术指标">✨ 纯净分时</button>
                 <button class="tm-layer-chip" id="usMaPresetBtn" data-us-act="mapreset" type="button" title="一键切换 A股短线均线(5/10/20/60) ↔ 华尔街机构三线(EMA20/SMA50/SMA200)">MA 5/10/20</button>
                 <button class="tm-layer-chip on" data-us-layer="avwap" type="button" title="锚定机构成本线（从最近中枢/大低点自动锚定成交量加权均价）">锚定VWAP</button>
-                <button class="tm-layer-chip on" data-us-layer="fractals" type="button">分型</button>
                 <button class="tm-layer-chip on" data-us-layer="strokes" type="button">笔</button>
                 <button class="tm-layer-chip on" data-us-layer="segments" type="button">线段</button>
                 <button class="tm-layer-chip on" data-us-layer="hubs" type="button">笔中枢</button>
@@ -2806,7 +2510,6 @@
         </div>
       </div>
     `;
-    installStudy();
     window.LongMaiChartLayout.attach(document.getElementById("usShell"), scheduleOverlay);
     document.getElementById("usShell").addEventListener("chartmode", () => {
       TV.subMgr?.relayout();
@@ -2822,34 +2525,15 @@
     const shell = document.getElementById("usShell");
     if (!shell) return;
     window.LongMaiChartLayout.updateStatus(shell, ST.name, ST.loading, ST.tvBars.length);
-    if (ST.reviewUntil && !ST.loading && !ST.tvBars.length) {
-      const info = shell.querySelector(".plot-state [role=status]");
-      if (info) info.textContent = ST.name + " 截至美东 " + ST.reviewUntil.slice(0,10) + " 的历史行情不足，可重试或回到最新。";
-    }
     shell.classList.toggle("tv-light", ST.lightCanvas);
     shell.classList.toggle("tv-fullscreen", ST.fullscreen);
 
-    const isReview = !!replayCutoff();
-    const replayBtn = document.getElementById("usStudyReplay");
-    if (replayBtn) {
-      replayBtn.textContent = isReview ? (TV.study?.active() ? "回放中" : "回到最新") : "回放";
-      replayBtn.disabled = ST.loading;
-      replayBtn.title = isReview ? "退出回放" : "逐根回放已收盘的 K 线";
-    }
-    document.querySelectorAll("#usChanStudioRoot .us-quick-picks button").forEach(b => {
-      b.classList.toggle("active", b.dataset.usPick === ST.ticker);
-      b.setAttribute("aria-pressed", String(b.dataset.usPick === ST.ticker));
-    });
     const si = getUsSessionInfo();
     const pill = document.getElementById("usSessionPill");
     const clk = document.getElementById("usClockTxt");
     if (pill) { pill.textContent = si.badge; pill.className = `us-session-pill ${si.tone}`; }
-    if (clk) clk.textContent = `美东 ${si.etStr} · 北京 ${si.bjStr}${ST.gatewayUrl ? " · 已配置盘外行情" : " · 盘外直连"}`;
+    if (clk) clk.textContent = `美东 ${si.etStr} · 北京 ${si.bjStr}${ST.gatewayUrl ? " · ⚡ 24h夜盘网关已连" : " · 盘前/盘后免配置直连"}`;
 
-    if (isReview) {
-      if (pill) { pill.textContent = "历史回放"; pill.className = "us-session-pill"; }
-      if (clk) clk.textContent = TV.study?.active() ? replayClock(TV.study.current(), true, ST.studyAt) : "美东 " + ST.reviewUntil;
-    }
     const cBtn = document.getElementById("usColorBtn");
     if (cBtn) cBtn.textContent = ST.greenUp ? "🟢 绿涨红跌(美)" : "🔴 红涨绿跌(中)";
     const wBtn = document.getElementById("usWatchBtn");
@@ -2870,13 +2554,13 @@
     const thBtn = document.getElementById("usThemeBtn");
     if (thBtn) thBtn.textContent = ST.lightCanvas ? "☾ 深色" : "☀ 浅色";
     const gwBtn = document.getElementById("usGwBtn");
-    if (gwBtn) gwBtn.textContent = ST.gatewayUrl ? "盘外行情设置" : "盘外行情设置";
+    if (gwBtn) gwBtn.textContent = ST.gatewayUrl ? "⚡ 24h夜盘已连 ✓" : "⚡ 夜盘/盘外网关";
 
     const tsStyleBtn = document.getElementById("usTsStyleBtn");
     if (tsStyleBtn) {
       tsStyleBtn.style.display = inTs ? "inline-flex" : "none";
-      tsStyleBtn.textContent = sampled() ? "切到 1 分 K" : useTsCandles() ? "1 分 K" : "曲线";
-      tsStyleBtn.classList.toggle("on", useTsCandles());
+      tsStyleBtn.textContent = ST.intradayStyle === "candle" ? "🕯 1分K" : "📈 曲线";
+      tsStyleBtn.classList.toggle("on", ST.intradayStyle === "candle");
     }
     const cleanBtn = document.getElementById("usCleanTsBtn");
     if (cleanBtn) {
@@ -2903,19 +2587,16 @@
 
     const curBadge = document.getElementById("usCurBadge");
     if (curBadge) {
-      const q = marketQuote(ST.ticker.toUpperCase());
+      const q = ST.quotes.get(ST.ticker.toUpperCase());
       const last = !ST.loading && ST.tvBars.at(-1), prev = !ST.loading && ST.tvBars.at(-2);
       const px = q?.px || last?.c;
-      const pct = q?.px ? q.pct : inTs
-        ? (last && ST.tsMeta?.prevClose > 0 ? (last.c / ST.tsMeta.prevClose - 1) * 100 : null)
-        : last && prev?.c ? ((last.c / prev.c) - 1) * 100 : null;
-      const quoteLabel = isReview ? "回放 · 较前一根" : q?.px ? ["常规盘", q.regTime].filter(Boolean).join(" · ") :
-        sampled() ? "分时采样" : last?.t ? String(last.t).slice(0, 10) + " K 线" : "";
+      const pct = q?.px && Number.isFinite(q.pct) ? q.pct : last && prev?.c ? ((last.c / prev.c) - 1) * 100 : null;
+      const quoteLabel = q?.px ? ["常规盘报价", q.regTime].filter(Boolean).join(" · ") : last?.t ? String(last.t).slice(0, 10) + " K 线" : "";
       const col = pct >= 0 ? upCol() : dnCol();
       const extName = q?.extTag === "night" ? "夜盘" : q?.extTag === "post" ? "盘后" : "盘前";
-      const extHtml = q?.extPx > 0 ? `<span class="us-hdr-ext">${extName} $${fmtPx(q.extPx)} (${pctText(q.extPct)}) ${esc(q.extTime || "")}</span>` : "";
-      const costObj = !ST.isIdx && !replayCutoff() ? TVC()?.CostStore?.get?.("US", ST.ticker) : null;
-      const costHtml = costObj ? TVC().CostStore.formatBadge(costObj, getCostRefPx(), "$", ST.greenUp) : "";
+      const extHtml = q?.extPx > 0 ? `<span class="us-hdr-ext">${extName} $${fmtPx(q.extPx)} (${q.extPct >= 0 ? "+" : ""}${q.extPct.toFixed(2)}%) ${esc(q.extTime || "")}</span>` : "";
+      const costObj = !ST.isIdx ? TVC()?.CostStore?.get?.("US", ST.ticker) : null;
+      const costHtml = costObj ? TVC().CostStore.formatBadge(costObj, q?.extPx || px, "$", ST.greenUp) : "";
       curBadge.innerHTML = `
         <button class="instrument-pick" type="button" title="切换美股标的">
           <strong>${esc(ST.name)} <i class="chevron"></i></strong><span>${esc(ST.ticker)}</span>
@@ -2929,9 +2610,8 @@
     shell.querySelectorAll("[data-us-bi]").forEach((b) => b.classList.toggle("active", b.dataset.usBi === ST.biMode));
     shell.querySelectorAll("[data-us-dtab]").forEach((b) => b.classList.toggle("active", b.dataset.usDtab === ST.dockTab));
     shell.querySelectorAll("[data-us-layer]").forEach((b) => {
-      const muted = indMuted || sampled();
-      b.classList.toggle("on", !muted && !!ST.layers[b.dataset.usLayer]);
-      b.style.opacity = muted ? "0.45" : "1";
+      b.classList.toggle("on", !indMuted && !!ST.layers[b.dataset.usLayer]);
+      b.style.opacity = indMuted ? "0.45" : "1";
     });
   }
 
@@ -2957,12 +2637,6 @@
       if (e.target.closest("#usAnalyzeBtn")) { e.preventDefault(); submitSearch(); return; }
       if (e.target.closest("#usInlineInp")) { openSearchPop(e.target.value || ""); return; }
 
-      const proof = e.target.closest("[data-us-study-from]");
-      if (proof) {
-        if (ST.loading || isIntraday()) return;
-        TV.study?.seek(Number(proof.dataset.usStudyFrom));
-        return;
-      }
       const tsOpt = e.target.closest("[data-us-ts]");
       if (tsOpt) {
         closeTsMenu();
@@ -3010,7 +2684,6 @@
       const lBtn = e.target.closest("[data-us-layer]");
       if (lBtn) {
         const k = lBtn.dataset.usLayer;
-        if (sampled() && k !== "ma") { showToast("采样分时只支持价格与均线，请切到完整 K 线"); return; }
         if (isIntraday() && ST.intradayClean) {
           ST.intradayClean = false;
           ST.layers[k] = true;
@@ -3023,7 +2696,6 @@
         if (k === "boll") [TV.bollU, TV.bollM, TV.bollL].forEach((s) => s.applyOptions({ visible: showInd && !!ST.layers.boll }));
         if (k === "avwap") TV.avwapLine?.applyOptions({ visible: showInd && !!ST.layers.avwap });
         if (k === "hubs") applyMainPriceLines();
-        if (k === "chipBar" || k === "avwap") updateHuds(ST.hoverIdx >= 0 ? ST.hoverIdx : ST.tvBars.length - 1);
         syncHeaderUI(); scheduleOverlay();
         return;
       }
@@ -3080,7 +2752,6 @@
           TV.subMgr?.openPicker(act);
         }
         else if (a === "ts-style") {
-          if (sampled()) { loadTicker(ST.ticker,"m1"); return; }
           ST.intradayStyle = ST.intradayStyle === "candle" ? "area" : "candle";
           savePrefs();
           if (isIntraday()) renderIntradayView(ST.tvBars, ST.tsMeta, true);
@@ -3090,7 +2761,7 @@
           ST.intradayClean = !ST.intradayClean;
           savePrefs();
           if (isIntraday()) renderIntradayView(ST.tvBars, ST.tsMeta, true);
-          showToast(sampled() ? "分时采样仅展示价格和均线" : ST.intradayClean ? "已开启 ✨ 纯净富途分时（仅保留曲线 + 均价线 + 时段底纹）" : "已恢复叠加全套缠论中枢/笔段/买卖点与技术指标", 1800);
+          showToast(ST.intradayClean ? "已开启 ✨ 纯净富途分时（仅保留曲线 + 均价线 + 时段底纹）" : "已恢复叠加全套缠论中枢/笔段/买卖点与技术指标", 1800);
         }
         else if (a === "gateway") openGatewayModal();
         else if (a === "color") { ST.greenUp = !ST.greenUp; savePrefs(); syncHeaderUI(); applyThemeAndColors(); renderTickerStrip(); renderDock(); }
@@ -3110,9 +2781,9 @@
           showToast(ST.maPreset === "inst" ? "已切换华尔街机构三线 (EMA20 / SMA50 / SMA200)" : "已切换短线均线 (MA5 / MA10 / MA20 / MA60)", 1800);
         }
         else if (a === "cost") {
-          if (replayCutoff()) { showToast("回放中已隐藏实际持仓成本"); return; }
           if (ST.isIdx) { showToast("指数暂不支持持仓成本线，请选个股或 ETF"); return; }
-          const curPx = getCostRefPx();
+          const q = ST.quotes.get(ST.ticker.toUpperCase());
+          const curPx = q?.extPx || q?.px || ST.tvBars[ST.tvBars.length - 1]?.c || 0;
           TVC()?.CostStore?.openPopover?.(act, {
             market: "US", code: ST.ticker, name: `${ST.name} ${ST.ticker}`, curPx, currency: "$", greenUp: ST.greenUp,
             onChange: () => { applyMainPriceLines(); syncHeaderUI(); renderDock(); showToast("已更新美股持仓成本线", 1400); }
@@ -3198,15 +2869,14 @@
     clearInterval(_pollTimer);
     const intervalMs = ST.gatewayUrl ? 3500 : 10000;
     _pollTimer = setInterval(() => {
-      if (getLM()?.ST?.activeTab === "p08" && !document.hidden && !TV.study?.active()) {
+      if (getLM()?.ST?.activeTab === "p08" && !document.hidden) {
         pollUsQuotes();
         _intradayResyncTick++;
         // Full 1m history resync every ~28s while pollUsQuotes()->pushLiveTickToChart() extends the live curve every 3.5s with zero flicker!
         if (isIntraday() && !ST.loading && (_intradayResyncTick % 8 === 0)) {
           const item = { ticker: ST.ticker, qq: ST.qq, sina: ST.sina, yahoo: ST.yahoo, name: ST.name, isIdx: ST.isIdx };
-          const loadId = _usLoadSeq;
           fetchUsIntraday(item, ST.tf, true).then((res) => {
-            if (loadId === _usLoadSeq && isIntraday() && res.bars.length && ST.ticker === item.ticker) renderIntradayView(res.bars, res.meta, true);
+            if (isIntraday() && res.bars.length && ST.ticker === item.ticker) renderIntradayView(res.bars, res.meta, true);
           });
         }
       }
@@ -3232,9 +2902,8 @@
 
   window.LongMaiUSStudio = {
     onTabActivated,
-    resolveItem, getKlines, replayCutoff, closeAt,
     loadTicker,
-    openStock: (ticker, reviewYmd) => { bindOnce(); mountShellOnce(); ST.mounted = true; return loadTicker(ticker, "day", false, reviewYmd); },
+    openStock: (ticker) => { bindOnce(); mountShellOnce(); ST.mounted = true; loadTicker(ticker, "day"); },
     getGatewayUrl: () => ST.gatewayUrl,
     pollUsQuotes,
     openGatewayModal,

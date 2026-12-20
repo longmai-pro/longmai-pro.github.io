@@ -28,7 +28,6 @@
     const symbol = q.get("symbol")?.toUpperCase() || "";
     return {
       tab, date: validDate(q.get("date")),
-      review: q.get("review") === "latest" ? "" : validDate(q.get("review")) || validDate(q.get("date")),
       symbol: tab === "p08" ? (ticker.test(symbol) ? symbol : "") : ([ "p06", "p07" ].includes(tab) && stockCode.test(symbol) ? symbol : ""),
       tf: formats.has(q.get("tf")) ? q.get("tf") : "",
       index: q.get("index") === "1"
@@ -41,9 +40,6 @@
     const url = new URL(location.href);
     const params = url.searchParams;
     const values = { tab: names[state.tab], date: state.date, symbol: state.symbol, tf: state.symbol ? state.tf : "", index: state.symbol && state.index ? "1" : "" };
-    // The journal may use a different trading date from the overview.
-    values.review = ["p06","p07","p08"].includes(state.tab) && state.symbol && state.review !== state.date
-      ? state.review || "latest" : "";
     for (const [key, value] of Object.entries(values)) {
       if (value) params.set(key, value);
       else params.delete(key);
@@ -61,13 +57,13 @@
       const chan = window.LongMaiChanStudio;
       const index = next.index ? chan.DEFAULT_INDICES.find(item => item.code === next.symbol) : null;
       const tf = chan.TF_LIST.some(item => item.id === next.tf) ? next.tf : "day";
-      chan.loadStock(next.symbol, index?.name || "", next.index, tf, false, next.review);
+      chan.loadStock(next.symbol, index?.name || "", next.index, tf, false, next.date);
     } else if (next.tab === "p07") {
-      window.LongMaiTimingStudio.loadStock(next.symbol, "", next.index, next.review, next.tf);
+      window.LongMaiTimingStudio.loadStock(next.symbol, "", next.index, next.date, next.tf);
     } else if (next.tab === "p08") {
       const us = window.LongMaiUSStudio;
       const tf = us.timeframes.includes(next.tf) || (next.tf.startsWith("ts_") && us.isIntraday(next.tf)) ? next.tf : "day";
-      us.loadTicker(next.symbol, tf, false, next.review);
+      us.loadTicker(next.symbol, tf);
     }
   }
 
@@ -90,7 +86,7 @@
   window.LongMaiWorkspace = {
     recordTab(tab) {
       const remembered = instruments.get(tab);
-      write({ tab, review: remembered?.review ?? (tab === "p08" ? "" : route().date), symbol: remembered?.symbol || "", tf: remembered?.tf || "", index: remembered?.index || false }, false);
+      write({ tab, symbol: remembered?.symbol || "", tf: remembered?.tf || "", index: remembered?.index || false }, false);
     },
     recordDate(date, destination) {
       if (destination) {
@@ -99,14 +95,10 @@
       }
       write({ date }, false);
     },
-    recordInstrument(tab, symbol, tf, index = false, reviewDate = "") {
+    recordInstrument(tab, symbol, tf, index = false) {
       if (!symbol || lm.ST.activeTab !== tab) return;
-      const review = tab === "p08"
-        ? window.LongMaiUSStudio.state.reviewUntil.slice(0,10).replaceAll("-","")
-        : tab === "p06" ? window.LongMaiChanStudio.state.reviewYmd : validDate(reviewDate);
-      const instrument = { tab, symbol, tf, index, review };
-      instruments.set(tab, instrument);
-      write(instrument, true);
+      instruments.set(tab, { tab, symbol, tf, index });
+      write({ tab, symbol, tf, index }, true);
     }
   };
 

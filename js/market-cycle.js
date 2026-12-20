@@ -1,12 +1,3 @@
-// Apply the default before the first market or chart render. Respect saved choices.
-(() => {
-  let night = true;
-  try { night = localStorage.getItem("longmai_theme") !== "light"; } catch {}
-  const root = document.documentElement;
-  root.classList.toggle("dark", night);
-  root.dataset.lmTheme = night ? "dark" : "light";
-})();
-
 // Shared classification for the cycle dashboard and the daily plan.
 window.LongMaiCycle = (() => {
   const finite = Number.isFinite;
@@ -62,18 +53,13 @@ window.LongMaiCycle = (() => {
     const focus = get("cycleCross");
     const mark = get("cycleMark");
     let rows = [], view = "20", metric = "breadth", anchor = "", inspected = "";
-    let currentData, chartWidth = 400, pointerId = null, beforeHover = null;
-    const halo = document.createElementNS(svg.namespaceURI, "circle");
-    halo.setAttribute("r","8");
-    halo.setAttribute("fill","var(--lm-accent)");
-    halo.setAttribute("opacity",".16");
-    mark.before(halo);
+    let currentData, chartWidth = 400, pointerId = null;
     const padLeft = 34, padRight = 13, top = 12, bottom = 143;
     const x = (index, size = rows.length) => size < 2 ? chartWidth - padRight : padLeft + index * (chartWidth - padLeft - padRight) / (size - 1);
     const y = value => bottom - Math.max(0, Math.min(100, value)) / 100 * (bottom - top);
 
     function render(next) {
-      if (anchor !== next.date) { inspected = next.date; beforeHover = null; }
+      if (anchor !== next.date) inspected = next.date;
       anchor = next.date;
       currentData = next;
       const dates = next.dates.filter(date => date <= anchor);
@@ -87,7 +73,7 @@ window.LongMaiCycle = (() => {
       if (!currentData) return;
       chartWidth = Math.max(240, Math.round(chart.clientWidth || 400));
       svg.setAttribute("viewBox", `0 0 ${chartWidth} 166`);
-      const grid = [0, 25, 50, 75, 100].map(value =>
+      const grid = [0, 50, 100].map(value =>
         `<path class="cycle-gridline" d="M${padLeft} ${y(value)}H${chartWidth - padRight}"/><text x="2" y="${y(value) + 4}">${value}°</text>`
       ).join("");
       let previousValid = false;
@@ -104,32 +90,10 @@ window.LongMaiCycle = (() => {
         if ((row.emoScore - before.emoScore) * (after.emoScore - row.emoScore) >= 0) return [];
         return [`<circle class="cycle-turn" cx="${x(i)}" cy="${y(row.emoScore)}" r="2.5"/>`];
       });
-      // Start a separate fill at each break so a missing session stays visibly missing.
-      let fill = "", startX = null, lastX;
-      rows.forEach((row,i) => {
-        if (!finite(row.emoScore)) return;
-        const here=x(i);
-        fill += (startX === null ? "M"+here+" "+bottom+"L" : "L")+here+" "+y(row.emoScore);
-        startX ??= here;
-        lastX=here;
-        if (!finite(rows[i+1]?.emoScore)) { fill += "L"+lastX+" "+bottom+"Z"; startX=null; }
-      });
-      svg.querySelector("g").innerHTML = grid + '<defs><linearGradient id="cycleShade" x1="0" x2="0" y1="0" y2="1"><stop stop-color="var(--lm-accent)" stop-opacity=".2"/><stop offset="1" stop-color="var(--lm-accent)" stop-opacity=".01"/></linearGradient></defs><path fill="url(#cycleShade)" d="'+fill+'"/>' + `<path class="cycle-line" d="${path}"/>` + turning.join("") +
+      svg.querySelector("g").innerHTML = grid + `<path class="cycle-line" d="${path}"/>` + turning.join("") +
         (rows.length ? `<text x="${padLeft}" y="162">${shortDate(rows[0].date)}</text>` : "") +
         (rows.length > 1 ? `<text text-anchor="end" x="${chartWidth - padRight}" y="162">${shortDate(rows.at(-1).date)}</text>` : "");
       chart.setAttribute("aria-valuemax", String(Math.max(0, rows.length - 1)));
-      // Add two interior date ticks only if they fit without overlapping.
-      if (rows.length > 5 && chartWidth >= 315) {
-        const ticks = chartWidth >= 560 ? 4 : 3;
-        for(let k=1; k<ticks; k++) {
-          const i = Math.round(k * (rows.length-1)/ticks);
-          const label = document.createElementNS(svg.namespaceURI,"text");
-          label.setAttribute("x", x(i));label.setAttribute("y","162");
-          label.setAttribute("text-anchor","middle");
-          label.textContent=shortDate(rows[i].date);
-          svg.querySelector("g").append(label);
-        }
-      }
       chart.tabIndex = rows.length ? 0 : -1;
       select(Math.max(0, rows.findIndex(row => row.date === inspected)));
     }
@@ -138,24 +102,19 @@ window.LongMaiCycle = (() => {
       const row = rows[index];
       if (row) inspected = row.date;
       const stage = row?.stage || classify();
-      root.dataset.day = row?.date || "";
-      root.dataset.anchor = anchor;
-      root.dataset.preview = row && row.date !== anchor ? "true" : "false";
       get("cycleStage").textContent = stage.label;
       root.dataset.cycleTone = stage.tone;
       get("cycleReason").textContent = stage.reason;
-      get("cycleStage").title = stage.reason;
-      get("cycleStage").setAttribute("aria-describedby","cycleReason");
       get("briefScore").textContent = format(row?.emoScore, "°");
       get("briefDate").textContent = row ? fullDate(row.date) + " · " + row.source : "正在读取复盘数据";
       get("cycleChartTitle").textContent = view === "week" ? "本周逐日" : `近 ${rows.length || view} 个交易日`;
-      caption.textContent = row ? shortDate(row.date) + (row.date === anchor ? "" : " · 读数预览") : "等待可用交易日";
+      caption.textContent = row ? shortDate(row.date) + (row.date === anchor ? " · 当前复盘日" : " · 读数预览") : "等待可用交易日";
       for (const [id, key, unit, digits] of [
         ["briefUp", "ztTotal", " 家", 0], ["briefDown", "dtTotal", " 家", 0],
         ["briefBlow", "blowRate", "%", 1], ["briefHeight", "maxB", " 板", 0], ["briefTurn", "turnover", " 万亿", 2]
       ]) get(id).textContent = format(row?.[key], unit, digits);
       const prior = currentData.read(row?.date)?.previous;
-      get("briefChange").textContent = finite(row?.emoScore) && finite(prior?.emoScore) ? `较前日 ${signed(row.emoScore - prior.emoScore, 0)}°` : "";
+      get("briefChange").textContent = finite(row?.emoScore) && finite(prior?.emoScore) ? `较前一交易日 ${signed(row.emoScore - prior.emoScore, 0)}°` : "";
       const leader = get("cycleLeader");
       leader.textContent = row?.topName && row.topName !== "-" ? row.topName : "—";
       review.disabled = !row || row.date === anchor;
@@ -165,7 +124,6 @@ window.LongMaiCycle = (() => {
       mark.setAttribute("visibility", finite(row?.emoScore) ? "visible" : "hidden");
       mark.setAttribute("cx", String(x(index)));
       mark.setAttribute("cy", String(y(row?.emoScore || 0)));
-      for(const attr of ["cx","cy","visibility"]) halo.setAttribute(attr,mark.getAttribute(attr));
       chart.setAttribute("aria-valuenow", String(index));
       chart.setAttribute("aria-valuetext", row ? `${fullDate(row.date)}，${stage.label}，${format(row.emoScore, "度")}` : "等待数据");
       if (tape.dataset.key !== [view, metric, chartWidth, ...rows.map(r => [r.date, r.ztTotal, r.dtTotal, r.blowRate, r.turnover].join(":"))].join("/")) drawTape();
@@ -196,32 +154,15 @@ window.LongMaiCycle = (() => {
       const pos = (event.clientX - rect.left) / rect.width * chartWidth;
       select(Math.max(0, Math.min(rows.length - 1, Math.round((pos - padLeft) / (chartWidth - padLeft - padRight) * (rows.length - 1)))));
     }
-    let pinned = false;
     chart.addEventListener("pointerdown", event => {
-      pinned = true;
-      beforeHover = null;
       if (event.button !== 0) return;
       pointerId = event.pointerId;
       chart.setPointerCapture(pointerId);
       selectPointer(event);
     });
     chart.addEventListener("pointermove", event => { if (event.pointerId === pointerId) selectPointer(event); });
-    chart.addEventListener("pointermove", event => {
-      if (event.pointerType === "mouse" && !event.buttons && pointerId === null && !pinned) {
-        beforeHover ??= inspected;
-        selectPointer(event);
-      }
-    });
-    chart.addEventListener("pointerleave", () => {
-      pinned = false;
-      if (beforeHover === null) return;
-      const i = rows.findIndex(row => row.date === beforeHover);
-      beforeHover = null;
-      if (i >= 0) select(i);
-    });
     chart.addEventListener("lostpointercapture", () => { pointerId = null; });
     chart.addEventListener("keydown", event => {
-      beforeHover = null;
       const index = rows.findIndex(row => row.date === inspected);
       const next = ({ ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: rows.length - 1 })[event.key];
       if (!finite(next) || !rows.length) return;
