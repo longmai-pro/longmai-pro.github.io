@@ -287,7 +287,7 @@
       const pct = Number.isFinite(parseFloat(qtArr[32]))
         ? parseFloat(qtArr[32])
         : (prev > 0 ? +(((px / prev) - 1) * 100).toFixed(2) : 0);
-      qt = { name: (qtArr[1] || "").trim(), px, prev, pct, time: String(qtArr[30] || "") };
+      qt = { name: (qtArr[1] || "").trim(), px, prev, pct };
     }
     return { bars, qt };
   }
@@ -591,9 +591,8 @@
 
   function applySeriesVisibility() {
     if (!TV.mainChart) return;
-    const simple = document.getElementById("tvChanShell")?.classList.contains("simple-mode");
-    const L = simple ? { ma: ST.layers.ma, signals: ST.layers.signals } : ST.layers;
-    for (const k of ["ma5", "ma10", "ma20", "ma60", "ma120", "ma250"]) TV.mainLines[k]?.applyOptions({ visible: !!L.ma && (!simple || k === "ma5") });
+    const L = ST.layers;
+    for (const k of ["ma5", "ma10", "ma20", "ma60", "ma120", "ma250"]) TV.mainLines[k]?.applyOptions({ visible: !!L.ma });
     for (const k of ["ema12", "ema26", "ema50"]) TV.mainLines[k]?.applyOptions({ visible: !!L.ema });
     for (const k of ["bollU", "bollM", "bollL"]) TV.mainLines[k]?.applyOptions({ visible: !!L.boll });
     TV.mainLines.bbi?.applyOptions({ visible: !!L.bbi });
@@ -629,8 +628,7 @@
 
   function runAnalysis(keepView = false) {
     const cached = ST.cache.get(`${ST.sym}_${ST.tf}`);
-    const availableBars = cached?.bars || [];
-    const rawBars = ST.reviewYmd ? availableBars.filter(bar => String(bar.t).slice(0, 10).replaceAll("-", "") <= ST.reviewYmd) : availableBars;
+    const rawBars = cached?.bars || [];
     if (!rawBars.length || !window.LongMaiChanEngine) {
       ST.result = null;
       ST.tvBars = [];
@@ -713,7 +711,7 @@
       TV.hubLines.push(TV.candleSeries.createPriceLine({ price: hub.zd, color: "#38BDF8", lineWidth: 1, lineStyle: lwc.LineStyle.Dashed, axisLabelVisible: true, title: "ZD支撑" }));
     }
     const anom = ST.result?.ind?.anomaly;
-    if (!document.getElementById("tvChanShell").classList.contains("simple-mode") && ST.layers.anomaly && anom?.active) {
+    if (ST.layers.anomaly && anom?.active) {
       TV.hubLines.push(TV.candleSeries.createPriceLine({ price: anom.trig10, color: "#EF4444", lineWidth: 1.4, lineStyle: lwc.LineStyle.Dotted, axisLabelVisible: true, title: `10日异动红线(${anom.gain10}%)` }));
     }
     const costObj = TVC()?.CostStore?.get?.("CN", ST.code);
@@ -782,8 +780,7 @@
     const yOf = (p) => TV.candleSeries.priceToCoordinate(p);
 
     const isLight = ST.lightCanvas;
-    const simple = document.getElementById("tvChanShell")?.classList.contains("simple-mode");
-    const L = simple ? { signals: ST.layers.signals } : ST.layers;
+    const L = ST.layers;
     const C = {
       up: "#F23645", dn: "#089981",
       biUp: isLight ? "#D97706" : "#F59E0B",
@@ -808,9 +805,8 @@
 
     // --- 1. Unclosed Gap Shaded Zones (未补跳空缺口) ---
     if (L.ztGaps && R.ind?.gaps?.length) {
-      const compact = window.LongMaiChartLayout.compact("tvChanShell");
-      const gaps = R.ind.gaps.filter(g => g.idx <= end);
-      for (const g of compact ? gaps.slice(-1) : gaps) {
+      for (const g of R.ind.gaps) {
+        if (g.idx > end) continue;
         const x1 = xOf(g.idx), y1 = yOf(g.top), y2 = yOf(g.bot);
         if (x1 == null || y1 == null || y2 == null) continue;
         const rx = Math.max(padLeft, x1 - candleW * 0.5);
@@ -1216,8 +1212,8 @@
       const sigColor = (code) => ({ "1B": "#10B981", "2B": "#06B6D4", "L2B": "#0D9488", "3B": "#F59E0B", "1S": "#EF4444", "2S": "#F43F5E", "3S": "#EA580C" })[code] || "#2962FF";
       ctx.font = "900 10px Inter, sans-serif";
       ctx.textAlign = "center";
-      const visible = R.signals.filter(sig => sig.rawIdx >= start && sig.rawIdx <= end);
-      for (const sig of window.LongMaiChartLayout.compact("tvChanShell") ? visible.slice(-2) : visible) {
+      for (const sig of R.signals) {
+        if (sig.rawIdx < start || sig.rawIdx > end) continue;
         if (wideView && sig.code !== "1B" && sig.code !== "1S" && sig.code !== "3B" && sig.code !== "3S") continue;
         const x = xOf(sig.rawIdx), y = yOf(sig.price);
         if (x == null || y == null) continue;
@@ -2008,8 +2004,6 @@
     root.innerHTML = `
       <div class="tv-shell" id="tvChanShell">
         <div class="tv-header-stack">
-          <div class="tv-cur-badge" id="tvCurBadge"></div>
-            <div class="chart-view-action"><button class="chart-mode" type="button" aria-label="切换简洁图或分析图" aria-pressed="false">简洁图</button></div>
           <div class="tv-topbar">
             <div class="tv-tb-grp">
               <div class="tv-sym-wrap">
@@ -2022,7 +2016,6 @@
               <span class="tv-sep"></span>
               ${DEFAULT_INDICES.map((idx) => `<button class="tv-idx-pill" data-tv-idx-pill="${idx.sym}" data-tv-pick="${idx.sym}|${idx.code}|${idx.name}|1" type="button">${idx.short}</button>`).join("")}
               <span class="tv-sep"></span>
-              <button class="chart-settings" type="button" aria-expanded="false">图表设置</button>
               <div class="tv-tf-group" role="group" aria-label="K线周期切换">
                 ${TF_LIST.map((t) => `<button class="tv-tf-btn" data-tv-tf="${t.id}" type="button">${t.label}</button>`).join("")}
               </div>
@@ -2031,7 +2024,6 @@
             <div class="tv-tb-grp">
               <span id="tvStarWrap"></span>
               <button class="tv-ico-btn on tv-ind-sticky-btn" id="tvDynIndBtn" data-tv-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由勾选/删减主图叠加图层与多个副图指标">⚙️ 指标</button>
-                <button class="tv-ico-btn chart-labels" type="button" aria-pressed="false">完整标注</button>
               <button class="tv-ico-btn" id="tvDualBtn" data-tv-act="dual" type="button" title="双屏同看：左屏当前周期 × 右屏次级别周期联动">⊞ 双屏</button>
               <button class="tv-ico-btn" data-tv-act="to-timing" type="button" title="携带当前标的直入 07 择时工作台验证时点" style="color:#FBBF24;border-color:rgba(245,158,11,0.35);">⏱ 择时</button>
               <button class="tv-ico-btn" id="tvThemeBtn" data-tv-act="theme" type="button">☀ 浅色</button>
@@ -2042,6 +2034,7 @@
 
           <div class="tv-subbar mob-subbar-closed" id="tvChanSubbar">
             <div class="tv-tb-grp">
+              <div class="tv-cur-badge" id="tvCurBadge"></div>
               <span class="tv-sep"></span>
               <div class="tv-bi-seg" title="切换缠论成笔规则">
                 <button class="tv-bi-btn" data-tv-bi="new" type="button">新笔</button>
@@ -2076,8 +2069,7 @@
           </aside>
 
           <div class="tv-stage tool-pan" id="tvChanStage" style="display:flex;flex-direction:column;">
-            <div class="plot-state" hidden><span role="status"></span><button data-tv-act="reanalyze" type="button">重新读取</button></div>
-              <div id="tvMainPaneWrap" style="position:relative;flex:0 0 auto;min-height:240px;width:100%;">
+            <div id="tvMainPaneWrap" style="position:relative;flex:0 0 auto;min-height:240px;width:100%;">
               <div class="tv-hud" id="tvChanHud"></div>
               <div class="tv-chip-bar" id="tvChanChipBar" hidden></div>
               <div id="tvMainMount" style="width:100%;height:100%;"></div>
@@ -2126,12 +2118,6 @@
         <div class="tv-menu-pop" id="tvMenuPop"></div>
       </div>
     `;
-    window.LongMaiChartLayout.attach(document.getElementById("tvChanShell"), scheduleOverlayDraw);
-    document.getElementById("tvChanShell").addEventListener("chartmode", () => {
-      TV.subMgr?.relayout();
-      applySeriesVisibility();
-      syncHubPriceLines();
-    });
 
     syncHeaderUI();
     initTradingViewCharts();
@@ -2141,16 +2127,11 @@
     const shell = document.getElementById("tvChanShell");
     if (!shell) return;
 
-    window.LongMaiChartLayout.updateStatus(shell, ST.name, ST.loading, ST.tvBars.length);
     shell.classList.toggle("tv-light", ST.lightCanvas);
     shell.classList.toggle("tv-fullscreen", ST.fullscreen);
 
     shell.querySelectorAll("[data-tv-idx-pill]").forEach((b) => b.classList.toggle("active", b.dataset.tvIdxPill === ST.sym));
-    shell.querySelectorAll(".tv-tf-btn[data-tv-tf]").forEach(b => {
-      b.classList.toggle("active", b.dataset.tvTf === ST.tf);
-      b.disabled = Boolean(ST.reviewYmd) && b.dataset.tvTf !== "day";
-      b.title = b.disabled ? "历史复盘提供日线" : "";
-    });
+    shell.querySelectorAll(".tv-tf-btn[data-tv-tf]").forEach((b) => b.classList.toggle("active", b.dataset.tvTf === ST.tf));
     shell.querySelectorAll("[data-tv-bi]").forEach((b) => b.classList.toggle("active", b.dataset.tvBi === ST.biMode));
     shell.querySelectorAll("[data-tv-preset]").forEach((b) => b.classList.toggle("active", b.dataset.tvPreset === ST.preset));
     shell.querySelectorAll(".tv-sp-tab[data-tv-subpane]").forEach((b) => b.classList.toggle("active", b.dataset.tvSubpane === ST.subPane));
@@ -2175,23 +2156,17 @@
 
     const badge = document.getElementById("tvCurBadge");
     if (badge) {
-      const last = ST.loading ? null : ST.tvBars.at(-1);
-      const prev = ST.loading ? null : ST.tvBars.at(-2);
-      const pct = ST.loading ? null : ST.qt?.pct ?? (last && prev?.c ? (last.c / prev.c - 1) * 100 : null);
-      const livePx = ST.loading ? null : ST.qt?.px || last?.c;
-      const quoteLabel = ST.reviewYmd ? "历史复盘 · " + window.LongMaiCycle.fullDate(ST.reviewYmd) :
-        ST.qt?.px ? "行情快照" + (/^\d{12}/.test(ST.qt.time) ? " · " + ST.qt.time.slice(4,6) + "-" + ST.qt.time.slice(6,8) + " " + ST.qt.time.slice(8,10) + ":" + ST.qt.time.slice(10,12) : "") : last?.t ? last.t.slice(0, 10) + " K 线" : "";
+      const pct = ST.qt?.pct;
+      const livePx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c;
       const pctStr = Number.isFinite(pct) ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%` : "";
       const pctCls = Number.isFinite(pct) ? (pct >= 0 ? "up" : "dn") : "";
       const costObj = TVC()?.CostStore?.get?.("CN", ST.code);
       const costHtml = costObj ? TVC().CostStore.formatBadge(costObj, livePx, "¥", false) : "";
       badge.innerHTML = `
-        <button class="instrument-pick" type="button" title="切换 A 股标的">
-          <strong id="tvSymName">${esc(ST.name)} <i class="chevron"></i></strong>
-          <span id="tvSymCode">${esc(String(ST.code))}</span>
-        </button>
-        <div class="instrument-price"><strong>${Number.isFinite(livePx) ? fmtPx(livePx) : "—"}</strong>
-          <span class="tv-sym-pct ${pctCls}" id="tvSymPct">${pctStr}</span><small class="instrument-quote-meta">${esc(quoteLabel)}</small></div>
+        <span id="tvSymName">${esc(ST.name)}</span>
+        <span class="tv-sym-code" id="tvSymCode">${ST.code}</span>
+        ${Number.isFinite(livePx) ? `<span style="font-family:var(--font-mono);font-size:11.6px;">${fmtPx(livePx)}</span>` : ""}
+        ${pctStr ? `<span class="tv-sym-pct ${pctCls}" id="tvSymPct">${pctStr}</span>` : ""}
         ${costHtml}
       `;
     }
@@ -2322,7 +2297,7 @@
   // 9. Load Stock & Delegated Root Events
   // -------------------------------------------------------------------------
   let _chanLoadSeq = 0;
-  async function loadStock(code, name = "", isIdx = false, tf = null, force = false, reviewYmd = ST.reviewYmd || "") {
+  async function loadStock(code, name = "", isIdx = false, tf = null, force = false) {
     const clean = String(code || "").replace(/\D/g, "").slice(-6);
     if (clean.length !== 6) return;
     const reqId = ++_chanLoadSeq;
@@ -2330,11 +2305,8 @@
     ST.code = clean;
     ST.isIdx = !!isIdx;
     ST.sym = codeToSym(clean, ST.isIdx);
-    ST.reviewYmd = reviewYmd;
-    ST.name = name || clean;
+    if (name) ST.name = name;
     if (tf) ST.tf = tf;
-    if (ST.reviewYmd) ST.tf = "day";
-    window.LongMaiWorkspace?.recordInstrument("p06", clean, ST.tf, ST.isIdx);
     ST.draft = null;
     ST.loading = true;
     syncHeaderUI();
@@ -2342,10 +2314,10 @@
     const { qt } = await fetchKlines(ST.sym, ST.tf, force);
     if (reqId !== _chanLoadSeq) return;
     ST.loading = false;
-    ST.qt = ST.reviewYmd ? null : qt;
+    ST.qt = qt;
     if (qt?.name && (!name || name === clean)) ST.name = qt.name;
-    runAnalysis(false);
     syncHeaderUI();
+    runAnalysis(false);
   }
 
   function bindRootOnce() {
@@ -2455,7 +2427,10 @@
       if (tfBtn) {
         const nextTf = tfBtn.dataset.tvTf;
         if (nextTf !== ST.tf) {
-          await loadStock(ST.code, ST.name, ST.isIdx, nextTf);
+          ST.tf = nextTf; ST.draft = null; ST.loading = true; syncHeaderUI();
+          const { qt } = await fetchKlines(ST.sym, ST.tf, false);
+          ST.loading = false; if (qt) ST.qt = qt;
+          syncHeaderUI(); runAnalysis(false);
         }
         return;
       }
@@ -2498,7 +2473,7 @@
           setTimeout(() => { TV.subMgr?.relayout(); scheduleOverlayDraw(); }, 60);
         }
         else if (a === "to-timing") {
-          window.LongMaiTimingStudio?.openStockInTiming?.(ST.code, ST.name, ST.isIdx, ST.reviewYmd);
+          window.LongMaiTimingStudio?.openStockInTiming?.(ST.code, ST.name, ST.isIdx);
         }
         else if (a === "cost") {
           const curPx = ST.qt?.px || ST.tvBars?.[ST.tvBars.length - 1]?.c || 0;
@@ -2739,11 +2714,11 @@
     }
   }
 
-  function openStockInChan(code, name = "", isIdx = false, reviewYmd = "") {
+  function openStockInChan(code, name = "", isIdx = false) {
     getLM()?.switchTab?.("p06");
     bindRootOnce();
     ST.mounted = true;
-    loadStock(code, name, isIdx, null, false, reviewYmd);
+    loadStock(code, name, isIdx);
   }
 
   function onTabActivated(tabId) {

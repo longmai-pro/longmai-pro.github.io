@@ -1386,7 +1386,7 @@
   }
 
   async function runAnalysis(rawBars, keepView = false) {
-    if (!rawBars?.length || !CE()) { ST.tvBars = []; ST.chanRes = null; ST.tmRes = null; ST.minProxyLabel = ""; syncHeaderUI(); renderDock(); return; }
+    if (!rawBars?.length || !CE()) { ST.tvBars = []; ST.chanRes = null; ST.tmRes = null; ST.minProxyLabel = ""; renderDock(); return; }
     const isMin = ST.tf.startsWith("m");
     ST.minProxyLabel = (isMin && rawBars._proxyEtf) ? rawBars._proxyEtf : "";
     const tvBars = TVC()?.normalizeBars ? TVC().normalizeBars(rawBars, isMin) : rawBars;
@@ -1580,9 +1580,7 @@
 
     const activeSeries = getActivePriceSeries();
     if (!activeSeries || !ST.chanRes) { ctx.restore(); return; }
-    const bars = ST.tvBars, R = ST.chanRes, TR = ST.tmRes;
-    const simple = document.getElementById("usShell")?.classList.contains("simple-mode");
-    const L = simple ? { signals: ST.layers.signals } : ST.layers;
+    const bars = ST.tvBars, R = ST.chanRes, TR = ST.tmRes, L = ST.layers;
     const start = Math.max(0, Math.floor(vr.from) - 2);
     const end = Math.min(bars.length - 1, Math.ceil(vr.to) + 2);
     const wideView = (end - start) > 320;
@@ -1592,9 +1590,8 @@
 
     // 1. Unfilled Gaps
     if (L.gaps && R.ind?.gaps?.length && !wideView) {
-      const compact = window.LongMaiChartLayout.compact("usShell");
-      const gaps = R.ind.gaps.filter(g => g.idx <= end);
-      for (const g of compact ? gaps.slice(-1) : gaps) {
+      for (const g of R.ind.gaps) {
+        if (g.idx > end) continue;
         const x1 = xOf(g.idx), y1 = yOf(g.top), y2 = yOf(g.bot);
         if (x1 == null || y1 == null || y2 == null) continue;
         const rx = Math.max(4, x1 - 4), ry = Math.min(y1, y2), rh = Math.max(3, Math.abs(y2 - y1));
@@ -1743,8 +1740,7 @@
         return true;
       });
       // Render from newest to oldest when zoomed wide so the most actionable recent signals always win!
-      const visibleSignals = window.LongMaiChartLayout.compact("usShell") ? visSigs.slice(-2) : visSigs;
-      const ordered = minXGap > 0 ? [...visibleSignals].reverse() : visibleSignals;
+      const ordered = minXGap > 0 ? [...visSigs].reverse() : visSigs;
       const usedX = { buy: [], sell: [] };
       let drawn = 0;
       const maxBadges = ultraWide ? 14 : (wideView ? 22 : 999);
@@ -2230,7 +2226,6 @@
       ST.tf = tf;
       if (tf.startsWith("ts_") && tf !== "ts_5d") { ST.lastTsMode = tf; savePrefs(); }
     }
-    window.LongMaiWorkspace?.recordInstrument("p08", ST.ticker, ST.tf, ST.isIdx);
     ST.loading = true;
     syncHeaderUI();
 
@@ -2370,10 +2365,24 @@
 
     root.innerHTML = `
       <div class="us-wrap" id="usWrap">
+        <div class="us-matrix-card mob-collapsed" id="usMatrixCard">
+          <div class="us-matrix-top">
+            <div class="us-mt-left">
+              <span class="us-session-pill" id="usSessionPill">美股实时</span>
+              <span class="us-clock-txt" id="usClockTxt">--</span>
+            </div>
+            <div class="us-mt-right">
+              <button type="button" class="tv-ico-btn mob-only-btn" id="usMobMatrixBtn" data-us-mob="matrix" style="height:25px;font-size:10.5px;">展开龙头 ▾</button>
+              <button type="button" class="tv-ico-btn" id="usGwBtn" data-us-act="gateway" style="height:25px;font-size:10.6px;color:#A78BFA;border-color:rgba(167,139,250,0.4);">⚡ 夜盘/盘外网关</button>
+              <button type="button" class="tv-ico-btn" id="usColorBtn" data-us-act="color" style="height:25px;font-size:10.6px;">红涨绿跌</button>
+            </div>
+          </div>
+          <div class="us-strip-row" data-us-row="indices"><span class="us-strip-lbl">核心指数</span><div class="us-strip-list" id="usIdxStrip"></div></div>
+          <div class="us-strip-row" data-us-row="leaders"><span class="us-strip-lbl">科技龙头</span><div class="us-strip-list" id="usTechStrip"></div></div>
+        </div>
+
         <div class="tv-shell us-shell" id="usShell">
           <div class="tv-header-stack">
-            <div class="tv-cur-badge" id="usCurBadge"></div>
-            <div class="chart-view-action"><button class="chart-mode" type="button" aria-label="切换简洁图或分析图" aria-pressed="false">简洁图</button></div>
             <div class="tv-topbar">
               <div class="tv-tb-grp">
                 <div class="tv-sym-wrap">
@@ -2384,8 +2393,7 @@
                   </div>
                 </div>
                 <span class="tv-sep"></span>
-                <button class="chart-settings" type="button" aria-expanded="false">图表设置</button>
-              <div class="tv-tf-group">
+                <div class="tv-tf-group">
                   <button class="tv-tf-btn us-ts-trigger" id="usTsBtn" data-us-act="ts-menu" type="button" title="富途风分时时段切换：盘前 / 盘中 / 盘后 / 24h夜盘 / 全天（滚轮可缩小回溯近7日）">分时 ▾</button>
                   ${TF_LIST.map((t) => `<button class="tv-tf-btn" data-us-tf="${t.id}" type="button">${t.label}</button>`).join("")}
                 </div>
@@ -2398,7 +2406,6 @@
               </div>
               <div class="tv-tb-grp">
                 <button class="tv-ico-btn on tv-ind-sticky-btn" id="usIndBtn" data-us-act="ind-picker" data-ind-picker-btn="1" style="color:#60A5FA;border-color:rgba(59,130,246,0.48);" type="button" title="自由勾选/删减主图叠加图层与多个副图指标">⚙️ 指标</button>
-                <button class="tv-ico-btn chart-labels" type="button" aria-pressed="false">完整标注</button>
                 <button class="tv-ico-btn" id="usCostBtn" data-us-act="cost" data-cost-trigger="1" style="color:#FBBF24;border-color:rgba(245,158,11,0.38);" type="button" title="设置美股持仓成本线并在分时与K线实时显示浮盈/浮亏">💰 成本</button>
                 <button class="tv-ico-btn" id="usWatchBtn" data-us-act="watch" type="button">☆ 自选</button>
                 <button class="tv-ico-btn" id="usExtKBtn" data-us-act="extk" type="button" title="在 5日分时 与 1分/5分/15分/30分/60分 K线中叠加盘前/盘后/夜盘时段">🌙 含盘外</button>
@@ -2409,24 +2416,9 @@
               </div>
             </div>
 
-            <details class="us-universe"><summary>市场列表与时段</summary>
-        <div class="us-matrix-card" id="usMatrixCard">
-          <div class="us-matrix-top">
-            <div class="us-mt-left">
-              <span class="us-session-pill" id="usSessionPill">美股实时</span>
-              <span class="us-clock-txt" id="usClockTxt">--</span>
-            </div>
-            <div class="us-mt-right">
-              <button type="button" class="tv-ico-btn" id="usGwBtn" data-us-act="gateway" style="height:25px;font-size:10.6px;color:#A78BFA;border-color:rgba(167,139,250,0.4);">⚡ 夜盘/盘外网关</button>
-              <button type="button" class="tv-ico-btn" id="usColorBtn" data-us-act="color" style="height:25px;font-size:10.6px;">红涨绿跌</button>
-            </div>
-          </div>
-          <div class="us-strip-row" data-us-row="indices"><span class="us-strip-lbl">核心指数</span><div class="us-strip-list" id="usIdxStrip"></div></div>
-          <div class="us-strip-row" data-us-row="leaders"><span class="us-strip-lbl">科技龙头</span><div class="us-strip-list" id="usTechStrip"></div></div>
-        </div>
-            </details>
             <div class="tv-subbar mob-subbar-closed" id="usSubbar">
               <div class="tv-tb-grp">
+                <div class="tv-cur-badge" id="usCurBadge"></div>
                 <span class="tv-sep"></span>
                 <button class="tm-layer-chip" id="usTsStyleBtn" data-us-act="ts-style" type="button" style="display:none;color:#38BDF8;border-color:rgba(56,189,248,0.45);" title="在分时与5日视图中一键切换 富途平滑曲线 ↔ 1分蜡烛K线">📈 曲线</button>
                 <button class="tm-layer-chip" id="usCleanTsBtn" data-us-act="clean-ts" type="button" style="display:none;" title="一键切换纯净富途分时（仅保留曲线/均价/时段背景）↔ 叠加全套缠论与技术指标">✨ 纯净分时</button>
@@ -2455,7 +2447,6 @@
 
           <div class="tv-body">
             <div class="tv-stage tool-pan" id="usStage" style="display:flex;flex-direction:column;">
-              <div class="plot-state" hidden><span role="status"></span><button data-us-act="reanalyze" type="button">重新读取</button></div>
               <div id="usMainWrap" style="position:relative;flex:0 0 auto;min-height:220px;width:100%;">
                 <div class="tv-hud" id="usMainHud"></div>
                 <div class="tv-chip-bar" id="usChipBar" hidden></div>
@@ -2510,11 +2501,6 @@
         </div>
       </div>
     `;
-    window.LongMaiChartLayout.attach(document.getElementById("usShell"), scheduleOverlay);
-    document.getElementById("usShell").addEventListener("chartmode", () => {
-      TV.subMgr?.relayout();
-      applyMainPriceLines();
-    });
 
     renderTickerStrip();
     syncHeaderUI();
@@ -2524,7 +2510,6 @@
   function syncHeaderUI() {
     const shell = document.getElementById("usShell");
     if (!shell) return;
-    window.LongMaiChartLayout.updateStatus(shell, ST.name, ST.loading, ST.tvBars.length);
     shell.classList.toggle("tv-light", ST.lightCanvas);
     shell.classList.toggle("tv-fullscreen", ST.fullscreen);
 
@@ -2588,22 +2573,15 @@
     const curBadge = document.getElementById("usCurBadge");
     if (curBadge) {
       const q = ST.quotes.get(ST.ticker.toUpperCase());
-      const last = !ST.loading && ST.tvBars.at(-1), prev = !ST.loading && ST.tvBars.at(-2);
-      const px = q?.px || last?.c;
-      const pct = q?.px && Number.isFinite(q.pct) ? q.pct : last && prev?.c ? ((last.c / prev.c) - 1) * 100 : null;
-      const quoteLabel = q?.px ? ["常规盘报价", q.regTime].filter(Boolean).join(" · ") : last?.t ? String(last.t).slice(0, 10) + " K 线" : "";
+      const last = ST.tvBars[ST.tvBars.length - 1], prev = ST.tvBars[ST.tvBars.length - 2];
+      const px = q?.px || last?.c || 0;
+      const pct = q ? q.pct : (last && prev?.c ? ((last.c / prev.c) - 1) * 100 : 0);
       const col = pct >= 0 ? upCol() : dnCol();
       const extName = q?.extTag === "night" ? "夜盘" : q?.extTag === "post" ? "盘后" : "盘前";
-      const extHtml = q?.extPx > 0 ? `<span class="us-hdr-ext">${extName} $${fmtPx(q.extPx)} (${q.extPct >= 0 ? "+" : ""}${q.extPct.toFixed(2)}%) ${esc(q.extTime || "")}</span>` : "";
+      const extHtml = q?.extPx > 0 ? `<span class="us-hdr-ext">${extName} $${fmtPx(q.extPx)} (${q.extPct >= 0 ? "+" : ""}${q.extPct.toFixed(2)}%)</span>` : "";
       const costObj = !ST.isIdx ? TVC()?.CostStore?.get?.("US", ST.ticker) : null;
       const costHtml = costObj ? TVC().CostStore.formatBadge(costObj, q?.extPx || px, "$", ST.greenUp) : "";
-      curBadge.innerHTML = `
-        <button class="instrument-pick" type="button" title="切换美股标的">
-          <strong>${esc(ST.name)} <i class="chevron"></i></strong><span>${esc(ST.ticker)}</span>
-        </button>
-        <div class="instrument-price"><strong>${px ? (ST.isIdx ? "" : "$") + fmtPx(px) : "—"}</strong>
-          <span style="color:${col};">${Number.isFinite(pct) ? (pct > 0 ? "+" : "") + pct.toFixed(2) + "%" : ""}</span><small class="instrument-quote-meta">${esc(quoteLabel)}</small></div>
-        ${extHtml} ${costHtml}`;
+      curBadge.innerHTML = `<b>${esc(ST.name)}</b> <span style="color:#818CF8;">${esc(ST.ticker)}</span> <b>${ST.isIdx ? "" : "$"}${fmtPx(px)}</b> <span style="color:${col};">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</span> ${extHtml} ${costHtml}`;
     }
 
     shell.querySelectorAll("[data-us-tf]").forEach((b) => b.classList.toggle("active", b.dataset.usTf === ST.tf));
@@ -2849,7 +2827,13 @@
       const mb = e.target.closest("[data-us-mob]");
       if (mb) {
         const k = mb.dataset.usMob;
-        if (k === "layers") {
+        if (k === "matrix") {
+          const card = document.getElementById("usMatrixCard");
+          if (card) {
+            const col = card.classList.toggle("mob-collapsed");
+            mb.textContent = col ? "展开龙头 ▾" : "收起龙头 ▲";
+          }
+        } else if (k === "layers") {
           const sb = document.getElementById("usSubbar");
           if (sb) {
             const closed = sb.classList.toggle("mob-subbar-closed");
@@ -2907,8 +2891,6 @@
     getGatewayUrl: () => ST.gatewayUrl,
     pollUsQuotes,
     openGatewayModal,
-    state: ST,
-    timeframes: TF_LIST.map(item => item.id),
-    isIntraday
+    state: ST
   };
 })();
